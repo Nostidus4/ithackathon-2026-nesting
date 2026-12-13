@@ -1,0 +1,30 @@
+{"set": "set_000033", "n": 8, "exact": true, "oracle": true, "min_gap": 1.0030645261893565}
+{"set": "set_000037", "n": 27, "exact": true, "oracle": true, "min_gap": 1.0030043756506442}
+{"set": "set_000041", "n": 26, "exact": true, "oracle": true, "min_gap": 1.0030780903864989}
+{"set": "set_000048", "n": 8, "exact": true, "oracle": true, "min_gap": 1.003028613518903}
+{"set": "set_000070", "n": 35, "exact": true, "oracle": true, "min_gap": 1.003003143800015}
+{"set": "set_000096", "n": 6, "exact": true, "oracle": true, "min_gap": 1.0030596328148682}
+{"set": "set_000101", "n": 30, "exact": true, "oracle": true, "min_gap": 1.0031019950026985}
+{"set": "set_000136", "n": 29, "exact": true, "oracle": true, "min_gap": 1.0030200596275327}
+{"set": "set_000249", "n": 14, "exact": true, "oracle": true, "min_gap": 1.003016675100298}
+{"set": "set_000264", "n": 9, "exact": true, "oracle": true, "min_gap": 1.0030279631000667}
+{"set": "set_000270", "n": 11, "exact": true, "oracle": false, "min_gap": 1.0030419921999965, "repair_s": 0.8, "rep_ok": true, "exact_after": true, "oracle_after": true, "min_gap_after": 1.0030419921999965, "max_disp": 2.2644999262411147e-06}
+{"set": "set_000278", "n": 18, "exact": true, "oracle": true, "min_gap": 1.0030415995973503}
+{"set": "set_000293", "n": 13, "exact": true, "oracle": true, "min_gap": 1.0030499135025603}
+{"set": "set_000400", "n": 31, "exact": true, "oracle": true, "min_gap": 1.003067046177856}
+{"set": "set_000412", "n": 20, "exact": true, "oracle": true, "min_gap": 1.0030271046566301}
+{"set": "set_000459", "n": 13, "exact": true, "oracle": true, "min_gap": 1.003110718314962}
+{"set": "set_000486", "n": 20, "exact": true, "oracle": true, "min_gap": 1.0030015429600412}
+{"set": "set_000537", "n": 8, "exact": true, "oracle": true, "min_gap": 1.003045963049508}
+{"set": "set_000572", "n": 24, "exact": true, "oracle": true, "min_gap": 1.0030479103821341}
+{"set": "set_000590", "n": 14, "exact": true, "oracle": true, "min_gap": 1.0030026235709943}
+{"set": "set_000688", "n": 28, "exact": true, "oracle": true, "min_gap": 1.0030419921004068}
+{"set": "set_000693", "n": 33, "exact": true, "oracle": true, "min_gap": 1.0031142880293367}
+{"set": "set_000787", "n": 17, "exact": true, "oracle": true, "min_gap": 1.0030004922556324}
+{"set": "set_000824", "n": 35, "exact": true, "oracle": false, "min_gap": 1.0030035668000892, "repair_s": 1.4, "rep_ok": true, "exact_after": true, "oracle_after": true, "min_gap_after": 1.003001559400219, "max_disp": 1.1416100278438535e-05}
+{"set": "set_000837", "n": 18, "exact": true, "oracle": true, "min_gap": 1.0030417698843435}
+{"set": "set_000853", "n": 33, "exact": true, "oracle": true, "min_gap": 1.0030418714999882}
+{"set": "set_000863", "n": 16, "exact": true, "oracle": true, "min_gap": 1.0031646103998355}
+{"set": "set_000903", "n": 11, "exact": true, "oracle": true, "min_gap": 1.003012021142809}
+{"set": "set_000925", "n": 18, "exact": true, "oracle": true, "min_gap": 1.0031417693726348}
+{"set": "set_000979", "n": 19, "exact": true, "oracle": true, "min_gap": 1.0030071615785874}

@@ -1,6 +1,9 @@
 """Aggregate sparrow_ref results into a markdown table + stats (stdout)."""
 import json
 import os
+import sys
+sys.path.insert(0, "/Users/mac/Documents/ITHackathon/src")
+from nesting.instance import load_instance
 import statistics as st
 
 OUT = "/Users/mac/Documents/ITHackathon/results/bench/sparrow_ref"
@@ -18,8 +21,9 @@ def runs(tag):
 
 a, b = load("a120"), load("b600")
 ra, rb = runs("a120"), runs("b600")
-print("| set | pieces/kit | UB | n@120s | n/UB | len(n) mm | density | wall s | valid | tried n (len mm) | n@600s | n/UB | len | density | wall s |")
+print("| set | types/pieces per kit | UB | n@120s | n/UB | len(n) mm | density | wall s | valid | tried n (len mm) | n@600s | n/UB | len | density | wall s |")
 print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+I = {s: load_instance(f"/Users/mac/Documents/ITHackathon/data/official_repo/train/{s}.json") for s in a}
 ratios_a, ratios_b, dens_a, dens_b, ratios_a_sub = [], [], [], [], []
 for s, d in a.items():
     br = d["best_res"]
@@ -28,7 +32,7 @@ for s, d in a.items():
     ratios_a.append(na / d["UB"])
     if br:
         dens_a.append(br["density"])
-    row = f"| {s} | {sum(1 for _ in [0])} | {d['UB']} | {na} | {na/d['UB']:.3f} | " \
+    row = f"| {s} | {len(I[s].pieces)}t/{I[s].pieces_per_set}p | {d['UB']} | {na} | {na/d['UB']:.3f} | " \
           + (f"{br['len']:.0f} | {br['density']:.3f} | {br['wall_s']:.0f} | {br['valid']} | " if br else "- | - | - | - | ") + tr + " | "
     if s in b:
         e = b[s]

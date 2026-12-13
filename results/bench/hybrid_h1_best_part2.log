@@ -1,0 +1,7 @@
+solver=hybrid_h1.solver:solve_best hash=44a2ffeaa4 split=set_000293,set_000486,set_000537,set_000572,set_000590,set_000688,set_000693,set_000787,set_000824,set_000837,set_000853,set_000863,set_000903,set_000925,set_000979 instances=15 time=120.0 seed=0
+mean n/UB   = 0.7917
+mean util   = 0.7660
+mean n      = 19.33
+#invalid    = 0  (timeouts 0, crashes 0)
+mean runtime= 110.73s  max 113.00s
+csv: /Users/mac/Documents/ITHackathon/results/bench/hybrid_h1_best_part2.csv

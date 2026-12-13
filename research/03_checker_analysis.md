@@ -112,3 +112,11 @@ Chưa chạy trên browser; không cần vì worker chạy được trong node.
 - Xuất thêm `rotation` (độ, CCW quanh centroid), `x`, `y` (theo `F`) cạnh `vertices` — demo ignore field thừa và dùng làm fallback; chưa biết judge thật có chịu field thừa không (cần xác nhận với BTC).
 - Đặt bộ đủ mảnh duy nhất; đánh số `set_id` liên tục từ 0; `piece_id` = `A1`-style.
 - Kiểm đồng dạng: vertices xuất phải = `F(polygon, rot, x, y)` với sai số < 1e-5.
+
+## 11. [BỔ SUNG 2026-12-13, Opus] Lỗi báo sai (false positive) của checker demo
+**[FACT, tái hiện được]** Hàm `ft` (giao đoạn thẳng): khi hai đoạn song song (|cross| ≤ 1e-12) nó rơi vào nhánh "thẳng hàng" `X(...)` chỉ kiểm tra bbox của đầu mút, **không kiểm tra hai đoạn có cùng đường thẳng**. Do đó hai cạnh xiên song song, cách nhau vài mm nhưng bbox chồng nhau, bị coi là cắt nhau ⇒ `GAP_VIOLATION`.
+- Tái hiện: set_000270 (H3 p3), piece8 ở 90°/270°, khoảng cách thật 7.78 mm, `at()` trả true. Script: scratchpad dbg270.js.
+- Hay xảy ra khi hai bản của cùng loại mảnh xoay cùng góc hoặc lệch đúng 180°.
+- Ảnh hưởng đo được trên kết quả tốt nhất mỗi họ (oracle invalid / tổng): A 30/30, C 22/30, H2 1/30, sparrow 3/31, H3 1/23, B 0/30. Tất cả các cặp bị báo có khoảng cách thật ≥ 1.04 mm (validator chính xác: hợp lệ).
+- Hệ quả: mọi nghiệm phải qua **cả hai** checker. Khắc phục dự kiến: xoay rất nhỏ (Δ ~1e-8 rad) quanh trọng tâm để phá song song tuyệt đối (src/nesting/oracle_repair.py).
+- **[?] Câu hỏi cho BTC:** checker chấm thật có dùng cùng hàm `ft` không? Nếu có, đây là lỗi làm hỏng nghiệm hợp lệ.

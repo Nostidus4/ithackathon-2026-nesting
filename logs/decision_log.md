@@ -16,3 +16,7 @@
 | 2026-12-13 | Chạy song song H2 (mảnh lớn có cấu trúc + lấp hốc mảnh nhỏ bằng NFP) và H3 (kit-aware sparrow: H3a sub-strip replication, H3b warm start, H3c periodic) | Yêu cầu PO; kiểm chứng các cơ chế bổ sung | PO | Đang chạy |
 | 2026-12-13 | Quy trình lặp: mỗi vòng kết quả → phân tích bổ sung (complementarity.py) → chọn cơ chế kết hợp → cải tiến; mục tiêu cuối n/UB ≥ 0.90 | Yêu cầu PO | PO | Đã chốt |
 | 2026-12-13 | Dừng đầu tư H1 với engine C, ưu tiên H3 (sparrow kit-aware) | Bằng chứng H1 | PO | Đã chốt |
+| 2026-12-13 | Tạo repo GitHub PRIVATE Nostidus4/ithackathon-2026-nesting, đẩy toàn bộ source + bảng kết quả; loại trừ .venv, external/ (sparrow), dataset BTC, bundle checker BTC, lời giải JSON từng set | Yêu cầu PO, lưu bảng đối chứng cho report | PO | Đã đẩy (commit 2cbecec) |
+| 2026-12-13 | Thử S1 (compute: build native/simd, 6 workers, máy sạch) + S3 (1 lần chạy n_target rồi peel bộ) + S4 (tỉ lệ explore/compress) + Bước 1 trần (1200 s × ~8 set) | Bằng chứng sparrow chưa hội tụ | PO | Đang chạy |
+| 2026-12-13 | Mọi nghiệm phải qua CẢ validator chính xác và checker demo (oracle); xây oracle_repair (xoay Δ~1e-8 rad phá song song) | Checker demo có false positive; checker chấm thật chưa rõ | Opus | Đang làm |
+| 2026-12-13 | oracle_repair hoàn tất: 6 run tốt nhất sau sửa qua cả 2 checker (Opus kiểm độc lập); áp dụng bắt buộc cho mọi solver trước khi xuất | Phá false positive checker demo | Opus | Đã chốt |
