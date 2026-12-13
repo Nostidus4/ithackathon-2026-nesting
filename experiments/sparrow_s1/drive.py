@@ -60,6 +60,13 @@ if __name__ == "__main__":
                 continue
             r = run_sparrow(s, n, "c_s4", expl=bs["expl"], cmpr=bs["cmpr"])
             log(r, "c_s4")
+    if st == "b2":  # S1 + peel + warm-start, 60+60 s
+        for s in SETS15:
+            n = O[s]["best_n"] + 1
+            if (s, n) in done_keys("b2_warm"):
+                continue
+            r = run_peel_warm(s, n, "b2tmp", 60, 60)
+            log(r, "b2_warm")
     if st == "ceil":
         bs = best_split()
         T = 1200

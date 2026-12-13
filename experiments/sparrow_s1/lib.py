@@ -10,6 +10,7 @@ from nesting.instance import load_instance  # noqa: E402
 from nesting.solution import Solution, materialise  # noqa: E402
 from nesting.validate import validate  # noqa: E402
 from nesting.oracle import oracle_check_many  # noqa: E402
+from nesting.oracle_repair import repair  # noqa: E402
 
 BINS = {
     "old": f"{ROOT}/external/sparrow/target/release/sparrow",
@@ -83,6 +84,11 @@ def evaluate(inst, n_target, out_json_path, oracle=True):
             r[f"oracle_{k}"] = bool(o.get("valid"))
             if not o.get("valid"):
                 r[f"oracle_{k}_codes"] = o.get("codes")
+                sj = dict(items)[k].to_json_dict(inst)
+                fx, rep = repair(inst, sj)
+                r[f"repair_{k}_ok"] = bool(rep["ok"])
+                r[f"repair_{k}_disp"] = rep["max_displacement"]
+                r[f"_fixed_{k}"] = fx
     return r, sol
 
 
@@ -112,6 +118,10 @@ def run_sparrow(sset, n, tag, tlim=None, expl=None, cmpr=None, binname=os.enviro
         return res
     r, sol = evaluate(inst, n, outp)
     ps = r.pop("_peel_sol", None)
+    for k in ("raw", "peel"):
+        fx = r.pop(f"_fixed_{k}", None)
+        if fx is not None and r.get(f"repair_{k}_ok"):
+            json.dump(fx, open(f"{d}/{k}_repaired_output.json", "w"))
     res.update(r)
     res["status"] = "ok"
     res["fits"] = bool(res["fits"])
@@ -150,3 +160,79 @@ def done_keys(tag):
             d = json.loads(l)
             ks.add((d["set"], d["n_target"]))
     return ks
+
+
+# ---------------------------------------------------------------- b2: peel + warm-start
+def peel_indices(inst, sol: Solution, n_target: int):
+    """Like peel() but returns (n', kept indices into sol.placements) (largest n' with xmax<=L)."""
+    by_type = {}
+    for i, pl in enumerate(sol.placements):
+        by_type.setdefault(pl.type_index, []).append((float(materialise(inst, pl)[:, 0].max()), i))
+    for ti in by_type:
+        by_type[ti].sort()
+    for k in range(n_target):
+        nn = n_target - k
+        keep, xm = [], 0.0
+        for ti, lst in by_type.items():
+            q = inst.pieces[ti].quantity
+            for x, i in lst[: nn * q]:
+                keep.append(i)
+                xm = max(xm, x)
+        if xm <= inst.L:
+            return nn, sorted(keep), xm
+    return 0, [], None
+
+
+def run_peel_warm(sset, n_target, tag, t1, t2, binname=os.environ.get("S1_BIN", "simd"), workers=WORKERS):
+    """Stage 1: run n_target for t1 s. Peel to n'. Stage 2: warm start sparrow for n' from the peeled
+    layout for t2 s (global -t). Total budget t1+t2."""
+    inst = load_instance(inst_path(sset))
+    r1 = run_sparrow(sset, n_target, tag + "_s1", tlim=t1, binname=binname, workers=workers)
+    res = dict(set=sset, n_target=n_target, tag=tag, t1=t1, t2=t2, UB=inst.UB_area, stage1=r1, status="ok",
+               uptime_start=r1.get("uptime_start"))
+    if r1.get("status") != "ok":
+        res["status"] = "crash"
+        return res
+    if r1["fits"] and r1["raw_valid"]:
+        res.update(final_n=n_target, final_len=r1["len"], final_valid=True, stage2=None, oracle=r1.get("oracle_raw"))
+        res["wall_s"] = r1["wall_s"]
+        return res
+    d1 = f"{OUT}/{tag}_s1/{sset}_n{n_target}"
+    out = json.load(open(f"{d1}/output/final_{sset}_n{n_target}.json"))
+    sol, _ = from_sparrow(inst, n_target, out)
+    nn, keep, xm = peel_indices(inst, sol, n_target)
+    res["peel_n"] = nn
+    if nn == 0:
+        res.update(final_n=0, final_valid=False)
+        return res
+    warm = to_sparrow(inst, nn)
+    layout = dict(out["solution"]["layout"])
+    layout["placed_items"] = [out["solution"]["layout"]["placed_items"][i] for i in keep]
+    warm["solution"] = dict(strip_width=out["solution"]["strip_width"], layout=layout,
+                            density=out["solution"]["density"], run_time_sec=0)
+    d2 = f"{OUT}/{tag}/{sset}_n{nn}"
+    os.makedirs(d2, exist_ok=True)
+    json.dump(warm, open(f"{d2}/input.json", "w"))
+    up0 = uptime()
+    t0 = time.time()
+    p = subprocess.run([BINS[binname], "-i", f"{d2}/input.json", "-t", str(t2), "--workers", str(workers), "-s", str(SEED)],
+                       cwd=d2, capture_output=True, text=True)
+    res["wall_s"] = round(r1["wall_s"] + time.time() - t0, 1)
+    res["uptime2"] = up0
+    outp = f"{d2}/output/final_{sset}_n{nn}.json"
+    if p.returncode != 0 or not os.path.exists(outp):
+        res.update(status="crash2", err=p.stderr[-400:])
+        return res
+    r2, sol2 = evaluate(inst, nn, outp)
+    ps = r2.pop("_peel_sol", None)
+    for k in ("raw", "peel"):
+        r2.pop(f"_fixed_{k}", None)
+    res["stage2"] = r2
+    # final n: nn if fits; else peeled n of stage 2 (nn-1..), take best valid
+    if r2["fits"] and r2["raw_valid"]:
+        res.update(final_n=nn, final_len=r2["len"], final_valid=True, oracle=r2.get("oracle_raw"))
+    elif ps is not None and r2.get("peel_valid"):
+        res.update(final_n=r2["peel_n"], final_len=r2["peel_len"], final_valid=True, oracle=r2.get("oracle_peel"))
+    else:
+        res.update(final_n=0, final_valid=False)
+    return res
