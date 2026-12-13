@@ -1,0 +1,7 @@
+solver=nfp_blf.solver:c_R8_area hash=75d896ff4f split=mini_30 instances=30 time=120.0 seed=0
+mean n/UB   = 0.7643
+mean util   = 0.7400
+mean n      = 18.17
+#invalid    = 0  (timeouts 0, crashes 0)
+mean runtime= 12.62s  max 25.94s
+csv: /Users/mac/Documents/ITHackathon/results/bench/nfp_blf_c_R8_area.csv

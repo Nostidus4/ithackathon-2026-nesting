@@ -1,0 +1,7 @@
+solver=hybrid_h1.solver:solve hash=a88ecc07b3 split=mini_30 instances=30 time=120.0 seed=0
+mean n/UB   = 0.7874
+mean util   = 0.7621
+mean n      = 18.63
+#invalid    = 0  (timeouts 0, crashes 0)
+mean runtime= 108.10s  max 113.01s
+csv: /Users/mac/Documents/ITHackathon/results/bench/hybrid_h1_shrink.csv

@@ -1,0 +1,7 @@
+set,n,UB_area,n_over_UB,util,valid,oracle_valid,runtime_s,peak_rss_mb,seed,solver_hash,status,first_error
+set_000693,32,38,0.84211,0.8223,True,,113.003,75.8,0,923c2f29af,ok,
+set_000412,19,25,0.76,0.75285,True,,112.335,64.8,0,923c2f29af,ok,
+set_000486,18,23,0.78261,0.75809,True,,113.001,65.0,0,923c2f29af,ok,
+set_000041,26,32,0.8125,0.80894,True,,101.668,71.5,0,923c2f29af,ok,
+set_000837,17,21,0.80952,0.78751,True,,113.005,72.0,0,923c2f29af,ok,
+set_000037,26,34,0.76471,0.76031,True,,112.121,72.0,0,923c2f29af,ok,

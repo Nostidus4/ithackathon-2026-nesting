@@ -1,0 +1,7 @@
+solver=hybrid_h1.solver:solve_shrink_cont hash=923c2f29af split=set_000693,set_000412,set_000486,set_000041,set_000837,set_000037 instances=6 time=120.0 seed=0
+mean n/UB   = 0.7909
+mean util   = 0.7774
+mean n      = 22.83
+#invalid    = 0  (timeouts 0, crashes 0)
+mean runtime= 107.25s  max 113.01s
+csv: /Users/mac/Documents/ITHackathon/results/bench/hybrid_h1_solve_shrink_cont.csv

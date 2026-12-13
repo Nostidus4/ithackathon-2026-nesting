@@ -1,0 +1,31 @@
+naive 1 set rot0                   VALID n=1 util=0.0279
+overlap (same pos)                 INVALID GAP_VIOLATION
+outside border (x<0)               INVALID OUT_OF_SHEET
+incomplete kit                     INVALID INCOMPLETE_KIT
+rot=360                            INVALID BAD_ROTATION
+rot=-1                             INVALID BAD_ROTATION
+free rotation 37.5                 VALID n=1 util=0.0279
+unknown piece                      INVALID UNKNOWN_PIECE,INCOMPLETE_KIT
+2 kits stacked (maybe ok)          VALID n=2 util=0.0558
+squares gap=0                      INVALID GAP_VIOLATION
+squares gap=0.5                    INVALID GAP_VIOLATION
+squares gap=0.999                  INVALID GAP_VIOLATION
+squares gap=0.9999989              INVALID GAP_VIOLATION
+squares gap=0.9999991              VALID n=1 util=0.0022
+squares gap=1                      VALID n=1 util=0.0022
+squares gap=1.0001                 VALID n=1 util=0.0022
+rot90 squares gap=0.5              INVALID GAP_VIOLATION
+rot90 squares gap=0.9999989        INVALID GAP_VIOLATION
+rot90 squares gap=0.9999991        VALID n=1 util=0.0022
+rot90 squares gap=1                VALID n=1 util=0.0022
+bbox.minX=0                        VALID n=1 util=0.0011
+bbox.minX=-1e-7                    VALID n=1 util=0.0011
+bbox.minX=-0.000002                INVALID OUT_OF_SHEET
+bbox.maxX=6000                     VALID n=1 util=0.0011
+bbox.maxX=6000.0000005             VALID n=1 util=0.0011
+bbox.maxX=6000.000002              INVALID OUT_OF_SHEET
+import rot0 ok: {"rot":0,"x":100,"y":100}
+import rot90 ok: {"rot":90,"x":100,"y":100}
+import rot37 (vertices only): null
+import mirrored: null
+wrote example_output_set_000000.json placements: 12 A1 A2

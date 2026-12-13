@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bảng điều khiển Nesting</title>
+<meta name="description" content="Dashboard và trình xem layout cho bài toán xếp rập 2D (fabric cutting layout) với dữ liệu benchmark thật.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232a78d6'/%3E%3Cpath d='M3 4h6l4 4-4 4H3z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <div>
+      <h1>Xếp rập vải 2D · Dashboard &amp; Layout Viewer</h1>
+      <p class="lede">Tối đa hóa số bộ rập hoàn chỉnh <b>n</b> trên khổ vải <b>6000 × 1500 mm</b> (xoay tự do, không lật gương, khe hở ≥ 1 mm giữa các chi tiết, 120 s / instance). KPI chính: <b>n / UB</b>, với UB = ⌊L·W / A<sub>set</sub>⌋.</p>
+    </div>
+    <button id="themeBtn" class="btn" type="button" aria-label="Đổi giao diện sáng/tối">Sáng / Tối</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="kpi" aria-labelledby="h-kpi">
+    <h2 id="h-kpi">Tổng quan: họ thuật toán tốt nhất</h2>
+    <p class="muted" id="kpiNote"></p>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section id="compare" aria-labelledby="h-cmp">
+    <h2 id="h-cmp">So sánh các run</h2>
+    <div class="legend" id="famLegend"></div>
+    <div class="card">
+      <h3>Trung bình n / UB theo run</h3>
+      <label class="chk"><input type="checkbox" id="onlyBest"> chỉ hiện run tốt nhất của mỗi họ</label>
+      <div id="bars"></div>
+    </div>
+    <div class="card">
+      <h3>Bảng các run <span class="muted small">(bấm tiêu đề cột để sắp xếp)</span></h3>
+      <div class="scrollx"><table id="runTable"></table></div>
+    </div>
+    <div class="card">
+      <h3>Từng instance: n so với UB <span class="muted small">(run tốt nhất mỗi họ, sắp theo UB)</span></h3>
+      <div class="scrollx"><div id="perInst" class="chartbox wide"></div></div>
+    </div>
+    <div class="card">
+      <h3>Thời gian chạy so với n / UB <span class="muted small">(mỗi điểm là một run, trục x log)</span></h3>
+      <div id="scatter" class="chartbox"></div>
+    </div>
+  </section>
+
+  <section id="viewer" aria-labelledby="h-view">
+    <h2 id="h-view">Layout viewer</h2>
+    <div class="controls">
+      <label>Instance <select id="selSet"></select></label>
+      <label>Họ <select id="selFamA"></select></label>
+      <label class="chk"><input type="checkbox" id="cmpMode"> so sánh song song</label>
+      <label id="lblFamB" hidden>Họ thứ hai <select id="selFamB"></select></label>
+    </div>
+    <div class="controls">
+      <button class="btn" id="playBtn" type="button">▶ Phát</button>
+      <button class="btn" id="resetView" type="button">Căn khung</button>
+      <label class="grow">Tiến độ <input type="range" id="prog" min="0" max="1" value="1"></label>
+      <label>Tốc độ <input type="range" id="speed" min="0" max="100" value="45"></label>
+      <span class="muted small" id="progLabel"></span>
+    </div>
+    <p class="muted small">Thứ tự đặt theo file output (thứ tự solver xuất từng chi tiết). Cuộn chuột để zoom, kéo để di chuyển, hai ngón để pinch. Trục y hướng lên như đề bài.</p>
+    <div id="panes"></div>
+    <div class="card" id="kitCard">
+      <h3>Bộ rập của instance <span class="muted small" id="kitMeta"></span></h3>
+      <div id="kit" class="kit"></div>
+    </div>
+  </section>
+
+  <section id="upload" aria-labelledby="h-up">
+    <h2 id="h-up">Tải lên để xem layout bất kỳ</h2>
+    <div id="drop" class="drop" tabindex="0">
+      <p><b>Kéo thả</b> file input JSON (<code>{L,W,pieces}</code>) và file output JSON (<code>{placements}</code>) vào đây, hoặc <label class="link">chọn file<input type="file" id="fileIn" accept=".json,application/json" multiple hidden></label>.</p>
+      <p class="muted small">Xử lý hoàn toàn trên trình duyệt, không gửi dữ liệu đi đâu. Hệ thống tự nhận biết file nào là input, file nào là output.</p>
+    </div>
+    <div id="upMsg" class="muted small"></div>
+    <div id="upPane"></div>
+  </section>
+
+  <section id="method" aria-labelledby="h-m">
+    <h2 id="h-m">Phương pháp đánh giá</h2>
+    <ul class="method">
+      <li><b>Dữ liệu:</b> tập con <code>mini_30</code> gồm 30 instance lấy từ <code>train</code> của bộ dữ liệu chính thức (1000 input). Mỗi input là một bộ rập (kit) với số lượng cho từng chi tiết.</li>
+      <li><b>Giới hạn thời gian:</b> 120 s mỗi instance cho các run "chuẩn"; một số run thử nghiệm ngắn hơn (xem cột thời gian trong bảng).</li>
+      <li><b>Máy chạy:</b> Apple M1 Pro. Nhiều run chạy đồng thời trên cùng máy nên thời gian có thể bị ảnh hưởng bởi tải (concurrency); xem như thứ tự độ lớn, không phải phép đo tuyệt đối.</li>
+      <li><b>Công thức:</b> WA = L·W − n·A<sub>set</sub>; utilization = n·A<sub>set</sub> / (L·W); UB<sub>area</sub> = ⌊L·W / A<sub>set</sub>⌋; KPI = n / UB.</li>
+      <li><b>Kiểm tra hợp lệ:</b> mọi run được kiểm bằng validator của nhóm (trong cột "hợp lệ"). Validator đã được đối chiếu với checker chính thức; cột "oracle" cho biết run có được đối chiếu thêm bằng oracle hay không. File tải lên <b>không</b> được kiểm tra: viewer chỉ tính n, utilization, WA.</li>
+      <li><b>Chỉ số n</b> trong file tải lên được tính là số set_id có đủ số lượng từng loại chi tiết theo input.</li>
+      <li><b>Run từng phần:</b> các run đang chạy dở chỉ có một phần instance; cột "#inst" cho biết số instance đã có, đừng so sánh trung bình trực tiếp với run đủ 30.</li>
+    </ul>
+    <p class="muted small" id="genInfo"></p>
+  </section>
+</main>
+<div id="tip" class="tip" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

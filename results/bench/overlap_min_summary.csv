@@ -1,0 +1,8 @@
+config,mean_n_over_UB,mean_util,mean_n,n_invalid,mean_runtime_s,note
+cont_t30,0.7069,0.684,16.53,0,26.0,"mini_30, workers=2, seed 0, ~3x CPU contention"
+cont_t60,0.7152,0.6922,16.77,0,56.0,"mini_30, workers=2, seed 0, ~3x CPU contention"
+cont_t120,0.7188,0.6957,16.87,0,116.0,"mini_30, workers=2, seed 0, ~3x CPU contention"
+d2_t30,0.7277,0.7043,17.07,0,26.0,"mini_30, workers=2, seed 0, ~3x CPU contention"
+d4_t30,0.7434,0.7195,17.47,0,26.0,"mini_30, workers=2, seed 0, ~3x CPU contention"
+noswap_t30,0.7171,0.694,16.8,0,26.0,"mini_30, workers=2, seed 0, ~3x CPU contention"
+d4_t120,0.7548,0.7306,17.77,0,116.0,"mini_30, workers=2, seed 0, ~3x CPU contention"

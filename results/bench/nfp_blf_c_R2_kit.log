@@ -1,0 +1,7 @@
+solver=nfp_blf.solver:c_R2_kit hash=93be5fcd6a split=mini_30 instances=30 time=120.0 seed=0
+mean n/UB   = 0.7172
+mean util   = 0.6942
+mean n      = 17.07
+#invalid    = 0  (timeouts 0, crashes 0)
+mean runtime= 2.57s  max 5.71s
+csv: /Users/mac/Documents/ITHackathon/results/bench/nfp_blf_c_R2_kit.csv

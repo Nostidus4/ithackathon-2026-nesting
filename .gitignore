@@ -1,0 +1,25 @@
+# environments / build
+.venv/
+__pycache__/
+*.pyc
+*.dylib
+*.so
+.DS_Store
+.pytest_cache/
+
+# third-party code (cloned/built locally, see README)
+external/
+data/official_repo/
+docs/competition/checker_site/
+
+# raw per-instance solution files (regenerable with experiments/harness/bench.py)
+results/bench/*/
+!results/bench/sparrow_ref/
+results/bench/sparrow_ref/*
+!results/bench/sparrow_ref/*.jsonl
+!results/bench/h3/
+results/bench/h3/*
+!results/bench/h3/*.txt
+!results/bench/h3/*.jsonl
+experiments/checker_probe/pretty/
+output/

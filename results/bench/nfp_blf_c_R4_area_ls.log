@@ -1,0 +1,7 @@
+solver=nfp_blf.solver:c_R4_area_ls hash=cbb1c78355 split=mini_30 instances=30 time=120.0 seed=0
+mean n/UB   = 0.7789
+mean util   = 0.7541
+mean n      = 18.50
+#invalid    = 0  (timeouts 0, crashes 0)
+mean runtime= 117.02s  max 117.04s
+csv: /Users/mac/Documents/ITHackathon/results/bench/nfp_blf_c_R4_area_ls.csv
