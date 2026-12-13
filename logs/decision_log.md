@@ -20,3 +20,9 @@
 | 2026-12-13 | Thử S1 (compute: build native/simd, 6 workers, máy sạch) + S3 (1 lần chạy n_target rồi peel bộ) + S4 (tỉ lệ explore/compress) + Bước 1 trần (1200 s × ~8 set) | Bằng chứng sparrow chưa hội tụ | PO | Đang chạy |
 | 2026-12-13 | Mọi nghiệm phải qua CẢ validator chính xác và checker demo (oracle); xây oracle_repair (xoay Δ~1e-8 rad phá song song) | Checker demo có false positive; checker chấm thật chưa rõ | Opus | Đang làm |
 | 2026-12-13 | oracle_repair hoàn tất: 6 run tốt nhất sau sửa qua cả 2 checker (Opus kiểm độc lập); áp dụng bắt buộc cho mọi solver trước khi xuất | Phá false positive checker demo | Opus | Đã chốt |
+| 2026-12-13 | Thử nghiệm gap-targeted LNS (ruin & recreate theo vùng mật độ thấp + ép trái + thử n+1) trên layout H3a; ngân sách 35 s (thực tế) và 300 s (tiềm năng) | Ý tưởng PO: tối ưu lại chỗ trống lộ diện; mảnh hiện bị "đóng băng" sau khi đặt | PO | Đang chạy |
+| 2026-12-14 | Chuyển hướng LNS: ưu tiên GHFI (kiểm kê lỗ toàn cục; mảnh nhỏ bộ n+1 vào lỗ, mảnh lớn ở đuôi; dời mảnh nhỏ gần đuôi vào lỗ) | Bằng chứng dung lượng lỗ 0.08–0.72 bộ; ý tưởng PO | PO + Opus | Đang chạy |
+| 2026-12-14 | Chạy H3d: xếp khối tuần tự với mảnh đuôi khối trước pinned để lấy lại ăn khớp ở ranh giới | Đo: H3a có 0 ăn khớp ở ~7.7 ranh giới/set | Opus (theo lộ trình PO đã duyệt) | Đang chạy |
+| 2026-12-14 | Chạy H3e: dồn compute (thời gian + seed song song) vào khối lặp k=1/k=2 | H3d âm tính; width/kit phẳng theo k | Opus (lộ trình PO) | Đang chạy |
+| 2026-12-14 | H3e là cấu hình tốt nhất hiện tại (0.847, 0 invalid cả 2 checker) | Bằng chứng 30 set | Opus | Ứng viên |
+| 2026-12-14 | Bản nháp thiết kế solver Rust KAS (research/08_proposed_method.md) chờ PO duyệt | Lộ trình bước 3 | Opus | Chờ duyệt |

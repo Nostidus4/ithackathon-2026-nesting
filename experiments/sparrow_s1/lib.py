@@ -12,6 +12,19 @@ from nesting.validate import validate  # noqa: E402
 from nesting.oracle import oracle_check_many  # noqa: E402
 from nesting.oracle_repair import repair  # noqa: E402
 
+EDGE = 0.002  # extra edge margin: sparrow f32 error puts items up to ~4e-4 outside the sheet otherwise
+
+
+def to_sp(inst, n):
+    d = to_sparrow(inst, n)
+    d["strip_height"] = inst.W + 2.0 * SEP - 2.0 * EDGE
+    return d
+
+
+def from_sp(inst, n, out):
+    return from_sparrow(inst, n, out, sep=SEP - EDGE)
+
+
 BINS = {
     "old": f"{ROOT}/external/sparrow/target/release/sparrow",
     "native": f"{ROOT}/external_s1_native",  # placeholder, resolved below
@@ -58,7 +71,7 @@ def peel(inst, sol: Solution, n_target: int):
 def evaluate(inst, n_target, out_json_path, oracle=True):
     """Convert sparrow output -> raw (as-is) and peeled results with exact validation."""
     out = json.load(open(out_json_path))
-    sol, xmax = from_sparrow(inst, n_target, out)
+    sol, xmax = from_sp(inst, n_target, out)
     r = dict(sp_strip_width=out["solution"]["strip_width"], sp_density=out["solution"]["density"],
              len=xmax, density_raw=n_target * inst.A_set / (xmax * inst.W), fits=xmax <= inst.L)
     v = validate(inst, sol.to_json_dict(inst))
@@ -82,7 +95,8 @@ def evaluate(inst, n_target, out_json_path, oracle=True):
         res = oracle_check_many([(inst, s_.to_json_dict(inst)) for _, s_ in items])
         for (k, _), o in zip(items, res):
             r[f"oracle_{k}"] = bool(o.get("valid"))
-            if not o.get("valid"):
+            exact_ok = r["raw_valid"] if k == "raw" else r["peel_valid"]
+            if not (o.get("valid") and exact_ok):
                 r[f"oracle_{k}_codes"] = o.get("codes")
                 sj = dict(items)[k].to_json_dict(inst)
                 fx, rep = repair(inst, sj)
@@ -98,7 +112,7 @@ def run_sparrow(sset, n, tag, tlim=None, expl=None, cmpr=None, binname=os.enviro
     d = f"{OUT}/{tag}/{sset}_n{n}"
     os.makedirs(d, exist_ok=True)
     inp = f"{d}/input.json"
-    json.dump(to_sparrow(inst, n), open(inp, "w"))
+    json.dump(to_sp(inst, n), open(inp, "w"))
     cmd = [BINS[binname], "-i", inp, "--workers", str(workers), "-s", str(seed)]
     cmd += ["-t", str(tlim)] if tlim else ["-e", str(expl), "-c", str(cmpr)]
     env = dict(os.environ)
@@ -183,11 +197,28 @@ def peel_indices(inst, sol: Solution, n_target: int):
     return 0, [], None
 
 
-def run_peel_warm(sset, n_target, tag, t1, t2, binname=os.environ.get("S1_BIN", "simd"), workers=WORKERS):
+def drop_kits_indices(inst, sol, nn):
+    """Keep the nn*q left-most instances of every type (drop kits unconditionally, no length condition)."""
+    by_type = {}
+    for i, pl in enumerate(sol.placements):
+        by_type.setdefault(pl.type_index, []).append((float(materialise(inst, pl)[:, 0].max()), i))
+    keep = []
+    for ti, lst in by_type.items():
+        lst.sort()
+        keep += [i for _, i in lst[: nn * inst.pieces[ti].quantity]]
+    return sorted(keep)
+
+
+def run_peel_warm(sset, n_target, tag, t1, t2, binname=os.environ.get("S1_BIN", "simd"), workers=WORKERS,
+                  force_drop=False, frac_expl=None):
     """Stage 1: run n_target for t1 s. Peel to n'. Stage 2: warm start sparrow for n' from the peeled
     layout for t2 s (global -t). Total budget t1+t2."""
     inst = load_instance(inst_path(sset))
-    r1 = run_sparrow(sset, n_target, tag + "_s1", tlim=t1, binname=binname, workers=workers)
+    if frac_expl is None:
+        r1 = run_sparrow(sset, n_target, tag + "_s1", tlim=t1, binname=binname, workers=workers)
+    else:
+        e1 = int(t1 * frac_expl)
+        r1 = run_sparrow(sset, n_target, tag + "_s1", expl=e1, cmpr=t1 - e1, binname=binname, workers=workers)
     res = dict(set=sset, n_target=n_target, tag=tag, t1=t1, t2=t2, UB=inst.UB_area, stage1=r1, status="ok",
                uptime_start=r1.get("uptime_start"))
     if r1.get("status") != "ok":
@@ -199,13 +230,16 @@ def run_peel_warm(sset, n_target, tag, t1, t2, binname=os.environ.get("S1_BIN", 
         return res
     d1 = f"{OUT}/{tag}_s1/{sset}_n{n_target}"
     out = json.load(open(f"{d1}/output/final_{sset}_n{n_target}.json"))
-    sol, _ = from_sparrow(inst, n_target, out)
+    sol, _ = from_sp(inst, n_target, out)
     nn, keep, xm = peel_indices(inst, sol, n_target)
     res["peel_n"] = nn
+    if force_drop:  # drop exactly one kit and let sparrow compress the remainder
+        nn = n_target - 1
+        keep = drop_kits_indices(inst, sol, nn)
     if nn == 0:
         res.update(final_n=0, final_valid=False)
         return res
-    warm = to_sparrow(inst, nn)
+    warm = to_sp(inst, nn)
     layout = dict(out["solution"]["layout"])
     layout["placed_items"] = [out["solution"]["layout"]["placed_items"][i] for i in keep]
     warm["solution"] = dict(strip_width=out["solution"]["strip_width"], layout=layout,
@@ -215,7 +249,8 @@ def run_peel_warm(sset, n_target, tag, t1, t2, binname=os.environ.get("S1_BIN", 
     json.dump(warm, open(f"{d2}/input.json", "w"))
     up0 = uptime()
     t0 = time.time()
-    p = subprocess.run([BINS[binname], "-i", f"{d2}/input.json", "-t", str(t2), "--workers", str(workers), "-s", str(SEED)],
+    tcmd = ["-t", str(t2)] if frac_expl is None else ["-e", str(int(t2 * frac_expl)), "-c", str(t2 - int(t2 * frac_expl))]
+    p = subprocess.run([BINS[binname], "-i", f"{d2}/input.json"] + tcmd + ["--workers", str(workers), "-s", str(SEED)],
                        cwd=d2, capture_output=True, text=True)
     res["wall_s"] = round(r1["wall_s"] + time.time() - t0, 1)
     res["uptime2"] = up0
@@ -235,4 +270,42 @@ def run_peel_warm(sset, n_target, tag, t1, t2, binname=os.environ.get("S1_BIN", 
         res.update(final_n=r2["peel_n"], final_len=r2["peel_len"], final_valid=True, oracle=r2.get("oracle_peel"))
     else:
         res.update(final_n=0, final_valid=False)
+    return res
+
+
+def drop_warm_from_final(sset, n_target, src_out_json, tag, t2, drop=1, binname=os.environ.get("S1_BIN", "simd"),
+                         workers=WORKERS):
+    """From an existing (long-run) final layout for n_target: drop `drop` kits unconditionally, warm start
+    sparrow for t2 s (global -t). Evaluate the result (raw if fits else peel)."""
+    inst = load_instance(inst_path(sset))
+    out = json.load(open(src_out_json))
+    sol, _ = from_sp(inst, n_target, out)
+    nn = n_target - drop
+    keep = drop_kits_indices(inst, sol, nn)
+    warm = to_sp(inst, nn)
+    layout = dict(out["solution"]["layout"])
+    layout["placed_items"] = [out["solution"]["layout"]["placed_items"][i] for i in keep]
+    warm["solution"] = dict(strip_width=out["solution"]["strip_width"], layout=layout,
+                            density=out["solution"]["density"], run_time_sec=0)
+    d2 = f"{OUT}/{tag}/{sset}_n{nn}"
+    os.makedirs(d2, exist_ok=True)
+    json.dump(warm, open(f"{d2}/input.json", "w"))
+    up0 = uptime(); t0 = time.time()
+    p = subprocess.run([BINS[binname], "-i", f"{d2}/input.json", "-t", str(t2), "--workers", str(workers), "-s", str(SEED)],
+                       cwd=d2, capture_output=True, text=True)
+    res = dict(set=sset, n_target=n_target, n_after_drop=nn, tag=tag, t2=t2, UB=inst.UB_area, uptime_start=up0,
+               wall_s=round(time.time() - t0, 1))
+    outp = f"{d2}/output/final_{sset}_n{nn}.json"
+    if p.returncode != 0 or not os.path.exists(outp):
+        res.update(status="crash", err=p.stderr[-400:]); return res
+    r2, _ = evaluate(inst, nn, outp)
+    ps = r2.pop("_peel_sol", None)
+    fx = {k: r2.pop(f"_fixed_{k}", None) for k in ("raw", "peel")}
+    res.update(r2); res["status"] = "ok"
+    if r2["fits"] and (r2["raw_valid"] and r2.get("oracle_raw") or r2.get("repair_raw_ok")):
+        res.update(final_n=nn, final_len=r2["len"], final_ok=True)
+    elif r2.get("peel_valid") and (r2.get("oracle_peel") or r2.get("repair_peel_ok")):
+        res.update(final_n=r2["peel_n"], final_len=r2["peel_len"], final_ok=True)
+    else:
+        res.update(final_n=0, final_ok=False)
     return res

@@ -7,7 +7,9 @@ for e,c in [(96,24),(60,60),(36,84)]:
     for l in open(p):
         d=json.loads(l)
         if d.get("status")!="ok": continue
-        n=d["peel_n"] if d.get("peel_valid") else 0
+        okp=d.get("peel_valid") and (d.get("oracle_peel") or d.get("repair_peel_ok"))
+        okr=d["fits"] and d["raw_valid"] and (d.get("oracle_raw") or d.get("repair_raw_ok"))
+        n=d["n_target"] if okr else (d["peel_n"] if okp else 0)
         t=tot[(e,c)]; t[0]+=n/d["UB"]; t[1]+=d["sp_density"]; t[2]+=1
 for k,v in tot.items(): print(k,v[2],"sum n/UB %.4f"%v[0],"mean sp_density %.4f"%(v[1]/v[2]))
 best=max(tot,key=lambda k:(round(tot[k][0],6),tot[k][1]))

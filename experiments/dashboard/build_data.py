@@ -22,6 +22,7 @@ FAMILIES = [  # (prefix, key, label)
     ("module_tiling", "B", "B · Module tiling"),
     ("overlap_min", "C", "C · Overlap minimization"),
     ("sparrow_ref", "D", "D · sparrow (SOTA tham chiếu)"),
+    ("kas_", "K", "K · KAS – kit-aware sparrow (nhóm)"),
 ]
 
 

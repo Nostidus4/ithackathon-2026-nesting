@@ -103,3 +103,20 @@ Phạm vi Rust: chỉ **đường chạy chính thức** (input → KAS → repa
 - Sai số f32 trong sparrow làm lệch biên ~7e-4 mm — đã co container 2×0.003 mm [E: exp_H3].
 - Nhiễu ±1 bộ/set giữa các lần chạy ⇒ kết luận cần nhiều seed.
 - Test ẩn có thể có hình tròn, tới 30 loại, 256 đỉnh — KAS phải hỗ trợ (jagua-rs có circle? cần kiểm).
+
+## L4b. [Bổ sung 2026-12-14 ~01:00] Vì sao LNS cửa sổ và GHFI thất bại, và phát hiện về ranh giới khối
+
+**LNS cửa sổ** [E: research/exp_LNS_gap_targeted.md]: engine sparrow vá thêm "mảnh cố định" (pinned). Chấp nhận 48% cửa sổ nhưng mỗi vòng ~14.5 s; tiết kiệm trung vị ~25 mm / 300 s, trong khi cần 21–83 mm để thêm 1 bộ. 35 s: 0/8 set; 300 s: 1/8 (+1 bộ ở set_000412). Đối chiếu giả thuyết:
+- G4 (mỗi vòng quá đắt) **ĐÚNG** — cơ chế có tác dụng nhưng bị giới hạn bởi tốc độ ⇒ Rust in-process + song song cửa sổ có thể nhân ~3–8× số vòng.
+- G5 (khoảng cách tới n+1 quá lớn) **ĐÚNG một phần** — chỉ set có excess ≤ ~45 mm là khả thi.
+- G1 (tiêu chí khắt khe) **SAI** — tỉ lệ chấp nhận 48%, lý do từ chối chủ yếu "không tiết kiệm".
+- G3 **ĐÚNG cho biến thể "giải lại khối"**: 13/13 tệ hơn 70–125 mm vì mỗi biên cứng mới mất 50–190 mm khả năng ăn khớp.
+
+**GHFI (lỗ toàn cục)** [E]: 0/30 set +1. **Đính chính ước lượng của Opus** ("lỗ chứa 0.08–0.72 bộ"): ước lượng đó đếm nhiều bản sao của mảnh nhỏ, nhưng bộ n+1 chỉ có q bản mỗi loại; mảnh nhỏ chỉ ~20% diện tích bộ, ~80% còn lại là mảnh lớn cần vùng liền ở đuôi. Dời mảnh nhỏ từ đuôi vào lỗ để lại lỗ rải rác ở đuôi ⇒ 0 mm tiết kiệm. ⇒ **Nút thắt là mật độ của mảnh lớn, không phải tổng diện tích trống.**
+
+**Phát hiện then chốt [E, Opus đo trên 30 set p3.jsonl]:** chiều dài ghép H3a = tổng chiều rộng khối đứng riêng + ~1 mm/ranh giới ⇒ **ăn khớp ở ranh giới khối = 0**. Nguyên nhân [D]: sparrow xếp mỗi khối sát vách trái ⇒ biên trái phẳng, không lồng vào biên phải răng cưa của khối trước. Trung bình 8.7 khối/set ⇒ ~7.7 ranh giới phẳng; nếu mỗi ranh giới lấy lại được dù chỉ 30–100 mm ⇒ 230–770 mm/set ≈ +1–3 bộ. ⇒ Thí nghiệm **H3d** (xếp khối tuần tự, mảnh cuối của khối trước làm vật cản cố định để khối sau lồng vào) đang chạy.
+
+## L4c. [Bổ sung ~01:30] H3d âm tính — đính chính suy luận về ranh giới khối
+[E: exp_H3d_interlocking_blocks.md; Opus kiểm trên p3.jsonl] Chiều rộng/bộ gần như không đổi theo k (k=1: 380.9 mm, k=2: 377.6, k=3: 380.1, k=4: 381.6). Hồi quy width(k) = c·k + b: b ≈ −1 mm ⇒ **ranh giới phẳng không tốn gì so với phần bên trong mà sparrow (20 s) tìm được**. H3d lấy lại 4–13 mm/ranh giới (~50–100 mm/set, < 1 bộ); 6 set: +0 ở 5, −2 ở 1 (lỗi điều khiển đuôi).
+**Đính chính:** suy luận L4b "mỗi ranh giới mất 50–190 mm" là sai — con số đó so với layout đã tối ưu, không phải so với chất lượng sparrow đạt được trong thời gian giới hạn.
+⇒ **Nút thắt là chất lượng (chiều rộng) của khối lặp lại.** Giả thuyết mới H3e: dồn ~100 s × nhiều nhân vào tối ưu MỘT khối (nhiều seed song song, ưu tiên compress) thay vì chia 20 s cho 4 cỡ khối. Đang chạy.

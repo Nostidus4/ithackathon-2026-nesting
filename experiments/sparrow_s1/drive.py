@@ -67,6 +67,13 @@ if __name__ == "__main__":
                 continue
             r = run_peel_warm(s, n, "b2tmp", 60, 60)
             log(r, "b2_warm")
+    if st == "b3":  # S1 + (n+1 run 60s) -> drop exactly one kit -> warm start n for 60 s
+        for s in SETS15:
+            n = O[s]["best_n"] + 1
+            if (s, n) in done_keys("b3_warm"):
+                continue
+            r = run_peel_warm(s, n, "b3tmp", 60, 60, force_drop=True)
+            log(r, "b3_warm")
     if st == "ceil":
         bs = best_split()
         T = 1200
@@ -78,3 +85,21 @@ if __name__ == "__main__":
                 continue
             r = run_sparrow(s, n, "ceil", expl=e, cmpr=c, snaps=[30, 60, 120, 300, 600, 900, 1200])
             log(r, "ceil")
+
+    if st == "ceilfix":  # from each 1200 s final that does not fit: drop 1 kit, warm 120 s
+        for l in open(f"{OUT}/ceil.jsonl"):
+            c = json.loads(l)
+            s, n = c["set"], c["n_target"]
+            if c["fits"] or (s, n) in done_keys("ceilfix"):
+                continue
+            r = drop_warm_from_final(s, n, f"{OUT}/ceil/{s}_n{n}/output/final_{s}_n{n}.json", "ceilfix_tmp", 120)
+            log(r, "ceilfix")
+
+    if st == "c3":  # S1 + S3(drop-1 + warm) + S4 best split (50/50 inside both stages)
+        bs = best_split()
+        for s in SETS15:
+            n = O[s]["best_n"] + 1
+            if (s, n) in done_keys("c3_warm"):
+                continue
+            r = run_peel_warm(s, n, "c3tmp", 60, 60, force_drop=True, frac_expl=bs["expl"] / (bs["expl"] + bs["cmpr"]))
+            log(r, "c3_warm")
