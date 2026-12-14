@@ -1,0 +1,289 @@
+//! M7 compose: rigid slide of blocks, pairwise-offset DP over a block library, assembly.
+//! Port of `experiments/h3/h3.py` (`pair_offset`, `compose`, `assemble`), `h3lib.slide_left`,
+//! and `experiments/h3f/lib.py` (`offsets`, `min_extent`, rot180 library entries).
+
+use kas_blocks::convert::{rot180, Block};
+use kas_core::geom::{bbox, bbox_dist, exact_polygon_distance};
+use kas_core::model::{materialise, Instance, Layout, Placement, P2};
+use std::collections::HashMap;
+
+pub const GAP: f64 = 1.0;
+/// target distance of the slide (h3lib `slide_left` default `GAP + 0.003`)
+pub const TARGET: f64 = GAP + 0.003;
+pub const STEP: f64 = 3.0;
+
+/// A set of placed polygons with cached bboxes (x offset 0 = the block's own coordinates).
+#[derive(Clone, Debug, Default)]
+pub struct PolyGroup {
+    pub polys: Vec<Vec<P2>>,
+    pub bbs: Vec<[f64; 4]>,
+    pub bb: [f64; 4],
+}
+
+impl PolyGroup {
+    pub fn from_layout(inst: &Instance, lay: &Layout, dx: f64) -> PolyGroup {
+        let mut g = PolyGroup::default();
+        for p in &lay.placements {
+            let v: Vec<P2> = materialise(inst, p).into_iter().map(|q| P2 { x: q.x + dx, y: q.y }).collect();
+            g.push(v);
+        }
+        g
+    }
+    pub fn push(&mut self, v: Vec<P2>) {
+        let b = bbox(&v);
+        if self.polys.is_empty() {
+            self.bb = b;
+        } else {
+            self.bb = [self.bb[0].min(b[0]), self.bb[1].min(b[1]), self.bb[2].max(b[2]), self.bb[3].max(b[3])];
+        }
+        self.bbs.push(b);
+        self.polys.push(v);
+    }
+    pub fn extend_shifted(&mut self, other: &PolyGroup, dx: f64) {
+        for v in &other.polys {
+            self.push(v.iter().map(|q| P2 { x: q.x + dx, y: q.y }).collect());
+        }
+    }
+}
+
+/// True if some pair (fixed, mov shifted by `dx`) is closer than `target`.
+fn too_close(fixed: &PolyGroup, mov: &PolyGroup, dx: f64, target: f64, buf: &mut Vec<P2>) -> bool {
+    if fixed.polys.is_empty() || mov.polys.is_empty() {
+        return false;
+    }
+    let mb = [mov.bb[0] + dx, mov.bb[1], mov.bb[2] + dx, mov.bb[3]];
+    if bbox_dist(&mb, &fixed.bb) >= target {
+        return false;
+    }
+    for (i, mv) in mov.polys.iter().enumerate() {
+        let b = [mov.bbs[i][0] + dx, mov.bbs[i][1], mov.bbs[i][2] + dx, mov.bbs[i][3]];
+        if b[2] < fixed.bb[0] - target || b[0] > fixed.bb[2] + target {
+            continue;
+        }
+        let mut shifted = false;
+        for (j, fv) in fixed.polys.iter().enumerate() {
+            let fb = &fixed.bbs[j];
+            if b[0] > fb[2] + target || b[2] < fb[0] - target || b[1] > fb[3] + target || b[3] < fb[1] - target {
+                continue;
+            }
+            if bbox_dist(&b, fb) >= target {
+                continue;
+            }
+            if !shifted {
+                buf.clear();
+                buf.extend(mv.iter().map(|q| P2 { x: q.x + dx, y: q.y }));
+                shifted = true;
+            }
+            if exact_polygon_distance(fv, buf, target) < target {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// `h3lib.slide_left`: slide `mov` (a rigid group at x offset 0) left from `start_dx` in steps of `step`
+/// until the first dx with dist < target, then 14 bisections; returns the smallest feasible dx.
+pub fn slide_left(fixed: &PolyGroup, mov: &PolyGroup, start_dx: f64, step: f64, target: f64, floor: f64) -> f64 {
+    let mut buf = Vec::new();
+    let mut ok = start_dx;
+    let mut dx = start_dx - step;
+    let mut bad = None;
+    while dx > floor {
+        if too_close(fixed, mov, dx, target, &mut buf) {
+            bad = Some(dx);
+            break;
+        }
+        ok = dx;
+        dx -= step;
+    }
+    let Some(bad) = bad else { return ok };
+    let (mut lo, mut hi) = (bad, ok);
+    for _ in 0..14 {
+        let mid = 0.5 * (lo + hi);
+        if !too_close(fixed, mov, mid, target, &mut buf) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    hi
+}
+
+/// `h3.pair_offset`: minimal dx of B's origin relative to A's origin (both normalised, x0 = 0).
+pub fn pair_offset(a: &PolyGroup, b: &PolyGroup) -> f64 {
+    let (a0, a1) = (a.bb[0], a.bb[2]);
+    let (b0, b1) = (b.bb[0], b.bb[2]);
+    slide_left(a, b, a1 + GAP + 0.01 - b0, STEP, TARGET, a0 - (b1 - b0))
+}
+
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub name: String,
+    pub block: Block,
+    pub group: PolyGroup,
+}
+
+impl Entry {
+    pub fn new(inst: &Instance, name: impl Into<String>, block: Block) -> Entry {
+        let group = PolyGroup::from_layout(inst, &block.lay, 0.0);
+        Entry { name: name.into(), block, group }
+    }
+}
+
+/// Block library with a pair-offset cache.  Entries are immutable once added; replace by adding a new one.
+#[derive(Default)]
+pub struct Lib {
+    pub entries: Vec<Entry>,
+    offs: HashMap<(usize, usize), f64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Plan {
+    /// total kits
+    pub n: u32,
+    /// entry indices
+    pub seq: Vec<usize>,
+    /// DP estimate of the used length (x of last origin + its width)
+    pub length: f64,
+}
+
+impl Lib {
+    pub fn new() -> Lib {
+        Lib::default()
+    }
+    pub fn add(&mut self, e: Entry) -> usize {
+        self.entries.push(e);
+        self.entries.len() - 1
+    }
+    /// Add `b` and its rot180 variant (names `name`, `nameR`).
+    pub fn add_with_rot(&mut self, inst: &Instance, name: &str, b: Block, with_rot: bool) {
+        if with_rot {
+            let r = rot180(inst, &b);
+            self.add(Entry::new(inst, name, b));
+            self.add(Entry::new(inst, format!("{name}R"), r));
+        } else {
+            self.add(Entry::new(inst, name, b));
+        }
+    }
+    pub fn offset(&mut self, a: usize, b: usize) -> f64 {
+        if let Some(&v) = self.offs.get(&(a, b)) {
+            return v;
+        }
+        let v = pair_offset(&self.entries[a].group, &self.entries[b].group);
+        self.offs.insert((a, b), v);
+        v
+    }
+    pub fn ignore_entries_cache(&mut self) {
+        self.offs.clear();
+    }
+
+    /// DP (h3f `min_extent`): for each kit count K <= kmax the minimal extent sequence.
+    /// Returns plans indexed by K (None if unreachable).
+    pub fn min_extent(&mut self, kmax: u32) -> Vec<Option<Plan>> {
+        let ne = self.entries.len();
+        // best[(K,last)] = (x of last origin, seq)
+        let mut best: Vec<Vec<Option<(f64, Vec<usize>)>>> = vec![vec![None; ne]; kmax as usize + 1];
+        for a in 0..ne {
+            let k = self.entries[a].block.k as usize;
+            if k <= kmax as usize {
+                best[k][a] = Some((0.0, vec![a]));
+            }
+        }
+        for kk in 1..=kmax as usize {
+            for last in 0..ne {
+                let Some((x, seq)) = best[kk][last].clone() else { continue };
+                for b in 0..ne {
+                    let k2 = kk + self.entries[b].block.k as usize;
+                    if k2 > kmax as usize {
+                        continue;
+                    }
+                    let nx = x + self.offset(last, b);
+                    let better = match &best[k2][b] {
+                        None => true,
+                        Some((bx, _)) => nx < *bx,
+                    };
+                    if better {
+                        let mut s = seq.clone();
+                        s.push(b);
+                        best[k2][b] = Some((nx, s));
+                    }
+                }
+            }
+        }
+        let mut res: Vec<Option<Plan>> = vec![None; kmax as usize + 1];
+        for k in 1..=kmax as usize {
+            for last in 0..ne {
+                if let Some((x, seq)) = &best[k][last] {
+                    let e = x + self.entries[last].block.width;
+                    if res[k].as_ref().is_none_or(|p| e < p.length) {
+                        res[k] = Some(Plan { n: k as u32, seq: seq.clone(), length: e });
+                    }
+                }
+            }
+        }
+        res
+    }
+
+    /// `h3.compose` / h3f: maximal K with DP extent <= l.  Plans for K = best, next lower, ... are
+    /// available through `min_extent`; this returns the best one.
+    pub fn dp_compose(&mut self, inst: &Instance, l: f64) -> Option<Plan> {
+        let kmax = inst.ub + 2;
+        let r = self.min_extent(kmax);
+        (1..=kmax as usize).rev().find_map(|k| r[k].as_ref().filter(|p| p.length <= l).cloned())
+    }
+
+    /// DP extent of the cheapest sequence with exactly `n_plus` kits minus `l` (for tail / scheduler).
+    pub fn excess_for(&mut self, inst: &Instance, n_plus: u32, l: f64) -> Option<f64> {
+        let r = self.min_extent((inst.ub + 2).max(n_plus));
+        r.get(n_plus as usize).and_then(|p| p.as_ref()).map(|p| p.length - l)
+    }
+
+    /// `h3.assemble`: place the blocks in sequence, each slid left against the union of everything placed.
+    pub fn assemble(&self, seq: &[usize]) -> Layout {
+        let mut out = Layout::default();
+        let mut placed = PolyGroup::default();
+        let mut kit = 0u32;
+        for &i in seq {
+            let e = &self.entries[i];
+            let w = e.block.width;
+            let dx = if placed.polys.is_empty() {
+                0.0
+            } else {
+                slide_left(&placed, &e.group, placed.bb[2] + GAP + 0.01, STEP, TARGET, placed.bb[0] - w)
+            };
+            for p in &e.block.lay.placements {
+                out.placements.push(Placement { set_id: p.set_id + kit, tx: p.tx + dx, ..*p });
+            }
+            kit += e.block.k as u32;
+            placed.extend_shifted(&e.group, dx);
+        }
+        out
+    }
+}
+
+/// x-extent of a layout.
+pub fn layout_xrange(inst: &Instance, lay: &Layout) -> (f64, f64) {
+    kas_blocks::convert::x_range(inst, lay)
+}
+
+/// DP then assemble; if the really assembled extent exceeds `l` fall back to smaller K (up to `tries`).
+/// Returns (layout, n, seq).
+pub fn compose_best(lib: &mut Lib, inst: &Instance, l: f64, tries: usize) -> Option<(Layout, u32, Vec<usize>)> {
+    let kmax = inst.ub + 2;
+    let r = lib.min_extent(kmax);
+    let mut cnt = 0;
+    for k in (1..=kmax as usize).rev() {
+        let Some(p) = r[k].as_ref().filter(|p| p.length <= l) else { continue };
+        let lay = lib.assemble(&p.seq);
+        let (lo, hi) = layout_xrange(inst, &lay);
+        if hi <= l && lo >= -1e-6 {
+            return Some((lay, p.n, p.seq.clone()));
+        }
+        cnt += 1;
+        if cnt >= tries {
+            break;
+        }
+    }
+    None
+}

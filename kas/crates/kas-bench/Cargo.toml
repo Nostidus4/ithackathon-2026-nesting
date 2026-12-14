@@ -11,6 +11,8 @@ path = "src/bin/validate-batch.rs"
 
 [dependencies]
 kas-core = { path = "../kas-core" }
+kas-blocks = { path = "../kas-blocks" }
+kas-compose = { path = "../kas-compose" }
 serde_json.workspace = true
 anyhow.workspace = true
 

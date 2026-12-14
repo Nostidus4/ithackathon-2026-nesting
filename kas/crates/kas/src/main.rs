@@ -2,7 +2,10 @@
 //! The block search / compose stages are added by later modules.
 
 use anyhow::{Context, Result, bail};
-use kas_core::{fallback, io, safety, validate};
+use kas_core::{io, validate};
+
+mod clock;
+mod sched;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -15,10 +18,14 @@ struct Args {
     mode_validate: bool,
     instance: Option<PathBuf>,
     json: bool,
+    rot180: bool,
+    job_frac: f64,
+    workers: Option<usize>,
+    verbose: bool,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
@@ -34,10 +41,14 @@ fn parse_args() -> Result<Args> {
             "--time" => a.time = val("--time")?.parse()?,
             "--threads" => a.threads = val("--threads")?.parse()?,
             "--json" => a.json = true,
-            "--policy" | "--workers-per-job" | "--dump-trace" => {
+            "--workers-per-job" => a.workers = Some(val(&k)?.parse()?),
+            "--job-frac" => a.job_frac = val(&k)?.parse()?,
+            "--policy" | "--dump-trace" => {
                 val(&k)?;
             }
-            "--no-rot180" | "--no-tail" | "--no-safety" => {}
+            "--no-rot180" => a.rot180 = false,
+            "--verbose" => a.verbose = true,
+            "--no-tail" | "--no-safety" => {}
             other => bail!("unknown argument {other}"),
         }
     }
@@ -72,20 +83,16 @@ fn main() -> Result<()> {
     }
     let (inp, outp) = (a.input.clone().context("--input required")?, a.output.clone().context("--output required")?);
     let inst = io::load_instance(&inp)?;
-    // Stage 0: fallback, written immediately so a valid answer always exists.
-    let lay = fallback::shelf_layout(&inst);
-    let fin = safety::finalize_layout(&inst, &lay, a.seed);
-    io::write_atomic(&outp, fin.text.as_bytes())?;
-    eprintln!(
-        "kas: {} n={}/{} (fallback shelf) jitter={} min_gap={:?} threads={} budget={}s elapsed={:.3}s",
-        inst.name,
-        fin.report.n,
-        inst.ub,
-        fin.jittered,
-        fin.report.min_gap,
-        a.threads,
-        a.time,
-        t0.elapsed().as_secs_f64()
-    );
-    Ok(())
+    let threads = if a.threads == 0 { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) } else { a.threads };
+    let cfg = sched::Config {
+        output: outp,
+        time: a.time,
+        threads,
+        seed: a.seed,
+        rot180: a.rot180,
+        job_frac: a.job_frac,
+        workers: a.workers,
+        verbose: a.verbose,
+    };
+    sched::run(inst, cfg, t0)
 }

@@ -11,5 +11,11 @@ path = "src/main.rs"
 
 [dependencies]
 kas-core = { path = "../kas-core" }
+kas-blocks = { path = "../kas-blocks" }
+kas-compose = { path = "../kas-compose" }
+libc = "0.2"
 serde_json.workspace = true
 anyhow.workspace = true
+
+[dev-dependencies]
+libc = "0.2"

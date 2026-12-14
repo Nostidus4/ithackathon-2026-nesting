@@ -315,7 +315,10 @@ name = "kas"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "kas-blocks",
+ "kas-compose",
  "kas-core",
+ "libc",
  "serde_json",
 ]
 
@@ -324,6 +327,8 @@ name = "kas-bench"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "kas-blocks",
+ "kas-compose",
  "kas-core",
  "serde_json",
 ]
@@ -339,6 +344,15 @@ dependencies = [
  "rayon",
  "serde_json",
  "sparrow",
+]
+
+[[package]]
+name = "kas-compose"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "kas-blocks",
+ "kas-core",
 ]
 
 [[package]]

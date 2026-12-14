@@ -1,0 +1,11 @@
+[package]
+name = "kas-compose"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kas-core = { path = "../kas-core" }
+kas-blocks = { path = "../kas-blocks" }
+anyhow.workspace = true

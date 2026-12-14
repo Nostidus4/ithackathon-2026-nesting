@@ -1,0 +1,74 @@
+{
+ "q0_01": [
+  "10% circles: 8 polygons + 1 circle r=120 (qty 2)",
+  "minimum circle share; checks circle import mixed with polygons"
+ ],
+ "q0_02": [
+  "30% circles: 7 polygons + 4 circles r in {60,90,150,210}",
+  "circle-heavy mix, varied radius"
+ ],
+ "q0_03": [
+  "only circles: r=100(qty 6), r=150(qty 4), r=250(qty 2), r=40(qty 10)",
+  "no polygon at all; no rotation meaning; circle packing density (~0.78 hex max)"
+ ],
+ "q0_04": [
+  "extreme radii: r=1 (qty 5), r=2 (qty 5), r=749 (qty 1), r=3 + 1 polygon",
+  "tiny circles (smaller than gap-scale features) and a circle that almost spans the full 1500 width (749*2=1498)"
+ ],
+ "q0_05": [
+  "30 types, qty 1 each (30 pieces), mixed from sets 33,37,41",
+  "max types (30); every type unique"
+ ],
+ "q0_06": [
+  "28 types, qty pattern 1/2 capped at 40 pieces",
+  "28 types with some duplicates; total pieces <=40"
+ ],
+ "q0_07": [
+  "25 small types (<=150 mm), qty 1-2, 40 pieces",
+  "many small types -> many pieces per tiny area, high UB"
+ ],
+ "q0_08": [
+  "20 types = 10 mirror pairs (A, mirror(A)), qty 1 each",
+  "mirror-pair types: never flip, but mirror twins are distinct types; rot-congruent/mirror-only pair handling (cf. checker false-positive for 180-deg duplicates)"
+ ],
+ "q0_09": [
+  "6 types, each smoothed (Chaikin x4) and resampled to exactly 256 vertices (src set_000041)",
+  "max vertex count; true curve content (sparrow simplify tol 0.001 must not collapse it); load/time test"
+ ],
+ "q0_10": [
+  "8 types, each smoothed (Chaikin x4) and resampled to exactly 256 vertices (src set_000070)",
+  "max vertex count; true curve content (sparrow simplify tol 0.001 must not collapse it); load/time test"
+ ],
+ "q0_11": [
+  "8 types, each smoothed (Chaikin x4) and resampled to exactly 256 vertices (src set_000400)",
+  "max vertex count; true curve content (sparrow simplify tol 0.001 must not collapse it); load/time test"
+ ],
+ "q0_12": [
+  "6 types, each smoothed (Chaikin x4) and resampled to exactly 256 vertices (src set_000853)",
+  "max vertex count; true curve content (sparrow simplify tol 0.001 must not collapse it); load/time test"
+ ],
+ "q0_13": [
+  "set_000459 scaled x0.5 (UB ~4x larger)",
+  "very small pieces, large UB (>60 kits possible); checks 40-piece kits x many repetitions and 6000-kit-count scaling"
+ ],
+ "q0_14": [
+  "set_000070 scaled x1.6 (UB ~16 vs 41 original)",
+  "very large pieces, UB tiny; width limit 1500 must still fit (check max dim)"
+ ],
+ "q0_15": [
+  "single type, quantity 40 (set_000249 piece 0 scaled to ~180 mm)",
+  "one type with the max quantity; trivial kit but huge repetition"
+ ],
+ "q0_16": [
+  "near-degenerate: 0.001 mm edge, 0.5 mm sliver, collinear and 1e-4 nearly-collinear vertices, 0.19 deg spike, 1 mm slit",
+  "numerical robustness of import/simplify/collision/validator; checks Chaikin-free degeneracy"
+ ],
+ "q0_17": [
+  "tiny (5-12 mm squares/triangles, qty 8,8,4) + huge pieces (1400 mm long, 700 mm wide)",
+  "3 orders of magnitude of size in one kit; gap 1 mm comparable to tiny pieces"
+ ],
+ "q0_18": [
+  "set_000033 with all vertex coordinates offset by (+100000, +37000), 6 decimals; also 3 pieces rotated 90 deg",
+  "value range far from origin (hidden tests 'differ in value range'); relative-precision / f32 loss in solver; output tolerance 1e-7"
+ ]
+}

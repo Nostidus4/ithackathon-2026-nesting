@@ -1,0 +1,125 @@
+//! M8 scheduler tests: hard deadline, SIGTERM / SIGKILL mid-run, panic injection, thread counts, degenerate inputs.
+//! Each test runs the real `kas` binary on real instances and checks the output with the exact Rust validator.
+use kas_core::{io, validate};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const TRAIN: &str = "/Users/mac/Documents/ITHackathon/data/official_repo/train";
+
+fn tmp(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join("kas_e2e");
+    std::fs::create_dir_all(&d).unwrap();
+    d.join(name)
+}
+
+fn check(inst_path: &Path, out: &Path) -> u32 {
+    let inst = io::load_instance(inst_path).unwrap();
+    let doc = io::parse_output_json(&std::fs::read(out).expect("output file missing")).expect("output must parse");
+    let r = validate::validate(&inst, &doc);
+    assert!(r.valid, "invalid output: {:?}", r.errors.iter().take(3).collect::<Vec<_>>());
+    r.n
+}
+
+fn kas(inp: &Path, out: &Path, extra: &[&str]) -> std::process::Child {
+    let _ = std::fs::remove_file(out);
+    Command::new(env!("CARGO_BIN_EXE_kas"))
+        .args(["--input", inp.to_str().unwrap(), "--output", out.to_str().unwrap()])
+        .args(extra)
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap()
+}
+
+#[test]
+fn deadline_hard() {
+    for set in ["set_000037", "set_000853"] {
+        let inp = PathBuf::from(format!("{TRAIN}/{set}.json"));
+        let out = tmp(&format!("dl_{set}.json"));
+        let t0 = Instant::now();
+        let mut c = kas(&inp, &out, &["--time", "8"]);
+        c.wait().unwrap();
+        let wall = t0.elapsed().as_secs_f64();
+        assert!(wall <= 8.6, "{set}: wall {wall}");
+        assert!(check(&inp, &out) > 0);
+    }
+}
+
+#[test]
+fn kill_midway() {
+    let inp = PathBuf::from(format!("{TRAIN}/set_000037.json"));
+    for (i, ms) in [30u64, 600, 2500, 4000].iter().enumerate() {
+        let out = tmp(&format!("kill{i}.json"));
+        let mut c = kas(&inp, &out, &["--time", "30"]);
+        std::thread::sleep(Duration::from_millis(*ms));
+        if i % 2 == 0 {
+            c.kill().unwrap(); // SIGKILL
+            c.wait().unwrap();
+        } else {
+            unsafe { libc::kill(c.id() as i32, libc::SIGTERM) };
+            let t = Instant::now();
+            c.wait().unwrap();
+            assert!(t.elapsed().as_secs_f64() < 3.0, "SIGTERM must stop softly and quickly");
+        }
+        // the first write (fallback) happens in ms; at 30 ms the file may not exist yet on a loaded machine
+        if *ms >= 600 {
+            check(&inp, &out);
+        } else if out.exists() {
+            check(&inp, &out);
+        }
+    }
+}
+
+#[test]
+fn panic_injection() {
+    let inp = PathBuf::from(format!("{TRAIN}/set_000037.json"));
+    let out = tmp("panic.json");
+    let _ = std::fs::remove_file(&out);
+    let mut c = Command::new(env!("CARGO_BIN_EXE_kas"))
+        .args(["--input", inp.to_str().unwrap(), "--output", out.to_str().unwrap(), "--time", "16"])
+        .env("KAS_INJECT_PANIC", "k1s0")
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    c.wait().unwrap();
+    assert!(check(&inp, &out) >= 20);
+}
+
+#[test]
+fn threads_sweep_valid() {
+    let inp = PathBuf::from(format!("{TRAIN}/set_000070.json"));
+    for t in ["1", "2", "3", "5"] {
+        let out = tmp(&format!("thr{t}.json"));
+        let t0 = Instant::now();
+        kas(&inp, &out, &["--time", "8", "--threads", t]).wait().unwrap();
+        assert!(t0.elapsed().as_secs_f64() <= 8.6);
+        assert!(check(&inp, &out) > 0);
+    }
+}
+
+#[test]
+fn degenerate_inputs() {
+    // (json, expected n) ; kit larger than the sheet -> n = 0 ; tiny single piece ; triangle-only
+    let cases = [
+        (r#"{"L":6000,"W":1500,"pieces":[{"id":"big","quantity":1,"vertices":[[0,0],[7000,0],[7000,100],[0,100]]}]}"#, Some(0u32)),
+        (r#"{"L":6000,"W":1500,"pieces":[{"id":"a","quantity":3,"vertices":[[0,0],[1400,0],[700,1400]]}]}"#, None),
+        (r#"{"L":6000,"W":1500,"pieces":[{"id":"a","quantity":1,"vertices":[[0,0],[10,0],[10,10],[0,10]]}]}"#, None),
+        (r#"{"L":6000,"W":1500,"pieces":[{"id":"c","quantity":2,"type":"circle","center":[0,0],"radius":100}]}"#, None),
+    ];
+    for (i, (js, want)) in cases.iter().enumerate() {
+        let inp = tmp(&format!("deg{i}_in.json"));
+        std::fs::write(&inp, js).unwrap();
+        let out = tmp(&format!("deg{i}_out.json"));
+        let t0 = Instant::now();
+        let st = kas(&inp, &out, &["--time", "6"]).wait().unwrap();
+        if inp.exists() && io::load_instance(&inp).is_err() {
+            continue; // unsupported syntax of the synthetic circle case: parse error is acceptable
+        }
+        assert!(st.success(), "case {i}");
+        assert!(t0.elapsed().as_secs_f64() <= 6.6, "case {i} wall");
+        let n = check(&inp, &out);
+        if let Some(w) = want {
+            assert_eq!(n, *w);
+        }
+    }
+}
