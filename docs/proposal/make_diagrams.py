@@ -286,7 +286,7 @@ def diag_chain():
      (("L3 Nén liên tục (sparrow)?\nmọi mảnh dời lại được;\nxoay tự do, có khe sẵn", "hyp"), ("sparrow 120 s: 0.803\n~480 mảnh/instance;\nkhông biết bộ lặp lại", "neu"), ("Dùng làm lõi nén\nkhông dùng trực tiếp cho\ntoàn bộ ~480 mảnh", "adopt")),
      (("L4 Khai thác cấu trúc bộ?\nnén khối k bộ (k = 1…4)\n+ DP ghép theo chiều dài", "hyp"), ("H3a 0.838 (+18/=12/−0)\nH3b 0/23 ✗ · k ≤ 6 0.836 ✗\nGHFI 0/30 ✗ · LNS 0/8 ✗\nH3d 0/6 ✗", "ok"), ("Giữ khối + DP; bỏ nhánh âm\nnút thắt = chiều rộng\ncủa khối lặp", "adopt")),
      (("H3e Dồn compute vào khối\nnhiều seed song song,\nưu tiên nén; thêm rot180", "hyp"), ("H3e 0.847 · +rot180 0.848\nsparrow @1200 s: mật độ\n0.848 (khác đơn vị n/UB)", "ok"), ("Cài lại bằng Rust (kas)\nđiều kiện: ≥ 600 bộ,\n0 lỗi (hạn 15/12)", "adopt")),
-     (("L7 Rust có tái hiện H3e?\nsong song 4×2 luồng\n(E1: 4×2 tốt hơn 8×1)", "hyp"), ("kas ACC-2: 601 bộ, 0.8502\n0 lỗi trên 3 checker\nM9: 0.8521 (2 lượt)", "ok"), ("kas là solver chính thức\nM9 trong nhiễu seed →\nxác nhận trên dev-200", "adopt")),
+     (("L7 Rust có tái hiện H3e?\nsong song 4×2 luồng\n(E1: 4×2 tốt hơn 8×1)", "hyp"), ("mini_30: ACC-2 601 bộ,\n0.8502; M9 0.8521\ndev-200: 0.844, 0 lỗi", "ok"), ("kas là solver chính thức\nM9 vs cơ sở: 12/180/8\n(p = 0.50, không ý nghĩa)", "adopt")),
      (("Giải phẫu: còn gì để lấy?\nranh giới khối 2.6 điểm;\ntrong khối 12.0 điểm", "hyp"), ("P1 khối tuần hoàn ✗ (P/w≈1)\nlấp lỗ ✗ · ghép cặp ✗\nđua seed ✗ (≤ 0.2% độ rộng)", "neg"), ("Còn lại: tăng tính toán;\nchưa có đòn bẩy cấu trúc\nrẻ nào được chứng minh", "neu")),
     ]
     for y, row in zip(rows, R):

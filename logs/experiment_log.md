@@ -30,3 +30,9 @@
 - Fix phòng vệ: watchdog thêm kiểm tra SystemTime → process::exit(0) tại start+time+1.5 s (sched.rs). e2e exit_time_within_budget thêm, CHƯA chạy.
 - Đã bật `caffeinate -dims -t 172800` (48 h). Wall của 3 lượt trên phải dùng wall= trong log.
 - Hồ sơ: bỏ cáo buộc "lỗi nghiêm trọng" — n các lượt này hợp lệ.
+
+## 2026-12-15 01:55 — dev-200 paired kết thúc (Opus kiểm tổng)
+- 200 set, --time 100, seed 0: new Σn 3797 (n/UB 0.8438) vs base 3793 (0.8436); W/T/L 12/180/8; 0 invalid / 400 lượt (Opus đếm lại từ summary.jsonl).
+- Phân tích (research/exp_dev200_analysis.md): diff +0.0002, CI95 [-0.0021,+0.0024], sign p=0.50 ⇒ KHÔNG khác biệt có ý nghĩa. Portfolio max(new,base) 0.8460. 37 set cần ≤60 mm cho n+1; trung vị 143 mm.
+- Số chính thức cho hồ sơ: n/UB ≈ 0.844 trên dev-200 (kas mặc định).
+- 01:5x: compare/go.sh đã bắt đầu E-B (T=10 trước).

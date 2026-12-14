@@ -1,0 +1,3 @@
+# BTC-format proposal build
+
+Rebuild: `docs/proposal/btc_build/build.sh` (needs node, python3, zip, soffice, pdfinfo). It unzips `../btc_template/ITHackathon-KAS.docx`, generates the B-section XML from `content_b.js` (+ `head.js` helpers, `tail.js`, data from `../numbers_v2.json`, `../computed_v2.json`, figures `../fig_v2/` and `assets/`), patches the template in `assemble.py`, and writes `../ThuyetMinh_ITHackathon2026_BTC.docx/.pdf`. `content_b.js` is the single source of the proposal text; `assets/fig11_story.png` is the dashboard screenshot (`sips -c 900 1130` crop of `web-react/screenshots/v3/story_light_desktop_fold.png`). Optional .doc: `soffice --convert-to doc` (lossy: drops the cover banner). Working files go in `_work/` (disposable).

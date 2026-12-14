@@ -1,0 +1,103 @@
+// Generates BTC-template body fragments (WordprocessingML) from the v2 proposal content.
+const fs = require("fs");
+const path = require("path");
+const PROP = path.join(__dirname, "..");   // docs/proposal
+const N = JSON.parse(fs.readFileSync(path.join(PROP, "numbers_v2.json"), "utf8"));
+const C2 = JSON.parse(fs.readFileSync(path.join(PROP, "computed_v2.json"), "utf8"));
+const FD = path.join(PROP, "fig_v2");
+const BODY = 24;       // 12 pt body text
+const CW = 9354;       // content width twips (A4, left 1418, right 1134)
+
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const refIndex = {}; N.references.forEach((r, i) => (refIndex[r.key] = i + 1));
+const cited = new Set();
+function cite(keys) {
+  const ns = keys.split(",").map(k => { k = k.trim(); if (!refIndex[k]) throw new Error("unknown ref " + k); cited.add(k); return refIndex[k]; });
+  return "[" + ns.join(", ") + "]";
+}
+const FIG_ORDER = ["compose", "chain", "method", "paired", "pipeline", "timeline", "waterfall", "ceiling", "circles", "validity", "dashboard"];
+const TAB_ORDER = ["lit", "base", "gain", "m9", "elast", "neg", "comp", "final", "near", "plan", "prod"];
+const figNo = k => { const i = FIG_ORDER.indexOf(k); if (i < 0) throw new Error("fig " + k); return i + 1; };
+const tabNo = k => { const i = TAB_ORDER.indexOf(k); if (i < 0) throw new Error("tab " + k); return i + 1; };
+
+function rpr(o) {
+  let s = "";
+  if (o.b) s += "<w:b/><w:bCs/>";
+  if (o.i) s += "<w:i/><w:iCs/>";
+  if (o.color) s += `<w:color w:val="${o.color}"/>`;
+  const sz = o.sz || BODY;
+  s += `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`;
+  if (o.hl) s += `<w:highlight w:val="${o.hl}"/>`;
+  return `<w:rPr>${s}</w:rPr>`;
+}
+const T = (t, o = {}) => t ? `<w:r>${rpr(o)}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>` : "";
+function runs(text, base = {}) {
+  text = text.replace(/\{fig:([^}]+)\}/g, (_, k) => "Hình " + figNo(k)).replace(/\{tab:([^}]+)\}/g, (_, k) => "Bảng " + tabNo(k));
+  text = text.replace(/\{cite:([^}]+)\}/g, (_, k) => cite(k));
+  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|\[\[[^\]]+\]\])/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(text))) {
+    out += T(text.slice(last, m.index), base);
+    const tok = m[0];
+    if (tok.startsWith("**")) out += T(tok.slice(2, -2), { ...base, b: true });
+    else if (tok.startsWith("[[")) out += T("«" + tok.slice(2, -2) + "»", { ...base, hl: "yellow" });
+    else out += T(tok.slice(1, -1), { ...base, i: true });
+    last = m.index + tok.length;
+  }
+  return out + T(text.slice(last), base);
+}
+const JC = { both: "both", center: "center", left: "left", right: "right" };
+function para(inner, o = {}) {
+  const sp = `<w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 100}" w:line="${o.line ?? 276}" w:lineRule="auto"/>`;
+  const ind = o.indent ? `<w:ind${o.indent.left != null ? ` w:left="${o.indent.left}"` : ""}${o.indent.hanging != null ? ` w:hanging="${o.indent.hanging}"` : ""}/>` : "";
+  return `<w:p><w:pPr><w:pStyle w:val="Normal"/>${o.keepNext ? "<w:keepNext/>" : ""}${o.num ? `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${o.num}"/></w:numPr>` : ""}${sp}${ind}<w:jc w:val="${o.jc ?? "both"}"/></w:pPr>${inner}</w:p>`;
+}
+const P = (t, o = {}) => { const r = o.run || {}; return para(runs(t, { ...r, sz: r.size || r.sz }), o); };
+const B = t => para(runs(t), { num: 90, after: 60, indent: { left: 540, hanging: 270 } });
+const H2 = t => ({ sec: t.split(".")[0] });                       // marker: template headings are kept
+// B5.1-style sub-heading (template: blue bold 13 pt, Caption style, outline level 2)
+const H3 = t => `<w:p><w:pPr><w:pStyle w:val="Caption"/><w:keepNext/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr><w:spacing w:before="200" w:after="100" w:line="276" w:lineRule="auto"/><w:outlineLvl w:val="1"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:b/><w:color w:val="0000FF"/><w:spacing w:val="-4"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r></w:p>`;
+// "Nội dung N: ..." title (template: Normal, bold black 13 pt)
+const NDT = t => `<w:p><w:pPr><w:pStyle w:val="Normal"/><w:keepNext/><w:spacing w:before="160" w:after="100" w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="000000"/><w:spacing w:val="-4"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r></w:p>`;
+const CAP = t => para(runs(t, { sz: 21 }), { jc: "center", before: 60, after: 160, keepNext: t.startsWith("Bảng"), line: 252 });
+const gap = (n = 120) => `<w:p><w:pPr><w:pStyle w:val="Normal"/><w:spacing w:before="0" w:after="${n}" w:line="240" w:lineRule="auto"/><w:rPr><w:sz w:val="4"/><w:szCs w:val="4"/></w:rPr></w:pPr></w:p>`;
+
+const bd = c => `<w:${c} w:val="single" w:sz="4" w:space="0" w:color="808080"/>`;
+const BORDERS = `<w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(bd).join("")}</w:tblBorders>`;
+function table(widths, rows, opt = {}) {
+  const total = widths.reduce((a, b) => a + b, 0);
+  const hdr = opt.header !== false;
+  let x = `<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:jc w:val="center"/>${BORDERS}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>`;
+  rows.forEach((r, ri) => {
+    x += `<w:tr><w:trPr><w:cantSplit/>${ri === 0 && hdr ? "<w:tblHeader/>" : ""}</w:trPr>`;
+    r.forEach((c, ci) => {
+      const shade = ri === 0 && hdr ? `<w:shd w:val="clear" w:color="auto" w:fill="D8E4BC"/>` : "";
+      const jc = (opt.center || []).includes(ci) ? "center" : "left";
+      const keep = rows.length <= 12 && ri < rows.length - 1;
+      x += `<w:tc><w:tcPr><w:tcW w:w="${widths[ci]}" w:type="dxa"/>${shade}</w:tcPr>` +
+        `<w:p><w:pPr><w:pStyle w:val="Normal"/>${keep ? "<w:keepNext/>" : ""}<w:spacing w:before="0" w:after="0" w:line="252" w:lineRule="auto"/><w:jc w:val="${jc}"/></w:pPr>${runs(String(c), { sz: opt.size ?? 21, b: ri === 0 && hdr })}</w:p></w:tc>`;
+    });
+    x += "</w:tr>";
+  });
+  return x + "</w:tbl>";
+}
+
+// figures: inline images, relationships rId{200+n}
+const imgs = [];
+const figPath = f => fs.existsSync(path.join(__dirname, "assets", f)) ? path.join(__dirname, "assets", f) : path.join(FD, f);
+function pngSize(f) { const b = fs.readFileSync(figPath(f)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
+let figCount = 0, tabCount = 0;
+function FIG(key, file, wpx, caption) {
+  figCount++; if (figNo(key) !== figCount) throw new Error(`figure order: ${key}`);
+  const [w, h] = pngSize(file);
+  wpx = Math.min(wpx, key === "dashboard" ? 470 : 600);
+  const cx = Math.round(wpx * 9525), cy = Math.round(wpx * h / w * 9525);
+  const rid = "rId" + (200 + figCount), id = 100 + figCount, name = "fig" + figCount + "_" + file;
+  imgs.push({ rid, file, src: figPath(file), target: "media/" + name });
+  const dr = `<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${id}" name="${esc(name)}" descr="${esc(caption.slice(0, 80))}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${esc(name)}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+  return [`<w:p><w:pPr><w:pStyle w:val="Normal"/><w:keepNext/><w:spacing w:before="120" w:after="40"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:noProof/></w:rPr>${dr}</w:r></w:p>`, CAP(`Hình ${figCount}. ${caption}`)].join("");
+}
+function TAB(key, caption) { tabCount++; if (tabNo(key) !== tabCount) throw new Error(`table order: ${key}`); return CAP(`Bảng ${tabCount}. ${caption}`); }
+const f3 = x => x.toFixed(3), f4 = x => x.toFixed(4);
+const NR = N.results_table;
+const c = [];
