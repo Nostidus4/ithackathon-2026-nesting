@@ -167,7 +167,7 @@ def diag_compose():
     ax4.add_patch(Rectangle((70.5, 13), 3, 8, fc=LRED, ec=RED, lw=1.0, hatch="////")); ax4.text(75, 17, "đuôi trống (< 1 bộ)", fontsize=FS - 0.2, va="center", color=RED)
     ax4.add_patch(Rectangle((0.5, 3), 70, 8, fc="white", ec=GRAY, lw=1.0, ls="--")); ax4.text(35.5, 7, "20 bộ cần thêm ≈ 271.6 mm", ha="center", va="center", fontsize=FS, color=INK2)
     ax4.add_patch(Rectangle((70.5, 3), 29, 8, fc=LORANGE, ec=ORANGE, lw=1.2)); ax4.text(85, 7, "phần thiếu ≈ 1 bộ → nén\nkhối hẹp hơn", ha="center", va="center", fontsize=FS - 0.4, color=INK)
-    ax4.text(0.5, -1.2, "Minh họa không theo tỉ lệ; số liệu 19, 21, 271.6 lấy từ log kas (kas_m9/mini_new_s1/set_000278.log).", fontsize=FS - 0.8, color=INK2)
+    ax4.text(0.5, -1.2, "Minh họa không theo tỉ lệ; số liệu 19, 21, 271.6 lấy từ nhật ký chạy của kas trên instance này.", fontsize=FS - 0.8, color=INK2)
     fig.savefig(F + "diag_b_compose.png", dpi=DPI); plt.close(fig)
 
 
@@ -262,7 +262,7 @@ def diag_waterfall():
     ax.yaxis.grid(True, color=GRID); ax.set_axisbelow(True); ax.spines[["top", "right"]].set_visible(False)
     ax.text(0.01, 0.97, "Phần mất do mật độ = 12.02 + 2.58 + 1.47 + 0.14 = 16.21;  cộng kerf 1.35 → 17.56 điểm", transform=ax.transAxes, fontsize=8.8, va="top", color=INK2)
     ax.text(3.6, 72, "khoảng trống trong khối = 74% phần mất do mật độ\n→ nén khối tốt hơn là đòn bẩy lớn nhất", ha="center", fontsize=8.8, color=ORANGE)
-    fig.text(0.01, 0.005, "Nguồn: research/10_loss_anatomy_and_next_ideas.md §2 (30 đầu ra ACC-2, raster 2 mm); 85.02 + 1.35 + 16.21 + 0.79 − 3.37 = 100.", fontsize=7.4, color=INK2)
+    fig.text(0.01, 0.005, "Dữ liệu: 30 đầu ra của bản Rust đầu tiên (ACC-2), phân tích raster 2 mm; 85.02 + 1.35 + 16.21 + 0.79 − 3.37 = 100.", fontsize=7.4, color=INK2)
     fig.tight_layout(rect=(0, 0.03, 1, 1)); fig.savefig(F + "diag_d_waterfall.png", dpi=DPI); plt.close(fig)
 
 

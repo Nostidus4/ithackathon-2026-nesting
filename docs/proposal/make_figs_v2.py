@@ -112,7 +112,7 @@ for i, j in enumerate(co): a2.text(i + w, j["n"] + 0.6, str(j["n"]), ha="center"
 a2.set_xticks(x); a2.set_xticklabels([VN[j["regime"]] + ("" if not j["name"].endswith("_b") else " b") for j in co], rotation=35, fontsize=7.5, ha="right")
 a2.set_ylabel("số bộ n", fontsize=8); a2.yaxis.grid(True, color=GRID); a2.set_axisbelow(True); a2.legend(fontsize=7.5, frameon=False, loc="upper left")
 a2.set_title("(b) 6 instance chỉ có hình tròn", fontsize=8.5, loc="left")
-fig.tight_layout(rect=(0, 0.04, 1, 1)); src(fig, "Nguồn: results/bench/circles/m9_t100.jsonl, bounds.jsonl; hex = tham chiếu cận dưới tự dựng.")
+fig.tight_layout(rect=(0, 0.04, 1, 1)); src(fig, "Dữ liệu: 20 instance tổng hợp, kas --time 100; hex = tham chiếu cận dưới tự dựng.")
 fig.savefig(F + "figG_circles.png", dpi=DPI); plt.close(fig)
 
 # ---- q0 robustness
@@ -128,7 +128,7 @@ ax.bar(range(len(q)), [t[1] / t[2] for t in q], color=GREEN, width=0.65, label="
 ax.scatter(range(len(q)), [t[3] / t[2] for t in q], marker="_", s=110, color=RED, lw=2, label="shelf dự phòng", zorder=3)
 ax.set_xticks(range(len(q))); ax.set_xticklabels([t[0] for t in q], rotation=70, fontsize=7.5); ax.set_ylim(0, 1); ax.set_ylabel("n/UB")
 ax.yaxis.grid(True, color=GRID); ax.set_axisbelow(True); ax.legend(frameon=False, fontsize=8.5, ncol=2, loc="upper center")
-fig.tight_layout(rect=(0, 0.05, 1, 1)); src(fig, "Nguồn: results/bench/kas_m9/q0_default (data/synthetic_q0, 18 instance, --time 100). Không phải điểm số đại diện."); fig.savefig(F + "figH_q0.png", dpi=DPI); plt.close(fig)
+fig.tight_layout(rect=(0, 0.05, 1, 1)); src(fig, "Dữ liệu: 18 instance kiểm thử độ bền tổng hợp, kas --time 100. Không phải điểm số đại diện."); fig.savefig(F + "figH_q0.png", dpi=DPI); plt.close(fig)
 
 # ---- P1 periodic kill test (8 sets)
 pw = []
@@ -151,7 +151,7 @@ ax.set_xscale("log"); ax.set_xlabel("thời gian chạy sparrow (s, thang log)")
 ax.axvline(120, color="grey", ls=":", lw=1); ax.text(125, 88.6, "120 s", fontsize=7.5, color=INK2)
 ax.axhline(90, color=RED, ls="--", lw=0.9); ax.text(1.2, 90.3, "mật độ 90%", fontsize=7.5, color=RED)
 ax.grid(alpha=0.3); ax.legend(fontsize=6.8, ncol=2, frameon=False, loc="lower right", title="instance", title_fontsize=7)
-fig.tight_layout(rect=(0, 0.04, 1, 1)); src(fig, "Nguồn: results/bench/sparrow_s1/ceil*, 6 luồng, Apple M1 Pro."); fig.savefig(F + "figE_ceiling.png", dpi=DPI); plt.close(fig)
+fig.tight_layout(rect=(0, 0.04, 1, 1)); src(fig, "Dữ liệu: 8 instance, sparrow chạy đến 1200 s, 6 luồng, Apple M1 Pro."); fig.savefig(F + "figE_ceiling.png", dpi=DPI); plt.close(fig)
 
 # ---- demo-checker rejections (Vietnamese, same data as v1 figure F)
 o = pd.read_csv(B + "oracle_repair_summary.csv")
@@ -164,7 +164,7 @@ ax.barh(yv, [x[1] for x in ov], height=0.55, color=RED)
 for i, x in enumerate(ov): ax.text(x[1] + 0.5, i, f"{x[1]}/{x[3]} bị loại → sau sửa: {x[2]}/{x[3]}", va="center", fontsize=8, color=INK)
 ax.set_yticks(yv); ax.set_yticklabels([x[0] for x in ov], fontsize=8); ax.invert_yaxis(); ax.set_xlim(0, 52)
 ax.set_xlabel("số nghiệm bị checker demo loại trước khi sửa (mini_30)", fontsize=8); ax.xaxis.grid(True, color=GRID); ax.set_axisbelow(True)
-fig.tight_layout(rect=(0, 0.05, 1, 1)); src(fig, "Nguồn: results/bench/oracle_repair_summary.csv. Validator chính xác: 0 lỗi ở mọi hàng."); fig.savefig(F + "figF_validity.png", dpi=DPI); plt.close(fig)
+fig.tight_layout(rect=(0, 0.05, 1, 1)); src(fig, "Dữ liệu: 30 instance mini_30. Validator chính xác: 0 lỗi ở mọi hàng."); fig.savefig(F + "figF_validity.png", dpi=DPI); plt.close(fig)
 
 # ---- sync computed json
 json.dump(comp, open(R + "computed_v2.json", "w"), ensure_ascii=False, indent=1)

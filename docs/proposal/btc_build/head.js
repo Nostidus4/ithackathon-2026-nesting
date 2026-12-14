@@ -26,8 +26,8 @@ function cite(keys) {
   const ns = keys.split(",").map(k => { k = k.trim(); if (!refIndex[k]) throw new Error("unknown ref " + k); cited.add(k); return refIndex[k]; });
   return "[" + ns.join(", ") + "]";
 }
-const FIG_ORDER = ["compose", "chain", "method", "paired", "pipeline", "timeline", "waterfall", "ceiling", "circles", "validity", "dashboard"];
-const TAB_ORDER = ["lit", "gloss", "base", "gain", "m9", "elast", "neg", "comp", "final", "near", "plan", "prod"];
+const FIG_ORDER = ["compose", "chain", "method", "paired", "ab", "pipeline", "timeline", "waterfall", "ceiling", "circles", "validity", "dashboard", "viewer"];
+const TAB_ORDER = ["lit", "gloss", "base", "gain", "infra", "m9", "elast", "neg", "comp", "final", "near", "plan", "prod", "appx"];
 const figNo = k => { const i = FIG_ORDER.indexOf(k); if (i < 0) throw new Error("fig " + k); return i + 1; };
 const tabNo = k => { const i = TAB_ORDER.indexOf(k); if (i < 0) throw new Error("tab " + k); return i + 1; };
 
@@ -84,7 +84,7 @@ function table(widths, rows, opt = {}) {
     r.forEach((c, ci) => {
       const shade = ri === 0 && hdr ? `<w:shd w:val="clear" w:color="auto" w:fill="D8E4BC"/>` : "";
       const jc = (opt.center || []).includes(ci) ? "center" : "left";
-      const keep = rows.length <= 12 && ri < rows.length - 1;
+      const keep = !opt.nokeep && rows.length <= 12 && ri < rows.length - 1;
       x += `<w:tc><w:tcPr><w:tcW w:w="${widths[ci]}" w:type="dxa"/>${shade}</w:tcPr>` +
         `<w:p><w:pPr><w:pStyle w:val="Normal"/>${keep ? "<w:keepNext/>" : ""}<w:spacing w:before="0" w:after="0" w:line="252" w:lineRule="auto"/><w:jc w:val="${jc}"/></w:pPr>${runs(String(c), { sz: opt.size ?? 21, b: ri === 0 && hdr })}</w:p></w:tc>`;
     });
