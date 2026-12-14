@@ -1,9 +1,11 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// base './' so dist/ works from any folder served by `python -m http.server`.
+// base './' so dist/ works from any folder served by a static server (offline-safe: no CDN at runtime).
 export default defineConfig({
   base: "./",
   plugins: [react()],
-  build: { chunkSizeWarningLimit: 900 },
+  build: {
+    chunkSizeWarningLimit: 700,
+  },
 });

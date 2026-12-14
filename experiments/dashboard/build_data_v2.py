@@ -7,6 +7,9 @@ Re-runnable (also while benchmarks are still writing: partial lines/files are sk
 Output
   summary.json            datasets, instances, methods, per-method per-instance results, analysis
   layouts/<instance>.json piece geometry + placements (rigid transforms) of every run that has a solution file
+  thumbs/<instance>.svg   tiny static preview of the headline KAS layout (Compare table hover)
+  replay/manifest.json    which sets have REAL solver snapshots (results/bench/snapshots/<set>/index.json + snap_NNNN.json)
+  replay/<set>/index.json compact snapshots {t, n, source, pl:[[kit,type,theta,x,y]...], blocks?}
 Every number comes from the result files; nothing is invented.
 """
 import argparse, csv, glob, json, os, re, shutil, sys, time
@@ -163,6 +166,40 @@ def reg(key, label, family, desc, color_group=None, source=""):
     METHODS[key] = dict(key=key, label=label, family=family, desc=desc, source=source, results={})
 
 
+
+# ---------------------------------------------------------------- presentation metadata (plan 11 sec 3.5 #2)
+# role: kas | rival | base  -> colour role in the UI (KAS always accent, sparrow always warm, baselines grey)
+META = {
+    "kas_acc2": ("kas", "KAS ACC-2", "secondary", "Cấu hình ACC-2 (gate 2) của KAS, dùng để phân tích tổn thất (loss anatomy) trên 30 instance mini."),
+    "kas_new_s0": ("kas", "KAS mới (seed 0)", "primary", "KAS (Rust), cấu hình mới: ghép khối nhỏ bằng quy hoạch động theo chiều dài vải. Seed 0."),
+    "kas_new_s1": ("kas", "KAS mới (seed 1)", "secondary", "Cùng cấu hình với KAS mới, seed 1 (kiểm tra độ ổn định)."),
+    "kas_base_s0": ("kas", "KAS cơ sở (seed 0)", "secondary", "KAS cấu hình cơ sở (trước các cải tiến M9), seed 0."),
+    "kas_base_s1": ("kas", "KAS cơ sở (seed 1)", "secondary", "KAS cấu hình cơ sở, seed 1."),
+    "kas_dev200_new": ("kas", "KAS mới · dev-200", "primary", "KAS cấu hình mới trên tập dev-200 (chạy dở, chỉ gồm phần đã xong)."),
+    "kas_dev200_base": ("kas", "KAS cơ sở · dev-200", "secondary", "KAS cấu hình cơ sở trên dev-200 (chạy dở)."),
+    "kas_q0": ("kas", "KAS · q0", "primary", "KAS trên 12 instance tổng hợp q0 (polygon lẫn hình tròn)."),
+    "kas_circles": ("kas", "KAS · circles", "primary", "KAS trên benchmark hình tròn tổng hợp."),
+    "base_H3e": ("kas", "KAS H3e (Python)", "secondary", "Bản KAS Python cũ (H3e), tiền thân của bản Rust."),
+    "sparrow_a120": ("rival", "sparrow 120 s", "primary", "sparrow, thuật toán nesting mã nguồn mở tham chiếu: 2 luồng, 120 s, 1 seed, tìm n lớn nhất vừa dải 6000 mm."),
+    "sparrow_b600": ("rival", "sparrow 600 s", "secondary", "sparrow với ngân sách 600 s."),
+    "base_A": ("base", "NFP + BLF", "primary", "Baseline A: xếp từng mảnh bằng no-fit polygon + bottom-left-fill."),
+    "base_B": ("base", "Module tiling", "primary", "Baseline B: lát một khối (module) lặp lại theo chiều dài vải."),
+    "base_C": ("base", "Overlap-min", "primary", "Baseline C: tối thiểu hóa chồng lấn bằng tìm kiếm cục bộ."),
+    "shelf": ("base", "Shelf (mốc sàn)", "floor", "Xếp hàng ngang tầm thường, dùng làm mốc sàn."),
+    "circ_shelf": ("base", "Shelf (mốc sàn)", "floor", "Xếp hàng ngang cho kit tròn, mốc sàn."),
+    "circ_hex": ("base", "Hex packing", "primary", "Cận xếp lục giác cho kit toàn hình tròn (chỉ có ở một số instance)."),
+}
+KAS_HERO_PREF = ["kas_new_s0", "kas_dev200_new", "kas_q0", "kas_circles", "kas_acc2", "kas_base_s0"]
+HERO_SET = "set_000278"
+
+
+def enrich_methods(meth):
+    for m in meth:
+        role, short, emph, desc = META.get(m["key"], ("base", m["label"], "primary", m["desc"]))
+        m.update(role=role, short_label=short, emphasis=emph, description=desc,
+                 group={"kas": "KAS", "rival": "Đối thủ", "base": "Baseline"}[role])
+
+
 # ---------------------------------------------------------------- readers
 def read_csv_run(path, ub_of):
     rows = {}
@@ -248,10 +285,131 @@ def read_kas_dir(mkey, d, dataset, summary_rows):
     return cnt
 
 
+
+# ---------------------------------------------------------------- fair compare (results/bench/compare/runs.jsonl)
+def build_fair_compare(mini):
+    """Paired kas-vs-sparrow(8 workers) at equal wall budget T, from compare/runs.jsonl (tolerates partial lines).
+    Returns None when the file is absent / has no paired set yet."""
+    path = os.path.join(BENCH, "compare", "runs.jsonl")
+    rows = jsonl(path)
+    if not rows:
+        return None
+    runs = {}
+    for r in rows:
+        if {"solver", "T", "set", "n", "UB"} <= set(r):
+            runs[(r["solver"], int(r["T"]), r["set"])] = r
+    out = []
+    for T in sorted({k[1] for k in runs}):
+        ss = [x for x in mini if ("kas", T, x) in runs and ("sparrow", T, x) in runs]
+        if not ss:
+            continue
+        ub = np.array([runs[("kas", T, x)]["UB"] for x in ss], float)
+        nk = np.array([runs[("kas", T, x)]["n"] for x in ss], float)
+        ns = np.array([runs[("sparrow", T, x)]["n"] for x in ss], float)
+        dn = nk - ns
+        wk = [runs[("kas", T, x)].get("wall") for x in ss if runs[("kas", T, x)].get("wall") is not None]
+        ws = [runs[("sparrow", T, x)].get("wall") for x in ss if runs[("sparrow", T, x)].get("wall") is not None]
+        out.append(dict(T=T, paired=len(ss), of=len(mini), complete=len(ss) >= len(mini),
+                        kas_nub=round(float((nk / ub).mean()), 4), sparrow_nub=round(float((ns / ub).mean()), 4),
+                        wins=int((dn > 0).sum()), ties=int((dn == 0).sum()), losses=int((dn < 0).sum()),
+                        mean_dn=round(float(dn.mean()), 3), wall_max_kas=max(wk) if wk else None, wall_max_sparrow=max(ws) if ws else None,
+                        sparrow_no_feasible=sum(1 for x in ss if runs[("sparrow", T, x)].get("status") in ("no_feasible", "unsupported", "crash"))))
+    if not out:
+        return None
+    return dict(source="results/bench/compare/runs.jsonl", protocol="kas và sparrow (8 luồng) cùng tổng ngân sách wall T, chạy lần lượt trên cùng máy",
+                n_rows=len(rows), postcheck=os.path.exists(os.path.join(BENCH, "compare", "postcheck.jsonl")), by_T=out)
+
+
+# ---------------------------------------------------------------- thumbnails
+def thumb_svg(inst, pl, L, W, scale=6.0):
+    """Tiny static SVG of a layout; kits get 3 alternating shades. Circles -> round-capped zero-length strokes."""
+    shades = ["#3b6fd9", "#5f8fe8", "#2a55b0"]
+    from shapely.geometry import Polygon
+    paths = {i: [] for i in range(3)}
+    cpaths = {}
+    simp = {}   # type index -> centred, simplified polygon (tolerance 1.2 thumb px)
+    for kit, ti, th, x, y in pl:
+        t = inst.pieces[ti]
+        sh = int(kit) % 3
+        if t.is_circle:
+            cpaths.setdefault((sh, float(t.radius)), []).append(f"M{x/scale:.0f} {(W-y)/scale:.0f}h0")
+            continue
+        if ti not in simp:
+            v0 = np.asarray(t.polygon, float)
+            m0 = v0.mean(axis=0)
+            sp = Polygon(v0 - m0).simplify(1.2 * scale)
+            simp[ti] = np.asarray(sp.exterior.coords)[:-1] if not sp.is_empty else v0 - m0
+        v = simp[ti]
+        c, s_ = np.cos(th), np.sin(th)
+        X = x + c * v[:, 0] - s_ * v[:, 1]
+        Y = y + s_ * v[:, 0] + c * v[:, 1]
+        pts = [f"{a/scale:.0f} {(W-b)/scale:.0f}" for a, b in zip(X, Y)]
+        paths[sh].append("M" + "L".join(pts) + "Z")
+    body = "".join(f'<path fill="{shades[i]}" d="{"".join(paths[i])}"/>' for i in range(3) if paths[i])
+    for (sh, r), segs in cpaths.items():
+        body += f'<path stroke="{shades[sh]}" stroke-linecap="round" stroke-width="{2*r/scale:.1f}" d="{"".join(segs)}"/>'
+    w, h = L / scale, W / scale
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} {h:.0f}" width="{w:.0f}" height="{h:.0f}">'
+            f'<rect x="0.5" y="0.5" width="{w-1:.0f}" height="{h-1:.0f}" fill="none" stroke="#8b93a5" stroke-width="1"/>{body}</svg>')
+
+
+# ---------------------------------------------------------------- replay (real solver snapshots)
+def export_replay(snap_root, out_dir, tbl_paths):
+    """results/bench/snapshots/<set>/{index.json,snap_NNNN.json} -> out_dir/<set>/index.json (compact) + manifest.json."""
+    os.makedirs(out_dir, exist_ok=True)
+    manifest = {}
+    if not os.path.isdir(snap_root):
+        json.dump(dict(sets={}, source="results/bench/snapshots (chưa có)"), open(os.path.join(out_dir, "manifest.json"), "w"))
+        return manifest
+    for d in sorted(glob.glob(os.path.join(snap_root, "*"))):
+        name = os.path.basename(d)
+        ip = os.path.join(d, "index.json")
+        if not os.path.isfile(ip):
+            continue
+        try:
+            idx = json.load(open(ip))
+        except ValueError:
+            WARNINGS.append(f"replay {name}: index.json đang được ghi, bỏ qua")
+            continue
+        ipath = tbl_paths(name)
+        if not ipath:
+            WARNINGS.append(f"replay {name}: không tìm thấy instance")
+            continue
+        I = get_inst(name, ipath)
+        snaps = []
+        for sn in idx.get("snapshots", []):
+            fp = os.path.join(d, sn.get("file") or f"snap_{int(sn['seq']):04d}.json")
+            if not os.path.exists(fp):
+                continue
+            try:
+                pl, _, nk = encode_layout(I, fp)
+            except Exception as e:   # partial file / json being written
+                WARNINGS.append(f"replay {name} seq {sn.get('seq')}: {e}")
+                continue
+            e = dict(seq=sn["seq"], t=round(float(sn["t"]), 3), n=int(sn["n"]), source=sn.get("source", ""), pl=pl)
+            if sn.get("blocks"):
+                e["blocks"] = [[round(b["x0"], 2), round(b["x1"], 2), b["k"], bool(b.get("rot180"))] for b in sn["blocks"]]
+            snaps.append(e)
+        if not snaps:
+            continue
+        doc = dict(set=name, instance=idx.get("instance", name), time_budget=idx.get("time_budget"),
+                   L=I.L, W=I.W, A_set=I.A_set, UB=I.UB_area, pieces=geometry(I), snapshots=snaps)
+        os.makedirs(os.path.join(out_dir, name), exist_ok=True)
+        with open(os.path.join(out_dir, name, "index.json"), "w") as fh:
+            json.dump(doc, fh, separators=(",", ":"))
+        manifest[name] = dict(n_snapshots=len(snaps), t_max=max(x["t"] for x in snaps), n_max=max(x["n"] for x in snaps),
+                              time_budget=idx.get("time_budget"), source=f"results/bench/snapshots/{name}")
+    json.dump(dict(sets=manifest, source="results/bench/snapshots"), open(os.path.join(out_dir, "manifest.json"), "w"))
+    return manifest
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join(ROOT, "web-react", "public", "data"))
+    ap.add_argument("--snapshots-root", default=os.path.join(BENCH, "snapshots"),
+                    help="dir holding <set>/index.json + snap_NNNN.json written by `kas --snapshots DIR`")
+    ap.add_argument("--replay-out", default=None, help="default: <out>/replay")
     a = ap.parse_args()
     OUT = a.out
     t0 = time.time()
@@ -367,10 +525,8 @@ def main():
                        d_["UB"], sol=solp)
 
     # optional: compare/ (appears later)
-    cmp_dir = os.path.join(BENCH, "compare")
-    compare_present = os.path.isdir(cmp_dir)
-    if compare_present:
-        WARNINGS.append("results/bench/compare/ exists; its format is not defined yet, so it is not included (update build_data_v2.py when it is populated)")
+    fair = build_fair_compare(mini)
+    compare_present = fair is not None
 
     # ---- instance table
     all_insts = sorted({s for m in METHODS.values() for s in m["results"]})
@@ -382,7 +538,8 @@ def main():
             continue
         I = get_inst(s, p)
         inst_tbl[s] = dict(dataset=ds, UB=I.UB_area, A_set=round(I.A_set, 2), n_types=len(I.pieces), per_kit=I.pieces_per_set,
-                           L=I.L, W=I.W, circles=sum(1 for q in I.pieces if q.is_circle))
+                           L=I.L, W=I.W, circles=sum(1 for q in I.pieces if q.is_circle), n_pieces=I.pieces_per_set,
+                           max_pieces=I.pieces_per_set * max([m["results"][s]["n"] for m in METHODS.values() if s in m["results"]] or [0]))
         if s in q0desc:
             inst_tbl[s]["desc"] = q0desc[s][0]
             inst_tbl[s]["note"] = q0desc[s][1]
@@ -414,6 +571,13 @@ def main():
             if mk == "kas_acc2" and s in blocks:
                 ent["blocks"] = blocks[s]
             doc["runs"][mk] = ent
+        thumb_key = next((k for k in KAS_HERO_PREF if k in doc["runs"]), next(iter(doc["runs"]), None))
+        if thumb_key:
+            os.makedirs(os.path.join(OUT, "thumbs"), exist_ok=True)
+            with open(os.path.join(OUT, "thumbs", s + ".svg"), "w") as fh:
+                fh.write(thumb_svg(I, doc["runs"][thumb_key]["pl"], I.L, I.W))
+            inst_tbl[s]["thumb"] = f"thumbs/{s}.svg"
+            inst_tbl[s]["thumb_run"] = thumb_key
         if doc["runs"]:
             with open(os.path.join(OUT, "layouts", s + ".json"), "w") as fh:
                 json.dump(doc, fh, separators=(",", ":"))
@@ -464,13 +628,67 @@ def main():
         if names:
             datasets.append(dict(key=k, label=labels[k], instances=names))
 
+    enrich_methods(meth)
+    M = {m["key"]: m for m in meth}
+    mini_ok = [x for x in mini if x in inst_tbl]
+
+    def mean_nub(key, sets):
+        rs = [M[key]["results"][x] for x in sets if x in M[key]["results"]]
+        return float(np.mean([r["n"] / r["ub"] for r in rs])) if rs else None
+
+    kk, rk = "kas_new_s0", "sparrow_a120"
+    common = [x for x in mini_ok if x in M[kk]["results"] and x in M[rk]["results"]]
+    dn = [M[kk]["results"][x]["n"] - M[rk]["results"][x]["n"] for x in common]
+    base_cands = [(mean_nub(k, mini_ok), k) for k in ("base_A", "base_B", "base_C") if k in M]
+    best_base = max(base_cands)[1] if base_cands else None
+    kas_runs = [m for m in meth if m["family"] == "kas" and m["key"] != "base_H3e"]
+    invalid_total = sum(1 for m in kas_runs for r in m["results"].values() if not r["valid"])
+    runs_total = sum(len(m["results"]) for m in kas_runs)
+    walls_mini = [r["wall"] for k in ("kas_new_s0", "kas_new_s1", "kas_base_s0", "kas_base_s1", "kas_acc2") if k in M
+                  for x, r in M[k]["results"].items() if x in mini_ok and r["wall"] is not None]
+    n_sleep = sum(1 for m in meth for r in m["results"].values() if r.get("sleep_affected"))
+    hero = HERO_SET if HERO_SET in inst_tbl else (mini_ok[0] if mini_ok else None)
+    hero_runs = {}
+    if hero:
+        for k in ("kas_new_s0", "sparrow_a120", "base_B"):
+            r = M.get(k, {}).get("results", {}).get(hero)
+            if r:
+                hero_runs[k] = dict(n=r["n"], nub=round(r["n"] / r["ub"], 4), wall=r["wall"])
+    story = dict(
+        headline=dict(kas_key=kk, rival_key=rk, base_key=best_base, kas_nub=mean_nub(kk, mini_ok), rival_nub=mean_nub(rk, mini_ok),
+                      base_nub=mean_nub(best_base, mini_ok) if best_base else None, kas_seed1_nub=mean_nub("kas_new_s1", mini_ok),
+                      shelf_nub=mean_nub("shelf", mini_ok), n_instances=len(common), set="mini_30"),
+        vs_rival=dict(wins=sum(1 for d in dn if d > 0), ties=sum(1 for d in dn if d == 0), losses=sum(1 for d in dn if d < 0),
+                      mean_dn=round(float(np.mean(dn)), 3) if dn else None, n=len(dn)),
+        invalid_total=invalid_total, runs_total=runs_total,
+        wall_max_mini=max(walls_mini) if walls_mini else None, sleep_affected_runs=n_sleep,
+        n_instances_total=len(inst_tbl), hero_instance=hero, hero_runs=hero_runs,
+        hero_ub=inst_tbl[hero]["UB"] if hero else None,
+        fairness_note="sparrow chạy 2 luồng, 120 s, 1 seed; KAS chạy 8 luồng với --time 100. Hai bên chưa cùng ngân sách tính toán, nên 0.803 là cận dưới của sparrow.",
+        fair_compare_available=fair is not None,
+        sources=dict(headline="summary.methods[kas_new_s0|sparrow_a120].results (mean n/UB over mini_30)",
+                     vs_rival="summary.methods[kas_new_s0].results vs summary.methods[sparrow_a120].results, n per instance",
+                     invalid="summary.methods[family=kas].results[*].valid (validator Rust của kas)",
+                     files=dict(kas_new_s0="results/bench/kas_m9/mini_new_s0", sparrow_a120="results/bench/sparrow_ref/a120_summary.jsonl",
+                                loss="results/bench/loss_anatomy/tables.json", fair="results/bench/compare/runs.jsonl")))
+
+    replay_out = a.replay_out or os.path.join(OUT, "replay")
+
+    def _ipath(name):
+        for ds in ("mini_30", "q0", "circles"):
+            p_ = inst_path(ds, name)
+            if os.path.exists(p_):
+                return p_
+        return None
+    replay = export_replay(a.snapshots_root, replay_out, _ipath)
+
     summary = dict(
         generated=time.strftime("%Y-%m-%d %H:%M:%S"),
         fabric=dict(L=6000, W=1500), datasets=datasets, instances=inst_tbl, methods=meth,
         headline=dict(kas="kas_new_s0", sparrow="sparrow_a120", baselines=["base_B", "base_C", "base_A", "shelf"]),
         analysis=dict(loss=la, elasticity=elast, elasticity_head=ela_head, tables_head=tab_head, composition=composition,
                       circles=circ_info, blocks_source="results/bench/loss_anatomy/per_set.jsonl (ACC-2)"),
-        compare_present=compare_present, warnings=WARNINGS,
+        compare_present=compare_present, fair_compare=fair, story=story, replay=replay, warnings=WARNINGS,
         chosen_baselines=chosen,
     )
     with open(os.path.join(OUT, "summary.json"), "w") as fh:
@@ -478,6 +696,8 @@ def main():
     tot = sum(os.path.getsize(os.path.join(dp, fn)) for dp, _, fns in os.walk(OUT) for fn in fns)
     print("methods:", {m["key"]: len(m["results"]) for m in meth})
     print("chosen baselines:", chosen)
+    print("story:", json.dumps(story["headline"]), story["vs_rival"], story["invalid_total"], "/", story["runs_total"])
+    print("fair compare:", None if not fair else [(x["T"], x["paired"]) for x in fair["by_T"]], "| replay sets:", list(replay))
     print(f"layout files={nfiles} worst rigid residual={worst_all:.2e} mm ; size={tot/1e6:.2f} MB ; {time.time()-t0:.1f}s")
     for w in WARNINGS[:20]:
         print("WARN", w)

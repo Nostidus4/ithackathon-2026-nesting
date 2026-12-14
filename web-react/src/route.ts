@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 
 export interface Route { page: string; q: URLSearchParams }
+// Old routes keep working: #/overview -> #/, #/analysis -> #/insights, #/upload -> #/try
+const ALIAS: Record<string, string> = { overview: "", analysis: "insights", upload: "try", story: "" };
 export function parseHash(): Route {
   const h = window.location.hash.replace(/^#\/?/, "");
-  const [p, qs] = h.split("?");
-  return { page: p || "overview", q: new URLSearchParams(qs || "") };
+  const [p0, qs] = h.split("?");
+  const p = p0 in ALIAS ? ALIAS[p0] : p0;
+  if (p !== p0) history.replaceState(null, "", `#/${p}${qs ? "?" + qs : ""}`);
+  return { page: p, q: new URLSearchParams(qs || "") };
 }
 export function useRoute(): Route {
   const [r, setR] = useState(parseHash());
@@ -22,3 +26,4 @@ export function setQuery(page: string, q: Record<string, string>) {
 export function go(page: string, q?: Record<string, string>) {
   window.location.hash = `/${page}${q ? "?" + new URLSearchParams(q).toString() : ""}`;
 }
+export const href = (page: string, q?: Record<string, string>) => `#/${page}${q ? "?" + new URLSearchParams(q).toString() : ""}`;
