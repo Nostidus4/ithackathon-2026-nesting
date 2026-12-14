@@ -175,8 +175,8 @@ META = {
     "kas_new_s1": ("kas", "KAS mới (seed 1)", "secondary", "Cùng cấu hình với KAS mới, seed 1 (kiểm tra độ ổn định)."),
     "kas_base_s0": ("kas", "KAS cơ sở (seed 0)", "secondary", "KAS cấu hình cơ sở (trước các cải tiến M9), seed 0."),
     "kas_base_s1": ("kas", "KAS cơ sở (seed 1)", "secondary", "KAS cấu hình cơ sở, seed 1."),
-    "kas_dev200_new": ("kas", "KAS mới · dev-200", "primary", "KAS cấu hình mới trên tập dev-200 (chạy dở, chỉ gồm phần đã xong)."),
-    "kas_dev200_base": ("kas", "KAS cơ sở · dev-200", "secondary", "KAS cấu hình cơ sở trên dev-200 (chạy dở)."),
+    "kas_dev200_new": ("kas", "KAS mới · dev-200", "primary", "KAS cấu hình mới trên tập dev-200 (200 instance, đã chạy xong)."),
+    "kas_dev200_base": ("kas", "KAS cơ sở · dev-200", "secondary", "KAS cấu hình cơ sở trên dev-200 (200 instance, đã chạy xong)."),
     "kas_q0": ("kas", "KAS · q0", "primary", "KAS trên 12 instance tổng hợp q0 (polygon lẫn hình tròn)."),
     "kas_circles": ("kas", "KAS · circles", "primary", "KAS trên benchmark hình tròn tổng hợp."),
     "base_H3e": ("kas", "KAS H3e (Python)", "secondary", "Bản KAS Python cũ (H3e), tiền thân của bản Rust."),
@@ -438,7 +438,7 @@ def main():
     drows = jsonl(os.path.join(d, "summary.jsonl"))
     for cfg, label in (("new", "KAS mới · dev-200"), ("base", "KAS cơ sở · dev-200")):
         key = f"kas_dev200_{cfg}"
-        reg(key, label, "kas", f"Rust kas (M9) cấu hình {cfg}, dev-200 seed 0 (đang chạy, đọc phần đã xong).",
+        reg(key, label, "kas", f"Rust kas (M9) cấu hình {cfg}, dev-200 seed 0 (đã chạy xong).",
             source="results/bench/dev200/s0")
         read_kas_dir(key, os.path.join(d, cfg), "dev_200", [r for r in drows if r.get("cfg") == cfg])
         dev_sets |= set(METHODS[key]["results"])
@@ -617,7 +617,7 @@ def main():
         meth.append({kk: vv for kk, vv in m.items()})
 
     datasets = []
-    labels = dict(mini_30="mini_30 (30 set train)", dev_200="dev-200 (đang chạy)", circles="circles (tổng hợp)", q0="q0 (tổng hợp, polygon + tròn)")
+    labels = dict(mini_30="mini_30 (30 set train)", dev_200="dev-200 (200 instance)", circles="circles (tổng hợp)", q0="q0 (tổng hợp, polygon + tròn)")
     for k in ("mini_30", "dev_200", "circles", "q0"):
         if k == "mini_30":
             names = sorted(s for s in mini if s in inst_tbl)

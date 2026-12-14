@@ -69,7 +69,7 @@ export function EvidenceDrawer({ open, onOpenChange, anchor }: { open: boolean; 
             <Sec id="data" icon={<Database className="h-4 w-4 text-kas" />} title="Dữ liệu">
               <ul className="list-disc space-y-1.5 pl-5">
                 <li>Sinh lúc <b className="tnum">{s.generated}</b> bằng <code className="mono text-xs">experiments/dashboard/build_data_v2.py</code> từ <code className="mono text-xs">results/bench/**</code>.</li>
-                <li><b className="tnum">{st.n_instances_total}</b> instance: {s.datasets.map((d) => `${d.key} ${d.instances.length}`).join(" · ")}. dev-200 đang chạy nên số còn đổi.</li>
+                <li><b className="tnum">{st.n_instances_total}</b> instance: {s.datasets.map((d) => `${d.key} ${d.instances.length}`).join(" · ")}.</li>
               </ul>
               <details className="rounded-xl border border-line px-3 py-2"><summary className="cursor-pointer text-sm font-medium">Nguồn từng phương pháp ({s.methods.length})</summary>
                 <ul className="mt-2 space-y-1.5 text-xs">{s.methods.map((m) => <li key={m.key}><b>{m.short_label}</b> <span className="mono text-muted">{m.source}</span></li>)}</ul></details>

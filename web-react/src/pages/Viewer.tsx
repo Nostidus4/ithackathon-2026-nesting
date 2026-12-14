@@ -180,7 +180,7 @@ export default function Viewer({ q }: { q: URLSearchParams }) {
               )}
             </div>
             {/* floating toolbar */}
-            <div className="absolute bottom-3 left-3 flex flex-col gap-2 md:bottom-4">
+            <div className="absolute bottom-11 left-3 flex flex-col gap-2 md:bottom-12">
               <div className="hidden md:block"><Minimap drawable={drA} store={store} theme={theme} main={size} /></div>
               <div className="flex gap-1 rounded-xl border border-line bg-surface/95 p-1 shadow-md backdrop-blur">
                 <Tip content="Thu nhỏ (−)"><button className="btn btn-ghost btn-icon btn-sm h-9 w-9" aria-label="Thu nhỏ" onClick={() => hA.current?.zoomBy(1 / 1.5)}><ZoomOut className="h-4 w-4" /></button></Tip>

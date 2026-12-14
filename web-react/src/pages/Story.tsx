@@ -314,6 +314,13 @@ export default function Story({ q }: { q: URLSearchParams }) {
   }, [demo, st, s]);
 
   const h = st.headline, delta = h.kas_nub - h.rival_nub;
+  const dev = useMemo(() => {
+    const insts = s.datasets.find((d) => d.key === "dev_200")?.instances ?? [];
+    const a = s.methods.find((m) => m.key === "kas_dev200_new"), b = s.methods.find((m) => m.key === "kas_dev200_base");
+    if (!a || !insts.length) return null;
+    const sa = stats(a, insts), sb = b ? stats(b, insts) : null;
+    return { nub: sa.meanNUB, inst: sa.count, invalid: sa.invalid + (sb?.invalid ?? 0), runs: sa.count + (sb?.count ?? 0) };
+  }, [s]);
   return (
     <DemoCtx.Provider value={demo}>
       <div id="top">
@@ -336,6 +343,7 @@ export default function Story({ q }: { q: URLSearchParams }) {
               <button className="btn btn-primary h-11 px-5" onClick={ctl.start}><PlayCircle className="h-[18px] w-[18px]" />Demo 60 s <span className="kbd ml-1 !border-white/30 !bg-white/15 !text-inherit">D</span></button>
               <a className="btn h-11 px-5" href={href("viewer", { ds: "mini_30", set: st.hero_instance ?? "", a: h.kas_key, b: h.rival_key })}>Mở bố cục</a>
             </div>
+            {dev && <p className="mt-3 flex items-center gap-2 text-[15px]" data-testid="hero-dev200"><ShieldCheck className="h-5 w-5 shrink-0 text-good" aria-hidden /><span><b className="tnum">{fmt(dev.nub)}</b> n/UB trên <b className="tnum">{dev.inst}</b> instance (dev-200), <b className="tnum">{dev.invalid}</b> nghiệm lỗi / <b className="tnum">{dev.runs}</b> lượt</span></p>}
             <FairChip className="mt-5" />
           </div>
           <HeroFigure restart={demo.runId} />
