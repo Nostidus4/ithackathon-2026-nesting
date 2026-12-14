@@ -28,3 +28,4 @@ kas/target/
 kas/tests/fixtures/parity/
 results/bench/dev200/bin_*/
 web-react/dist/
+.claude/worktrees/
