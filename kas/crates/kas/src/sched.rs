@@ -331,8 +331,15 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     {
         let fin_flag = finished.clone();
         let at = clock.watchdog_at();
+        // `Instant` (mach_absolute_time) does not advance while the machine sleeps, so also watch the wall clock:
+        // a system sleep mid-run must not push the process past `--time` (seen: 80 s of Instant = 102 s real).
+        let wall_end = std::time::SystemTime::now() + (at - Instant::now());
         std::thread::spawn(move || {
             loop {
+                if std::time::SystemTime::now() >= wall_end && !fin_flag.load(Ordering::Relaxed) {
+                    eprintln!("kas: watchdog (wall clock) fired, exiting with the committed file");
+                    std::process::exit(0);
+                }
                 if fin_flag.load(Ordering::Relaxed) {
                     return;
                 }

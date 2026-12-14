@@ -166,3 +166,21 @@ fn schedule_variants_respect_deadline() {
         assert!(check(&inp, &out) >= 20, "variant {extra:?}");
     }
 }
+
+/// Process-level exit time (measured externally) must not exceed `--time` + 1 s, also for the benchmark flags.
+/// Regression for the dev-200 run where a process measured 102 s with `--time 100` (cause: system sleep).
+#[test]
+fn exit_time_within_budget() {
+    let inp = PathBuf::from(format!("{TRAIN}/set_000212.json"));
+    let out = tmp("exit_212.json");
+    for extra in [&["--no-k34", "--no-tail"][..], &[][..], &["--threads", "2"][..]] {
+        let mut args = vec!["--time", "10"];
+        args.extend_from_slice(extra);
+        let t0 = Instant::now();
+        let mut c = kas(&inp, &out, &args);
+        c.wait().unwrap();
+        let wall = t0.elapsed().as_secs_f64();
+        assert!(wall <= 11.0, "{args:?}: exit after {wall:.2}s");
+        assert!(check(&inp, &out) > 0);
+    }
+}

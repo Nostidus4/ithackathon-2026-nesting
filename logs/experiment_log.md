@@ -24,3 +24,9 @@
 - S (seed racing): Spearman width@t0 vs @80s: k1 0.08/0.31/0.56/0.62 (10/15/20/30 s), k2 0.29/0.36/0.46/0.73; equal-compute gain ≤ 0.2% width ⇒ STOP (research/exp_S_race.md). Opus kiểm analysis_T80.txt.
 - Circles m9_t100: 20/20 valid cả 2 checker, wall ≤ 97.1 s; n/UB 0.78–0.89; kas > hex ref trên 6/6 set toàn tròn.
 - 15:40 khởi chạy dev-200 paired (new vs base, seed 0, 100 s, binary đóng băng 81c0773): results/bench/dev200/s0.
+
+## 2026-12-14 20:xx — "kas thoát trễ" = máy Mac ngủ (Opus xác minh pmset)
+- 3 lượt dev-200 có wall ngoài 102/435/663 s (212 base, 400 base, 402 new) trùng Idle Sleep 17:34:36 (23 s), 19:19:16 (355 s) + Maintenance Sleep 19:25:21 (567 s). Instant (mach_absolute_time) đứng yên khi ngủ ⇒ log kas wall=80 s là đúng.
+- Fix phòng vệ: watchdog thêm kiểm tra SystemTime → process::exit(0) tại start+time+1.5 s (sched.rs). e2e exit_time_within_budget thêm, CHƯA chạy.
+- Đã bật `caffeinate -dims -t 172800` (48 h). Wall của 3 lượt trên phải dùng wall= trong log.
+- Hồ sơ: bỏ cáo buộc "lỗi nghiêm trọng" — n các lượt này hợp lệ.
