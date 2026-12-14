@@ -26,10 +26,14 @@ struct Args {
     tail: bool,
     jobs: Option<Vec<(u8, u64)>>,
     snapshots: Option<PathBuf>,
+    tail_window: f64,
+    tail_seeds: bool,
+    tail_blocks: usize,
+    tail_chain: bool,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
@@ -46,7 +50,12 @@ fn parse_args() -> Result<Args> {
             "--threads" => a.threads = val("--threads")?.parse()?,
             "--json" => a.json = true,
             "--workers-per-job" => a.workers = Some(val(&k)?.parse()?),
-            "--job-frac" => a.job_frac = val(&k)?.parse()?,
+            // `--tail-frac F` (C2 V1) = share of --time given to phase A (same knob as --job-frac); phase B gets the rest
+            "--job-frac" | "--tail-frac" => a.job_frac = val(&k)?.parse()?,
+            "--tail-window" => a.tail_window = val(&k)?.parse()?,
+            "--tail-seeds" => a.tail_seeds = true,
+            "--tail-chain" => a.tail_chain = true,
+            "--tail-blocks" => a.tail_blocks = val(&k)?.parse()?,
             "--policy" | "--dump-trace" => {
                 val(&k)?;
             }
@@ -105,6 +114,10 @@ fn main() -> Result<()> {
         tail: a.tail,
         jobs: a.jobs.clone(),
         snapshots: a.snapshots.clone(),
+        tail_window: a.tail_window,
+        tail_seeds: a.tail_seeds,
+        tail_blocks: a.tail_blocks,
+        tail_chain: a.tail_chain,
         instance_stem: inp.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
     };
     sched::run(inst, cfg, t0)

@@ -213,3 +213,29 @@ fn snapshots_trajectory() {
     let last = dir.join(snaps.last().unwrap()["file"].as_str().unwrap());
     assert_eq!(std::fs::read(&last).unwrap(), std::fs::read(&out).unwrap());
 }
+
+/// C2 near-miss flags (`--tail-frac`, `--tail-window`, `--tail-seeds`, `--tail-blocks`, `--tail-chain`): deadline respected,
+/// output valid and never below the fallback, also with 2 threads (1 worker per job) and on a near-miss instance.
+#[test]
+fn c2_tail_variants_respect_deadline() {
+    for set in ["set_000193", "set_000037"] {
+        let inp = PathBuf::from(format!("{TRAIN}/{set}.json"));
+        for (i, extra) in [
+            vec!["--tail-frac", "0.4", "--tail-window", "0.02", "--tail-seeds"],
+            vec!["--tail-frac", "0.4", "--tail-window", "0.02", "--tail-seeds", "--tail-blocks", "2", "--tail-chain"],
+            vec!["--tail-window", "0.02"],
+        ]
+        .iter()
+        .enumerate()
+        {
+            let out = tmp(&format!("c2_{set}_{i}.json"));
+            let mut args = vec!["--time", "8", "--threads", "2"];
+            args.extend(extra.iter());
+            let (wall, err) = run_capture(&inp, &out, &args);
+            assert!(wall <= 8.6, "{set} variant {extra:?}: wall {wall}");
+            let n = check(&inp, &out);
+            let fb: u32 = err.split("fallback n=").nth(1).and_then(|s| s.split('/').next()).and_then(|s| s.parse().ok()).unwrap();
+            assert!(n >= fb, "{set} variant {extra:?}: n {n} < fallback {fb}");
+        }
+    }
+}

@@ -9,6 +9,17 @@ const BODY = 24;       // 12 pt body text
 const CW = 9354;       // content width twips (A4, left 1418, right 1134)
 
 const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// references added for the BTC version (research/references_c.bib, references_b.bib; only those cited)
+[
+ ["lehuger2026", "Lehuger, Auguste, Henon-Just, Guillaume (2026). Geometry-Aware Reinforcement Learning for 2D Irregular Nesting. arXiv:2606.10611. https://arxiv.org/abs/2606.10611"],
+ ["abdou2025", "Abdou, Kirolos, Ibrahim, Amgad Fakhry, Binder, Kai, Huber, Marco F. (2025). Nest smarter, not harder: a hybrid vision-based deep reinforcement learning agent for packing 2D irregular geometries by rotational placement. Journal of Intelligent Manufacturing, 37(4), 1753–1767. DOI: 10.1007/s10845-025-02620-6"],
+ ["du2026geonest", "Du, Zhongman, Zhang, Huiming, Yang, Linlin, Xu, Sheng, Zhang, Baochang (2026). GeoNest: Learning to Select Failure-Aware Neighborhoods for the Irregular Knapsack Problem in a Circular Container. arXiv:2609.38863. https://arxiv.org/abs/2609.38863"],
+ ["alissa2023", "Alissa, Mohamad, Sim, Kevin, Hart, Emma (2023). Automated Algorithm Selection: from Feature-Based to Feature-Free Approaches. Journal of Heuristics, 29(1), 1–38. DOI: 10.1007/s10732-022-09505-4"],
+ ["romera2023funsearch", "Romera-Paredes, Bernardino, et al. (2023). Mathematical discoveries from program search with large language models. Nature, 625(7995), 468–475. DOI: 10.1038/s41586-023-06924-6"],
+ ["liu2024eoh", "Liu, Fei, Tong, Xialiang, Yuan, Mingxuan, Lin, Xi, Luo, Fu, Wang, Zhenkun, Lu, Zhichao, Zhang, Qingfu (2024). Evolution of Heuristics: Towards Efficient Automatic Algorithm Design Using Large Language Model. Proceedings of the 41st International Conference on Machine Learning (ICML), PMLR 235. https://proceedings.mlr.press/v235/liu24bs.html"],
+ ["russell2021aima", "Russell, Stuart, Norvig, Peter (2021). Artificial Intelligence: A Modern Approach, 4th ed. (US). Pearson. https://aima.cs.berkeley.edu/ (Chương 4, mục 4.1 Local Search and Optimization Problems)"],
+].forEach(([key, text]) => N.references.push({ key, text }));
 const refIndex = {}; N.references.forEach((r, i) => (refIndex[r.key] = i + 1));
 const cited = new Set();
 function cite(keys) {
@@ -16,7 +27,7 @@ function cite(keys) {
   return "[" + ns.join(", ") + "]";
 }
 const FIG_ORDER = ["compose", "chain", "method", "paired", "pipeline", "timeline", "waterfall", "ceiling", "circles", "validity", "dashboard"];
-const TAB_ORDER = ["lit", "base", "gain", "m9", "elast", "neg", "comp", "final", "near", "plan", "prod"];
+const TAB_ORDER = ["lit", "gloss", "base", "gain", "m9", "elast", "neg", "comp", "final", "near", "plan", "prod"];
 const figNo = k => { const i = FIG_ORDER.indexOf(k); if (i < 0) throw new Error("fig " + k); return i + 1; };
 const tabNo = k => { const i = TAB_ORDER.indexOf(k); if (i < 0) throw new Error("tab " + k); return i + 1; };
 
@@ -48,7 +59,7 @@ function runs(text, base = {}) {
 }
 const JC = { both: "both", center: "center", left: "left", right: "right" };
 function para(inner, o = {}) {
-  const sp = `<w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 100}" w:line="${o.line ?? 276}" w:lineRule="auto"/>`;
+  const sp = `<w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 100}" w:line="${o.line ?? 259}" w:lineRule="auto"/>`;
   const ind = o.indent ? `<w:ind${o.indent.left != null ? ` w:left="${o.indent.left}"` : ""}${o.indent.hanging != null ? ` w:hanging="${o.indent.hanging}"` : ""}/>` : "";
   return `<w:p><w:pPr><w:pStyle w:val="Normal"/>${o.keepNext ? "<w:keepNext/>" : ""}${o.num ? `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${o.num}"/></w:numPr>` : ""}${sp}${ind}<w:jc w:val="${o.jc ?? "both"}"/></w:pPr>${inner}</w:p>`;
 }
@@ -90,7 +101,7 @@ let figCount = 0, tabCount = 0;
 function FIG(key, file, wpx, caption) {
   figCount++; if (figNo(key) !== figCount) throw new Error(`figure order: ${key}`);
   const [w, h] = pngSize(file);
-  wpx = Math.min(wpx, key === "dashboard" ? 470 : 600);
+  wpx = Math.min(wpx, key === "dashboard" ? 440 : key === "chain" ? 470 : 530);
   const cx = Math.round(wpx * 9525), cy = Math.round(wpx * h / w * 9525);
   const rid = "rId" + (200 + figCount), id = 100 + figCount, name = "fig" + figCount + "_" + file;
   imgs.push({ rid, file, src: figPath(file), target: "media/" + name });
@@ -101,3 +112,9 @@ function TAB(key, caption) { tabCount++; if (tabNo(key) !== tabCount) throw new 
 const f3 = x => x.toFixed(3), f4 = x => x.toFixed(4);
 const NR = N.results_table;
 const c = [];
+
+// one-cell framed box with several paragraphs
+function box(paras, size = 21) {
+  const inner = paras.map(t => para(runs(t, { sz: size }), { after: 50, line: 264 })).join("");
+  return `<w:tbl><w:tblPr><w:tblW w:w="${CW}" w:type="dxa"/><w:jc w:val="center"/>${BORDERS}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="110" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="110" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="${CW}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="${CW}" w:type="dxa"/></w:tcPr>${inner}</w:tc></w:tr></w:tbl>`;
+}

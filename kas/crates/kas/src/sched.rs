@@ -40,6 +40,16 @@ pub struct Config {
     pub snapshots: Option<PathBuf>,
     /// input file stem, written into snapshots/index.json
     pub instance_stem: String,
+    /// C2 V2: phase B targets the next kit when the cheapest n+1 plan exceeds L by at most this fraction of L
+    /// (default `TAIL_FRAC` = 0.5 %)
+    pub tail_window: f64,
+    /// C2 V3: in the targeted case run independent seeded attempts (all slots) instead of one warm compression per
+    /// block; the first attempt that reaches its target stops the others
+    pub tail_seeds: bool,
+    /// C2 V3: number of distinct plan blocks the attempts are spread over (round robin, default 1 = dominant block only)
+    pub tail_blocks: usize,
+    /// C2 V4: when every phase-B job has ended and the incumbent improved meanwhile, plan phase B again (next n+1)
+    pub tail_chain: bool,
 }
 
 /// One block job: (k kits, seed index).
@@ -294,6 +304,13 @@ pub struct WarmJob {
     pub base: Block,
     /// stop early once the block is this wide (kas frame, `xmax - xmin`)
     pub target_w: Option<f64>,
+    /// seed offset of this attempt (`--tail-seeds`: attempts on the same block differ only here)
+    pub attempt: u64,
+    /// this job's own target cell (also in `peers`); `None` = no target
+    pub cell: Option<Arc<AtomicU32>>,
+    /// all target cells of the attempt group: the first attempt to reach its target raises them to +inf, which stops
+    /// every sibling at its next check
+    pub peers: Option<Arc<Vec<Arc<AtomicU32>>>>,
 }
 
 /// H4 rule (research/07): the tail step applies when the cheapest plan for `n + 1` kits is at most this
@@ -326,7 +343,7 @@ pub fn plan_tail(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Bloc
         }
         None => (f64::INFINITY, BTreeMap::new()),
     };
-    let applicable = excess > 0.0 && excess <= TAIL_FRAC * inst.l;
+    let applicable = excess > 0.0 && excess <= cfg.tail_window * inst.l;
     // keys by (kits covered in the plan) desc, then by block width desc; unused blocks last
     let mut order: Vec<(u8, u64)> = slots.keys().copied().collect();
     order.sort_by(|a, b| {
@@ -335,14 +352,35 @@ pub fn plan_tail(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Bloc
         cb.partial_cmp(&ca).unwrap()
     });
     eprintln!("kas: phase B: n={} next plan excess={:.2} mm ({}), dominant {:?}", n_now, excess, if applicable { "targeted" } else { "plain compress" }, order.first());
+    if cfg.tail_seeds && applicable {
+        // C2 V3: n_slots independent attempts, spread round robin over the first `tail_blocks` plan blocks
+        let cand: Vec<(u8, u64)> = order.iter().copied().filter(|k| counts.contains_key(k)).take(cfg.tail_blocks.max(1)).collect();
+        if !cand.is_empty() {
+            let n = n_slots.max(1);
+            let cells: Vec<Arc<AtomicU32>> = (0..n).map(|_| Arc::new(AtomicU32::new(0))).collect();
+            let peers = Arc::new(cells.clone());
+            return (0..n)
+                .map(|i| {
+                    let key = cand[i % cand.len()];
+                    let base = slots[&key].clone();
+                    let c = counts[&key].max(1) as f64;
+                    let tw = base.width - (excess / c + 0.3);
+                    cells[i].store(strip_width_from_block_width(tw).to_bits(), Ordering::SeqCst);
+                    WarmJob { key, base, target_w: Some(tw), attempt: i as u64, cell: Some(cells[i].clone()), peers: Some(peers.clone()) }
+                })
+                .collect();
+        }
+    }
     order
         .into_iter()
         .take(n_slots.max(1))
-        .map(|key| {
+        .enumerate()
+        .map(|(i, key)| {
             let base = slots[&key].clone();
             let c = counts.get(&key).copied().unwrap_or(0).max(1) as f64;
             let target_w = if applicable && counts.contains_key(&key) { Some(base.width - (excess / c + 0.3)) } else { None };
-            WarmJob { key, base, target_w }
+            let cell = target_w.map(|tw| Arc::new(AtomicU32::new(strip_width_from_block_width(tw).to_bits())));
+            WarmJob { key, base, target_w, attempt: i as u64, cell, peers: None }
         })
         .collect()
 }
@@ -352,18 +390,25 @@ fn run_warm(inst: Arc<Instance>, job: WarmJob, workers: usize, clock: Clock, bas
     let (k, six) = job.key;
     let budget = clock.remaining_to_jobs();
     if budget >= 1.0 {
-        let seed = base_seed * 1000 + 500 + jix;
+        let seed = base_seed * 1000 + 500 + jix.max(job.attempt);
         let mut spec = BlockSpec::new(k, seed, workers, Duration::ZERO, Duration::from_secs_f64(budget));
         spec.warm = Some(Arc::new(to_sparrow_layout(&inst, &job.base.lay, strip_width_from_block_width(job.base.width) + 0.01)));
-        if let Some(tw) = job.target_w {
-            spec.target = Some(Arc::new(AtomicU32::new(strip_width_from_block_width(tw).to_bits())));
-        }
+        spec.target = job.cell.clone();
         let t0 = Instant::now();
         let txc = tx.clone();
         let inst2 = inst.clone();
+        let (tw_hit, peers) = (job.target_w, job.peers.clone());
         let mut cb = |bl: &kas_blocks::BlockLayout| {
             let lay = from_sparrow(&inst2, k, bl);
             let blk = normalise_block(&inst2, k, &lay, BlockTag { seed, rot180: false, t_found: t0.elapsed().as_secs_f32() });
+            if let (Some(tw), Some(ps)) = (tw_hit, peers.as_ref()) {
+                if blk.width <= tw + 1e-6 {
+                    // first success: the library now holds a block narrow enough for the n+1 plan, stop the siblings
+                    for p in ps.iter() {
+                        p.store(f32::INFINITY.to_bits(), Ordering::SeqCst);
+                    }
+                }
+            }
             let _ = txc.send(Event { k, seed_ix: six, block: blk });
         };
         let r = catch_unwind(AssertUnwindSafe(|| run_block(&inst, &spec, &stop, Some(clock.job_deadline()), Some(&mut cb))));
@@ -450,6 +495,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     let mut slots: BTreeMap<(u8, u64), Block> = BTreeMap::new();
     let mut dirty = false;
     let mut b_started = false;
+    let mut b_n = 0u32;
     let mut last_compose = Instant::now() - Duration::from_secs(10);
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
@@ -470,8 +516,14 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
             Err(RecvTimeoutError::Disconnected) => {}
         }
         let term = TERM.load(Ordering::Relaxed);
+        if cfg.tail_chain && b_started && dirty && alive.load(Ordering::SeqCst) == 0 && !term {
+            // phase-B jobs ended: commit their last block before deciding whether to plan another round
+            compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
+            dirty = false;
+            last_compose = Instant::now();
+        }
         // phase B: all phase-A jobs finished -> spend the rest of the budget on the blocks that limit the next kit
-        if cfg.tail && !b_started && alive.load(Ordering::SeqCst) == 0 && !term && inc.n < inst.ub && !slots.is_empty() && clock.remaining_to_jobs() >= 3.0 {
+        if cfg.tail && (!b_started || (cfg.tail_chain && inc.n > b_n)) && alive.load(Ordering::SeqCst) == 0 && !term && inc.n < inst.ub && !slots.is_empty() && clock.remaining_to_jobs() >= 3.0 {
             b_started = true;
             inc.tail = true;
             while let Ok(ev) = rx.try_recv() {
@@ -486,6 +538,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
                 dirty = false;
                 last_compose = Instant::now();
             }
+            b_n = inc.n;
             let jobs = plan_tail(&inst, &cfg, &slots, inc.n, n_slots);
             alive.fetch_add(jobs.len(), Ordering::SeqCst);
             for (i, j) in jobs.into_iter().enumerate() {

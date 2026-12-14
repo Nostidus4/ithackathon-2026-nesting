@@ -35,6 +35,12 @@ assert len(pat.findall(e))==2
 e=pat.sub(lambda m: m.group(1).replace('<w:tab w:val="center" w:pos="5245" w:leader="none"/>','')+f'<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:b/><w:color w:val="000000"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr><w:t>{VN}</w:t></w:r></w:p>',e)
 els[28]=e
 
+# ---- cover template artefacts: stray 'Minh' text run (hidden behind shapes) and empty 'Hồ sơ gồm' field
+STRAY='<w:r><w:rPr></w:rPr><w:t xml:space="preserve"> </w:t></w:r><w:r><w:rPr></w:rPr><w:t>Minh</w:t></w:r>'
+assert els[0].count(STRAY)==2
+els[0]=els[0].replace(STRAY,'')
+assert 'Hồ sơ gồm' in els[48]
+els[48]='<w:p><w:pPr><w:pStyle w:val="Normal"/><w:rPr></w:rPr></w:pPr></w:p>'
 # ---- cover participants table
 e=els[37]
 def hlrun(text): return f'<w:r><w:rPr><w:color w:val="000000"/><w:szCs w:val="24"/><w:highlight w:val="yellow"/></w:rPr><w:t>{text}</w:t></w:r>'
@@ -138,7 +144,7 @@ for im in parts['imgs']:
     add+=f'<Relationship Id="{im["rid"]}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="{im["target"]}"/>'
 open(OUT+'/word/_rels/document.xml.rels','w',encoding='utf8').write(rels.replace('</Relationships>',add+'</Relationships>'))
 nm=open(OUT+'/word/numbering.xml',encoding='utf8').read()
-absn='<w:abstractNum w:abstractNumId="90"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="540" w:hanging="270"/></w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:hint="default"/></w:rPr></w:lvl></w:abstractNum>'
+absn='<w:abstractNum w:abstractNumId="90"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="540"/></w:tabs><w:ind w:left="540" w:hanging="270"/></w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:hint="default"/></w:rPr></w:lvl></w:abstractNum>'
 i=nm.index('<w:num w:numId="1">')
 nm=nm[:i]+absn+nm[i:]
 nm=nm.replace('</w:numbering>','<w:num w:numId="90"><w:abstractNumId w:val="90"/></w:num></w:numbering>')
