@@ -23,3 +23,4 @@ results/bench/h3/*
 !results/bench/h3/*.jsonl
 experiments/checker_probe/pretty/
 output/
+node_modules/

@@ -27,3 +27,4 @@
 | 2026-12-14 | H3e là cấu hình tốt nhất hiện tại (0.847, 0 invalid cả 2 checker) | Bằng chứng 30 set | Opus | Ứng viên |
 | 2026-12-14 | Bản nháp thiết kế solver Rust KAS (research/08_proposed_method.md) chờ PO duyệt | Lộ trình bước 3 | Opus | Chờ duyệt |
 | 2026-12-14 | Kế hoạch tổng 09 (hợp nhất 09a+09b): D1 mục tiêu 0.86, D2 Rust + kill criterion 15/12, D3 E1 trước, D4 chốt số 17/12 | Chờ PO duyệt | Opus | Chờ duyệt |
+| 2026-12-14 | PO duyệt D1–D4 (mục tiêu 0.86; Rust + kill criterion 15/12; E1 trước; chốt số 17/12). Khởi động: T1 (E1→Q4→Q0), T2a (M0–M4 kas-core), T2b (M5–M6 fork sparrow); đồng bộ CPU bằng sentinel results/bench/e1/E1_DONE | Kế hoạch 09 | PO | Đang chạy |

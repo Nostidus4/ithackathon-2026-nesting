@@ -1,0 +1,314 @@
+{
+ "draft_label": "BẢN NHÁP v1 — số liệu sơ bộ (14/12/2026), sẽ cập nhật",
+ "dev_set": "mini_30 (30/1000 instance huấn luyện), 120 s/instance, Apple M1 Pro",
+ "results_table": [
+  {
+   "name": "Trivial shelf",
+   "nub": 0.351,
+   "note": "xếp kệ tầm thường (cận dưới)"
+  },
+  {
+   "name": "A: NFP + BLF (tự cài)",
+   "nub": 0.779,
+   "note": "constructive"
+  },
+  {
+   "name": "B: module tiling (tự cài)",
+   "nub": 0.794,
+   "note": "constructive"
+  },
+  {
+   "name": "C: overlap-min (tự cài)",
+   "nub": 0.755,
+   "note": "overlap-minimisation, ~1000 moves/s"
+  },
+  {
+   "name": "sparrow (SOTA, 120 s)",
+   "nub": 0.803,
+   "note": "Gardeyn et al. 2025, dùng nguyên bản"
+  },
+  {
+   "name": "KAS-H3a",
+   "nub": 0.838,
+   "note": "khối k=1..4 + DP, 20 s/khối"
+  },
+  {
+   "name": "KAS-H3e",
+   "nub": 0.847,
+   "note": "dồn compute vào khối lặp"
+  },
+  {
+   "name": "KAS-H3e + rot180",
+   "nub": 0.848,
+   "note": "DP chọn hướng xen kẽ 0/180°"
+  }
+ ],
+ "sparrow_ceiling": {
+  "density_20min_6threads": 0.85,
+  "range": "0.833–0.863",
+  "sets": 8,
+  "density_120s": 0.813,
+  "density_30s": 0.799,
+  "density_1200s": 0.848
+ },
+ "waste": {
+  "gap_pct_of_piece_area": 1.6,
+  "gap_pct_of_sheet": 1.2,
+  "empty_tail_pct": "1.4–3.5",
+  "interior_gap_pct": "17–26"
+ },
+ "pairwise": {
+  "h3a_vs_sparrow": "+18 / =12 / −0",
+  "h3e_vs_h3a": "+1 ở 9 set, −1 ở 1 set"
+ },
+ "dataset": {
+  "train_instances": 1000,
+  "fabric": "6000 × 1500 mm",
+  "pieces_per_set": "9–40 (median 25)",
+  "types_per_set": "6–16",
+  "UB_median": 21,
+  "UB_range": "6–44",
+  "layout_pieces": "180–1428 (median ~480)"
+ },
+ "eval_plan": "200 instance giữ lại (held-out), 3 seed, seed chọn 20261214",
+ "target_nub": 0.86,
+ "timeline": [
+  [
+   "13/12",
+   "Phân tích đề, dữ liệu, checker; khảo sát tài liệu",
+   "ND1, ND2"
+  ],
+  [
+   "13–14/12",
+   "Baseline A/B/C, sparrow tham chiếu; H1, H2, H3a–H3f, LNS",
+   "ND3, ND5"
+  ],
+  [
+   "14–15/12",
+   "Dựng binary Rust kas (io, validator, safety); tái hiện H3e",
+   "ND2, ND4"
+  ],
+  [
+   "16/12",
+   "Ablation A0–A5 trên mini_30; đánh giá 200 instance giữ lại, nhiều seed",
+   "ND5"
+  ],
+  [
+   "17/12",
+   "Chốt số liệu, khoảng tin cậy bootstrap; dashboard",
+   "ND5, ND6"
+  ],
+  [
+   "18–20/12",
+   "Hoàn thiện thuyết minh; nộp trước 23:59 20/12",
+   "—"
+  ],
+  [
+   "26–27/12",
+   "Vòng chung kết: phát triển thêm theo yêu cầu; trực quan hoá 3D",
+   "ND6"
+  ]
+ ],
+ "references": [
+  {
+   "key": "wascher2007",
+   "text": "Wäscher, Gerhard, Haußner, Heike, Schumann, Holger (2007). An improved typology of cutting and packing problems. European Journal of Operational Research, 183(3), 1109–1130. DOI: 10.1016/j.ejor.2005.12.047"
+  },
+  {
+   "key": "bennell2008",
+   "text": "Bennell, Julia A., Oliveira, José F. (2008). The geometry of nesting problems: A tutorial. European Journal of Operational Research, 184(2), 397–415. DOI: 10.1016/j.ejor.2006.11.038"
+  },
+  {
+   "key": "leao2020",
+   "text": "Leao, Aline A. S., Toledo, Franklina M. B., Oliveira, José F., Carravilla, Maria Antónia, Alvarez-Valdés, Ramon (2020). Irregular packing problems: A review of mathematical models. European Journal of Operational Research, 282(3), 803–822. DOI: 10.1016/j.ejor.2019.04.045"
+  },
+  {
+   "key": "elshishtawy2021",
+   "text": "ElShishtawy, Nesma, Sinha, Pammi, Bennell, Julia A. (2022). A comparative review of zero-waste fashion design thinking and operational research on cutting and packing optimisation. International Journal of Fashion Design, Technology and Education, 15(2), 187–199. DOI: 10.1080/17543266.2021.1990416"
+  },
+  {
+   "key": "lectra2025waste",
+   "text": "Lectra (2025). Material waste in fashion manufacturing: causes, impact and how to prevent it. Trang web của hãng (tài liệu thương mại, không bình duyệt). https://www.lectra.com/en/library/material-waste-in-fashion-manufacturing-causes-impact-and-how-to-prevent-it"
+  },
+  {
+   "key": "oliveira2000topos",
+   "text": "Oliveira, José F., Gomes, A. Miguel, Ferreira, J. Soeiro (2000). TOPOS – A new constructive algorithm for nesting problems. OR Spektrum, 22, 263–284. DOI: 10.1007/s002910050105"
+  },
+  {
+   "key": "burke2006",
+   "text": "Burke, E. K., Hellier, R. S. R., Kendall, G., Whitwell, G. (2006). A New Bottom-Left-Fill Heuristic Algorithm for the Two-Dimensional Irregular Packing Problem. Operations Research, 54(3), 587–601. DOI: 10.1287/opre.1060.0293"
+  },
+  {
+   "key": "burke2007",
+   "text": "Burke, Edmund K., Hellier, Robert S. R., Kendall, Graham, Whitwell, Glenn (2007). Complete and robust no-fit polygon generation for the irregular stock cutting problem. European Journal of Operational Research, 179(1), 27–49. DOI: 10.1016/j.ejor.2006.03.011"
+  },
+  {
+   "key": "gomes2006",
+   "text": "Gomes, A. Miguel, Oliveira, José F. (2006). Solving Irregular Strip Packing problems by hybridising simulated annealing and linear programming. European Journal of Operational Research, 171(3), 811–829. DOI: 10.1016/j.ejor.2004.09.008"
+  },
+  {
+   "key": "egeblad2007",
+   "text": "Egeblad, Jens, Nielsen, Benny K., Odgaard, Allan (2007). Fast neighborhood search for two- and three-dimensional nesting problems. European Journal of Operational Research, 183(3), 1249–1266. DOI: 10.1016/j.ejor.2005.11.063"
+  },
+  {
+   "key": "imamichi2009",
+   "text": "Imamichi, Takashi, Yagiura, Mutsunori, Nagamochi, Hiroshi (2009). An iterated local search algorithm based on nonlinear programming for the irregular strip packing problem. Discrete Optimization, 6(4), 345–361. DOI: 10.1016/j.disopt.2009.04.002"
+  },
+  {
+   "key": "umetani2009",
+   "text": "Umetani, Shunji, Yagiura, Mutsunori, Imahori, Shinji, Imamichi, Takashi, Nonobe, Koji, Ibaraki, Toshihide (2009). Solving the irregular strip packing problem via guided local search for overlap minimization. International Transactions in Operational Research, 16(6), 661–683. DOI: 10.1111/j.1475-3995.2009.00707.x"
+  },
+  {
+   "key": "leung2012",
+   "text": "Leung, Stephen C. H., Lin, Yangbin, Zhang, Defu (2012). Extended local search algorithm based on nonlinear programming for two-dimensional irregular strip packing problem. Computers & Operations Research, 39(3), 678–686. DOI: 10.1016/j.cor.2011.05.025"
+  },
+  {
+   "key": "elkeran2013",
+   "text": "Elkeran, Ahmed (2013). A new approach for sheet nesting problem using guided cuckoo search and pairwise clustering. European Journal of Operational Research, 231(3), 757–769. DOI: 10.1016/j.ejor.2013.06.020"
+  },
+  {
+   "key": "wang2017",
+   "text": "Wang, Yang, Xiao, Ran, Wang, Hui (2017). A flexible labour division approach to the polygon packing problem based on space allocation. International Journal of Production Research, 55(11), 3025–3045. DOI: 10.1080/00207543.2016.1229070"
+  },
+  {
+   "key": "sato2019",
+   "text": "Sato, André Kubagawa, Martins, Thiago C., Gomes, António Miguel, Tsuzuki, Marcos S. G. (2019). Raster penetration map applied to the irregular packing problem. European Journal of Operational Research, 279(2), 657–671. DOI: 10.1016/j.ejor.2019.06.008"
+  },
+  {
+   "key": "peralta2018",
+   "text": "Peralta, Jorge, Andretta, Marina, Oliveira, José Fernando (2018). Solving irregular strip packing problems with free rotations using separation lines. Pesquisa Operacional, 38(2), 195–214. DOI: 10.1590/0101-7438.2018.038.02.0195"
+  },
+  {
+   "key": "gardeyn2025sparrow",
+   "text": "Gardeyn, Jeroen, Vanden Berghe, Greet, Wauters, Tony (2025). An open-source heuristic to reboot 2D nesting research. arXiv:2509.13329. DOI: 10.48550/arXiv.2509.13329 (bản preprint)"
+  },
+  {
+   "key": "gardeyn2026jagua",
+   "text": "Gardeyn, Jeroen, Vanden Berghe, Greet, Wauters, Tony (2026). Decoupling Geometry from Optimization in 2D Irregular Cutting and Packing Problems: An Open-Source Collision Detection Engine. INFORMS Journal on Computing, 38, 1761–1775. DOI: 10.1287/ijoc.2024.1025"
+  },
+  {
+   "key": "esicupdatasets",
+   "text": "ESICUP (không rõ năm). Cutting and Packing datasets (2D irregular, CC0-1.0). Kho dữ liệu trực tuyến. https://github.com/ESICUP/datasets"
+  }
+ ],
+ "computed": {
+  "nub": {
+   "Xếp kệ tầm thường": 0.351,
+   "A: NFP + BLF": 0.779,
+   "B: module tiling": 0.794,
+   "C: overlap-min (tự cài)": 0.755,
+   "sparrow (SOTA, 120 s)": 0.803,
+   "KAS-H3a": 0.838,
+   "KAS-H3e": 0.847
+  },
+  "h3e_vs_sparrow": {
+   "win": 21,
+   "tie": 9,
+   "loss": 0,
+   "mean_gain_sets": 1.2
+  },
+  "h3a_vs_sparrow": {
+   "win": 18,
+   "tie": 12,
+   "loss": 0
+  },
+  "gain_by_ub": [
+   {
+    "bucket": "UB ≤ 12",
+    "count": 5,
+    "mean_gain_sets": 0.2,
+    "mean_nub_kas": 0.851,
+    "mean_nub_sparrow": 0.828
+   },
+   {
+    "bucket": "13–20",
+    "count": 9,
+    "mean_gain_sets": 0.44,
+    "mean_nub_kas": 0.84,
+    "mean_nub_sparrow": 0.813
+   },
+   {
+    "bucket": "21–30",
+    "count": 6,
+    "mean_gain_sets": 1.17,
+    "mean_nub_kas": 0.849,
+    "mean_nub_sparrow": 0.799
+   },
+   {
+    "bucket": "> 30",
+    "count": 10,
+    "mean_gain_sets": 2.4,
+    "mean_nub_kas": 0.85,
+    "mean_nub_sparrow": 0.784
+   }
+  ],
+  "waste_share_of_sheet": {
+   "A: NFP + BLF": {
+    "pieces": 0.754,
+    "kerf": 0.012,
+    "tail": 0.016,
+    "voids": 0.218,
+    "n_sets": 30
+   },
+   "B: module tiling": {
+    "pieces": 0.769,
+    "kerf": 0.012,
+    "tail": 0.014,
+    "voids": 0.205,
+    "n_sets": 30
+   },
+   "C: overlap-min": {
+    "pieces": 0.731,
+    "kerf": 0.012,
+    "tail": 0.0,
+    "voids": 0.258,
+    "n_sets": 30
+   },
+   "sparrow": {
+    "pieces": 0.782,
+    "kerf": 0.012,
+    "tail": 0.035,
+    "voids": 0.171,
+    "n_sets": 15
+   }
+  },
+  "demo_checker_rejections": {
+   "A: NFP + BLF": {
+    "before_repair": 30,
+    "after_repair": 0,
+    "exact_validator_rejections": 0,
+    "n_sets": 30
+   },
+   "C: overlap-min": {
+    "before_repair": 22,
+    "after_repair": 0,
+    "exact_validator_rejections": 0,
+    "n_sets": 30
+   },
+   "sparrow": {
+    "before_repair": 3,
+    "after_repair": 0,
+    "exact_validator_rejections": 0,
+    "n_sets": 30
+   },
+   "KAS-H3a": {
+    "before_repair": 2,
+    "after_repair": 0,
+    "exact_validator_rejections": 0,
+    "n_sets": 28
+   },
+   "H2": {
+    "before_repair": 1,
+    "after_repair": 0,
+    "exact_validator_rejections": 0,
+    "n_sets": 30
+   },
+   "B: module tiling": {
+    "before_repair": 0,
+    "after_repair": 0,
+    "exact_validator_rejections": 0,
+    "n_sets": 30
+   }
+  }
+ }
+}
