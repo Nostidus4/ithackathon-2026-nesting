@@ -1,0 +1,18 @@
+[package]
+name = "kas-blocks"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kas-core = { path = "../kas-core" }
+sparrow = { path = "../sparrow", default-features = true }
+jagua-rs = { version = "=2.0.0", features = ["spp"] }
+rayon = "1.12"
+rand = "0.10"
+anyhow.workspace = true
+serde_json.workspace = true
+
+[features]
+prof = ["sparrow/prof"]

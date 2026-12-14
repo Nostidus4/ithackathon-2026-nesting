@@ -1,0 +1,19 @@
+[package]
+name = "kas-bench"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "validate-batch"
+path = "src/bin/validate-batch.rs"
+
+[dependencies]
+kas-core = { path = "../kas-core" }
+serde_json.workspace = true
+anyhow.workspace = true
+
+[[bin]]
+name = "safety-batch"
+path = "src/bin/safety-batch.rs"

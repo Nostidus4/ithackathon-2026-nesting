@@ -24,3 +24,5 @@ results/bench/h3/*
 experiments/checker_probe/pretty/
 output/
 node_modules/
+kas/target/
+kas/tests/fixtures/parity/
