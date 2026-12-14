@@ -75,7 +75,7 @@ fn batch(a: &[String]) -> Result<()> {
                 let line = serde_json::json!({"set": s, "k": k, "T": t, "seed": sd, "workers": workers, "jobs": jobs,
                     "wall": wall, "width": width, "sp_width": best.strip_width, "n_sets": nsets,
                     "evals": r.stats.prof.evals, "moves": r.stats.prof.moves, "iters": r.stats.prof.n_iter,
-                    "n_feas": r.stats.n_feasible, "t_last_improve": t_found});
+                    "n_feas": r.stats.n_feasible, "t_last_improve": t_found, "trace": r.trace});
                 use std::io::Write;
                 writeln!(log.lock().unwrap(), "{line}")?;
                 println!("{line}");

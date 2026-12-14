@@ -19,3 +19,8 @@
 - Tròn: proxy 48-gon, q0 tròn 14/7/8/4 vs shelf 5/3/3/2.
 - P1 periodic block (8 set, máy rảnh, 60 s): P/w60 trung vị ≈ 1.002 (0.998–1.004) ⇒ KILL (ngưỡng go ≤ 0.985). 1 set +1 bộ (070). Âm tính, khớp H3d.
 - Benchmark tròn data/synthetic_circles (20 set) + bounds sẵn sàng, chưa chạy.
+
+## 2026-12-14 15:40 — S race âm tính; benchmark tròn; bắt đầu dev-200
+- S (seed racing): Spearman width@t0 vs @80s: k1 0.08/0.31/0.56/0.62 (10/15/20/30 s), k2 0.29/0.36/0.46/0.73; equal-compute gain ≤ 0.2% width ⇒ STOP (research/exp_S_race.md). Opus kiểm analysis_T80.txt.
+- Circles m9_t100: 20/20 valid cả 2 checker, wall ≤ 97.1 s; n/UB 0.78–0.89; kas > hex ref trên 6/6 set toàn tròn.
+- 15:40 khởi chạy dev-200 paired (new vs base, seed 0, 100 s, binary đóng băng 81c0773): results/bench/dev200/s0.

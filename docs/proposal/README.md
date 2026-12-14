@@ -18,3 +18,16 @@ node docs/proposal/build_proposal.js && (cd docs/proposal && soffice --headless 
 - Mọi tài liệu tham khảo chỉ lấy từ `research/references_{a,b}.bib` (đã xác minh).
 - Nhãn đầu/cuối trang: `draft_label` trong `numbers.json`.
 - Số "đã đo" trong văn bản B3 (một số câu như "+1 bộ ở 9 instance", H3b 0/23, LNS 0/8…) lấy từ `research/exp_*.md`, không tự tính; cần rà lại khi có số mới.
+
+---
+# v2 (bản nháp v2, 14/12/2026) — pipeline song song, KHÔNG ghi đè v1
+Tệp: `build_proposal_v2.js` (văn bản), `numbers_v2.json` (số nhập tay: bảng baseline, timeline, tham khảo), `computed_v2.json` (tính tự động), `make_figs_v2.py` (hình dữ liệu), `make_diagrams.py` (5 sơ đồ thuật toán, matplotlib; graphviz không có), hình trong `fig_v2/`.
+```
+# từ thư mục gốc repo
+PYTHONPATH=src .venv/bin/python docs/proposal/make_figs_v2.py     # hình dữ liệu + computed_v2.json
+PYTHONPATH=src .venv/bin/python docs/proposal/make_diagrams.py    # sơ đồ (đọc results/bench/kas_m9 logs/layout)
+node docs/proposal/build_proposal_v2.js && (cd docs/proposal && soffice --headless --convert-to pdf ThuyetMinh_ITHackathon2026_draft_v2.docx)
+```
+- Tham chiếu chéo tự đánh số: `{fig:khóa}`, `{tab:khóa}` (thứ tự khai báo ở `FIG_ORDER`/`TAB_ORDER` đầu build_proposal_v2.js; script báo lỗi nếu thứ tự trong văn bản lệch).
+- Ô vàng `[[ĐIỀN: ...]]` = số chưa có (dev-200/eval-200, thông tin cá nhân, xác nhận BTC). Không điền số ước đoán.
+- Số trong sơ đồ (b) (c) (d) (e) được gõ tay hoặc đọc từ log; nguồn ghi ở đầu `make_diagrams.py`.

@@ -26,3 +26,4 @@ output/
 node_modules/
 kas/target/
 kas/tests/fixtures/parity/
+results/bench/dev200/bin_*/

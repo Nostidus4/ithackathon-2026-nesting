@@ -1,0 +1,96 @@
+{
+ "nub": {
+  "Xếp kệ tầm thường": 0.3512,
+  "A: NFP + BLF": 0.7789,
+  "B: module tiling": 0.7944,
+  "C: overlap-min (tự cài)": 0.7548,
+  "sparrow (SOTA, 120 s)": 0.8032,
+  "KAS-H3a (Python)": 0.838,
+  "KAS-H3e (Python)": 0.8471,
+  "kas Rust ACC-2 (1 lượt)": 0.8502,
+  "kas M9 (trung bình 2 lượt)": 0.8521
+ },
+ "kas": {
+  "acc2_sum": 601,
+  "m9_s0_sum": 602,
+  "m9_s1_sum": 604,
+  "base_s0_sum": 599,
+  "base_s1_sum": 602,
+  "m9_s0_nub": 0.851,
+  "m9_s1_nub": 0.8531,
+  "base_s0_nub": 0.8468,
+  "base_s1_nub": 0.8503,
+  "m9_mean_nub": 0.8521,
+  "base_mean_nub": 0.8486
+ },
+ "m9_k0_vs_sparrow": {
+  "win": 23,
+  "tie": 7,
+  "loss": 0,
+  "mean_gain_sets": 1.27
+ },
+ "m9_k1_vs_sparrow": {
+  "win": 23,
+  "tie": 7,
+  "loss": 0,
+  "mean_gain_sets": 1.33
+ },
+ "m9_mean_vs_sparrow_gain": 1.3,
+ "gain_by_ub": [
+  {
+   "bucket": "UB ≤ 12",
+   "count": 5,
+   "mean_gain_sets": 0.2,
+   "nub_kas": 0.851,
+   "nub_sp": 0.828
+  },
+  {
+   "bucket": "13–20",
+   "count": 9,
+   "mean_gain_sets": 0.67,
+   "nub_kas": 0.854,
+   "nub_sp": 0.813
+  },
+  {
+   "bucket": "21–30",
+   "count": 6,
+   "mean_gain_sets": 1.17,
+   "nub_kas": 0.849,
+   "nub_sp": 0.799
+  },
+  {
+   "bucket": "> 30",
+   "count": 10,
+   "mean_gain_sets": 2.5,
+   "nub_kas": 0.853,
+   "nub_sp": 0.784
+  }
+ ],
+ "circles": {
+  "n_inst": 20,
+  "valid_exact": 20,
+  "valid_oracle": 20,
+  "max_wall": 97.1,
+  "mean_nub_circle_sets": 0.821,
+  "mean_nub_ctrl": 0.845,
+  "beats_hex": 6,
+  "n_hex": 6,
+  "beats_shelf": 20
+ },
+ "q0": {
+  "n_inst": 18,
+  "valid": 18,
+  "max_wall": 97.5,
+  "mean_nub": 0.858,
+  "beats_shelf": 16
+ },
+ "p1": {
+  "n_sets": 8,
+  "median_P_over_w": 1.0009,
+  "min": 0.9981,
+  "max": 1.0036,
+  "sets_gain": [
+   "set_000070"
+  ]
+ }
+}
