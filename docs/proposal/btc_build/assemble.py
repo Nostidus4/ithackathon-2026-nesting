@@ -122,8 +122,8 @@ assert d in e
 e=e.replace(d,'<w:r><w:rPr><w:i/><w:sz w:val="24"/><w:szCs w:val="24"/><w:highlight w:val="yellow"/><w:lang w:val="pt-BR"/></w:rPr><w:t>«ĐIỀN: Ngày … tháng … năm 2026»</w:t></w:r>')
 k='<w:t>(Họ tên, chữ ký)</w:t></w:r></w:p>'
 assert k in e
-e=e.replace(k,k+'<w:p><w:pPr><w:pStyle w:val="Normal"/><w:spacing w:before="360" w:after="0"/><w:ind w:end="-28"/><w:jc w:val="center"/></w:pPr>'+ph('«ĐIỀN: chữ ký và họ tên nhóm trưởng»',24)+'</w:p>')
-e=e.replace('w:val="3447"','w:val="1500"')
+e=e.replace(k,k+'<w:p><w:pPr><w:pStyle w:val="Normal"/><w:spacing w:before="200" w:after="0"/><w:ind w:end="-28"/><w:jc w:val="center"/></w:pPr>'+ph('«ĐIỀN: chữ ký và họ tên nhóm trưởng»',24)+'</w:p>')
+e=e.replace('w:val="3447"','w:val="800"')
 rr=e.split('<w:tr>')
 rr[1]=rr[1].replace('<w:pStyle w:val="Normal"/>','<w:pStyle w:val="Normal"/><w:keepNext/>')
 e='<w:tr>'.join(rr)

@@ -26,8 +26,8 @@ function cite(keys) {
   const ns = keys.split(",").map(k => { k = k.trim(); if (!refIndex[k]) throw new Error("unknown ref " + k); cited.add(k); return refIndex[k]; });
   return "[" + ns.join(", ") + "]";
 }
-const FIG_ORDER = ["compose", "sweep", "chain", "method", "paired", "ab", "pipeline", "timeline", "waterfall", "ceiling", "circles", "validity", "dashboard", "viewer"];
-const TAB_ORDER = ["lit", "gloss", "eb", "base", "gain", "infra", "m9", "elast", "neg", "comp", "final", "near", "plan", "prod", "appx"];
+const FIG_ORDER = ["compose", "chain", "sweep", "ab", "pipeline", "timeline", "waterfall", "dashboard", "circles", "ceiling"];
+const TAB_ORDER = ["lit", "gloss", "eb", "base", "infra", "elast", "neg", "final", "near", "plan", "prod", "appx"];
 const figNo = k => { const i = FIG_ORDER.indexOf(k); if (i < 0) throw new Error("fig " + k); return i + 1; };
 const tabNo = k => { const i = TAB_ORDER.indexOf(k); if (i < 0) throw new Error("tab " + k); return i + 1; };
 
@@ -59,12 +59,12 @@ function runs(text, base = {}) {
 }
 const JC = { both: "both", center: "center", left: "left", right: "right" };
 function para(inner, o = {}) {
-  const sp = `<w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 100}" w:line="${o.line ?? 259}" w:lineRule="auto"/>`;
+  const sp = `<w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 70}" w:line="${o.line ?? 252}" w:lineRule="auto"/>`;
   const ind = o.indent ? `<w:ind${o.indent.left != null ? ` w:left="${o.indent.left}"` : ""}${o.indent.hanging != null ? ` w:hanging="${o.indent.hanging}"` : ""}/>` : "";
   return `<w:p><w:pPr><w:pStyle w:val="Normal"/>${o.keepNext ? "<w:keepNext/>" : ""}${o.num ? `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${o.num}"/></w:numPr>` : ""}${sp}${ind}<w:jc w:val="${o.jc ?? "both"}"/></w:pPr>${inner}</w:p>`;
 }
 const P = (t, o = {}) => { const r = o.run || {}; return para(runs(t, { ...r, sz: r.size || r.sz }), o); };
-const B = t => para(runs(t), { num: 90, after: 60, indent: { left: 540, hanging: 270 } });
+const B = t => para(runs(t), { num: 90, after: 40, indent: { left: 540, hanging: 270 } });
 const H2 = t => ({ sec: t.split(".")[0] });                       // marker: template headings are kept
 // B5.1-style sub-heading (template: blue bold 13 pt, Caption style, outline level 2)
 const H3 = t => `<w:p><w:pPr><w:pStyle w:val="Caption"/><w:keepNext/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr><w:spacing w:before="200" w:after="100" w:line="276" w:lineRule="auto"/><w:outlineLvl w:val="1"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:b/><w:color w:val="0000FF"/><w:spacing w:val="-4"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r></w:p>`;
@@ -78,7 +78,7 @@ const BORDERS = `<w:tblBorders>${["top", "left", "bottom", "right", "insideH", "
 function table(widths, rows, opt = {}) {
   const total = widths.reduce((a, b) => a + b, 0);
   const hdr = opt.header !== false;
-  let x = `<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:jc w:val="center"/>${BORDERS}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>`;
+  let x = `<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:jc w:val="center"/>${BORDERS}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="20" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:bottom w:w="20" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>`;
   rows.forEach((r, ri) => {
     x += `<w:tr><w:trPr><w:cantSplit/>${ri === 0 && hdr ? "<w:tblHeader/>" : ""}</w:trPr>`;
     r.forEach((c, ci) => {
@@ -86,7 +86,7 @@ function table(widths, rows, opt = {}) {
       const jc = (opt.center || []).includes(ci) ? "center" : "left";
       const keep = !opt.nokeep && rows.length <= 12 && ri < rows.length - 1;
       x += `<w:tc><w:tcPr><w:tcW w:w="${widths[ci]}" w:type="dxa"/>${shade}</w:tcPr>` +
-        `<w:p><w:pPr><w:pStyle w:val="Normal"/>${keep ? "<w:keepNext/>" : ""}<w:spacing w:before="0" w:after="0" w:line="252" w:lineRule="auto"/><w:jc w:val="${jc}"/></w:pPr>${runs(String(c), { sz: opt.size ?? 21, b: ri === 0 && hdr })}</w:p></w:tc>`;
+        `<w:p><w:pPr><w:pStyle w:val="Normal"/>${keep ? "<w:keepNext/>" : ""}<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jc}"/></w:pPr>${runs(String(c), { sz: opt.size ?? 21, b: ri === 0 && hdr })}</w:p></w:tc>`;
     });
     x += "</w:tr>";
   });
@@ -101,7 +101,7 @@ let figCount = 0, tabCount = 0;
 function FIG(key, file, wpx, caption) {
   figCount++; if (figNo(key) !== figCount) throw new Error(`figure order: ${key}`);
   const [w, h] = pngSize(file);
-  wpx = Math.min(wpx, key === "dashboard" ? 440 : key === "chain" ? 470 : 530);
+  wpx = Math.min(wpx, { dashboard: 440, chain: 470, sweep: 440, ab: 624, pipeline: 500, timeline: 500, waterfall: 500, ceiling: 500, circles: 540 }[key] || 530);
   const cx = Math.round(wpx * 9525), cy = Math.round(wpx * h / w * 9525);
   const rid = "rId" + (200 + figCount), id = 100 + figCount, name = "fig" + figCount + "_" + file;
   imgs.push({ rid, file, src: figPath(file), target: "media/" + name });

@@ -1,5 +1,5 @@
 // references
-const refsFixed = N.references.map((r, i) => para(T(`[${i + 1}] ${r.text}`, { sz: 19 }), { indent: { left: 500, hanging: 500 }, after: 70, line: 252, jc: "left" }));
+const refsFixed = N.references.map((r, i) => para(T(`[${i + 1}] ${r.text}`, { sz: 19 }), { indent: { left: 500, hanging: 500 }, after: 40, line: 240, jc: "left" }));
 const uncited = N.references.filter(r => !cited.has(r.key)).map(r => r.key);
 if (uncited.length) console.warn("WARNING uncited references:", uncited.join(", "));
 if (figCount !== FIG_ORDER.length) console.warn("WARNING figure count", figCount);
