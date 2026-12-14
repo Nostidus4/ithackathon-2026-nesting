@@ -6,8 +6,10 @@ Purpose: detect crashes / invalid output / timeouts of the final solver (Track 2
 (`.venv/bin/python data/synthetic_q0/generate.py`; uses train shapes read-only). `descriptions.json` mirrors this table.
 
 Format: official input (`L`=6000, `W`=1500, `pieces[{id, quantity, vertices}]`); circles are
-`{"id","quantity","shape":"circle","radius":r}` (r integer, per 01_problem_analysis; the exact key spelling the
-judge uses is UNCONFIRMED - the demo checker accepts `radius` or `shape:"circle"`, both are given here).
+`{"id","quantity","radius":r}` (r integer >= 1, `radius` replaces `vertices`, no other key): this is the official
+spelling, confirmed in docs/competition/de_thi.md ("radius: bán kính hình tròn ... thay cho vertices", example
+`{"id":"C1","quantity":1,"radius":50}`). An earlier version of this set also carried a guessed `"shape":"circle"` key; it was
+removed (M9) so the files match the official format exactly; the solver parser keys on `radius` only.
 Validation done by the generator: every polygon is simple (shapely is_valid/is_simple), CCW, area>0, no
 consecutive duplicate vertices, 6-decimal coordinates; <=30 types, <=40 pieces/kit, <=256 vertices; every piece
 has a bounding-rectangle short side <1500 so a kit fits the strip. Not checked: sparrow/jagua circle import.

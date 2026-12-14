@@ -4,7 +4,7 @@
 
 use kas_blocks::convert::{rot180, Block};
 use kas_core::geom::{bbox, bbox_dist, exact_polygon_distance};
-use kas_core::model::{materialise, Instance, Layout, Placement, P2};
+use kas_core::model::{materialise_proxy as materialise, Instance, Layout, Placement, P2};
 use std::collections::HashMap;
 
 pub const GAP: f64 = 1.0;
@@ -179,20 +179,22 @@ impl Lib {
     }
 
     /// DP (h3f `min_extent`): for each kit count K <= kmax the minimal extent sequence.
-    /// Returns plans indexed by K (None if unreachable).
+    /// Returns plans indexed by K (None if unreachable).  Parent pointers instead of cloned sequences
+    /// (O(kmax * ne^2) time and memory), same tie-breaking as the original.
     pub fn min_extent(&mut self, kmax: u32) -> Vec<Option<Plan>> {
         let ne = self.entries.len();
-        // best[(K,last)] = (x of last origin, seq)
-        let mut best: Vec<Vec<Option<(f64, Vec<usize>)>>> = vec![vec![None; ne]; kmax as usize + 1];
+        // best[K][last] = (x of last origin, parent (K', last') or none for a sequence start)
+        type Cell = Option<(f64, Option<(usize, usize)>)>;
+        let mut best: Vec<Vec<Cell>> = vec![vec![None; ne]; kmax as usize + 1];
         for a in 0..ne {
             let k = self.entries[a].block.k as usize;
             if k <= kmax as usize {
-                best[k][a] = Some((0.0, vec![a]));
+                best[k][a] = Some((0.0, None));
             }
         }
         for kk in 1..=kmax as usize {
             for last in 0..ne {
-                let Some((x, seq)) = best[kk][last].clone() else { continue };
+                let Some((x, _)) = best[kk][last] else { continue };
                 for b in 0..ne {
                     let k2 = kk + self.entries[b].block.k as usize;
                     if k2 > kmax as usize {
@@ -204,22 +206,32 @@ impl Lib {
                         Some((bx, _)) => nx < *bx,
                     };
                     if better {
-                        let mut s = seq.clone();
-                        s.push(b);
-                        best[k2][b] = Some((nx, s));
+                        best[k2][b] = Some((nx, Some((kk, last))));
                     }
                 }
             }
         }
         let mut res: Vec<Option<Plan>> = vec![None; kmax as usize + 1];
         for k in 1..=kmax as usize {
+            let mut pick: Option<(usize, f64)> = None;
             for last in 0..ne {
-                if let Some((x, seq)) = &best[k][last] {
+                if let Some((x, _)) = &best[k][last] {
                     let e = x + self.entries[last].block.width;
-                    if res[k].as_ref().is_none_or(|p| e < p.length) {
-                        res[k] = Some(Plan { n: k as u32, seq: seq.clone(), length: e });
+                    if pick.is_none_or(|(_, pe)| e < pe) {
+                        pick = Some((last, e));
                     }
                 }
+            }
+            if let Some((last, e)) = pick {
+                let mut seq = vec![last];
+                let (mut ck, mut cl) = (k, last);
+                while let Some((_, Some((pk, pl)))) = best[ck][cl] {
+                    seq.push(pl);
+                    ck = pk;
+                    cl = pl;
+                }
+                seq.reverse();
+                res[k] = Some(Plan { n: k as u32, seq, length: e });
             }
         }
         res
@@ -241,16 +253,37 @@ impl Lib {
 
     /// `h3.assemble`: place the blocks in sequence, each slid left against the union of everything placed.
     pub fn assemble(&self, seq: &[usize]) -> Layout {
+        self.assemble_until(seq, None).unwrap_or_default()
+    }
+
+    /// Same, but gives up (None) once `deadline` has passed.  For long sequences (> `PRUNE_AT` placed polygons)
+    /// the slide only sees the polygons near the right end (the mover stops at the first contact long before
+    /// it could reach older blocks); small instances are not affected.
+    pub fn assemble_until(&self, seq: &[usize], deadline: Option<std::time::Instant>) -> Option<Layout> {
+        const PRUNE_AT: usize = 600;
         let mut out = Layout::default();
         let mut placed = PolyGroup::default();
         let mut kit = 0u32;
+        let wmax = self.entries.iter().map(|e| e.block.width).fold(0.0, f64::max);
         for &i in seq {
+            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+                return None;
+            }
             let e = &self.entries[i];
             let w = e.block.width;
             let dx = if placed.polys.is_empty() {
                 0.0
-            } else {
+            } else if placed.polys.len() <= PRUNE_AT {
                 slide_left(&placed, &e.group, placed.bb[2] + GAP + 0.01, STEP, TARGET, placed.bb[0] - w)
+            } else {
+                let cut = placed.bb[2] - 3.0 * wmax - 10.0;
+                let mut near = PolyGroup::default();
+                for (v, b) in placed.polys.iter().zip(&placed.bbs) {
+                    if b[2] >= cut {
+                        near.push(v.clone());
+                    }
+                }
+                slide_left(&near, &e.group, placed.bb[2] + GAP + 0.01, STEP, TARGET, near.bb[0] - w)
             };
             for p in &e.block.lay.placements {
                 out.placements.push(Placement { set_id: p.set_id + kit, tx: p.tx + dx, ..*p });
@@ -258,7 +291,7 @@ impl Lib {
             kit += e.block.k as u32;
             placed.extend_shifted(&e.group, dx);
         }
-        out
+        Some(out)
     }
 }
 
@@ -270,12 +303,17 @@ pub fn layout_xrange(inst: &Instance, lay: &Layout) -> (f64, f64) {
 /// DP then assemble; if the really assembled extent exceeds `l` fall back to smaller K (up to `tries`).
 /// Returns (layout, n, seq).
 pub fn compose_best(lib: &mut Lib, inst: &Instance, l: f64, tries: usize) -> Option<(Layout, u32, Vec<usize>)> {
+    compose_best_until(lib, inst, l, tries, None)
+}
+
+/// `compose_best` with a wall-clock deadline for the assembly (None = give up when it passes).
+pub fn compose_best_until(lib: &mut Lib, inst: &Instance, l: f64, tries: usize, deadline: Option<std::time::Instant>) -> Option<(Layout, u32, Vec<usize>)> {
     let kmax = inst.ub + 2;
     let r = lib.min_extent(kmax);
     let mut cnt = 0;
     for k in (1..=kmax as usize).rev() {
         let Some(p) = r[k].as_ref().filter(|p| p.length <= l) else { continue };
-        let lay = lib.assemble(&p.seq);
+        let lay = lib.assemble_until(&p.seq, deadline)?;
         let (lo, hi) = layout_xrange(inst, &lay);
         if hi <= l && lo >= -1e-6 {
             return Some((lay, p.n, p.seq.clone()));

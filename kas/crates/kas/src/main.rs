@@ -22,10 +22,13 @@ struct Args {
     job_frac: f64,
     workers: Option<usize>,
     verbose: bool,
+    k34: bool,
+    tail: bool,
+    jobs: Option<Vec<(u8, u64)>>,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
@@ -48,7 +51,10 @@ fn parse_args() -> Result<Args> {
             }
             "--no-rot180" => a.rot180 = false,
             "--verbose" => a.verbose = true,
-            "--no-tail" | "--no-safety" => {}
+            "--no-tail" => a.tail = false,
+            "--no-k34" => a.k34 = false,
+            "--jobs" => a.jobs = Some(sched::parse_jobs(&val("--jobs")?)?),
+            "--no-safety" => {}
             other => bail!("unknown argument {other}"),
         }
     }
@@ -93,6 +99,9 @@ fn main() -> Result<()> {
         job_frac: a.job_frac,
         workers: a.workers,
         verbose: a.verbose,
+        k34: a.k34,
+        tail: a.tail,
+        jobs: a.jobs.clone(),
     };
     sched::run(inst, cfg, t0)
 }

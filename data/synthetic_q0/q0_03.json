@@ -1,1 +1,1 @@
-{"L": 6000, "W": 1500, "pieces": [{"id": "c0", "quantity": 6, "shape": "circle", "radius": 100}, {"id": "c1", "quantity": 4, "shape": "circle", "radius": 150}, {"id": "c2", "quantity": 2, "shape": "circle", "radius": 250}, {"id": "c3", "quantity": 10, "shape": "circle", "radius": 40}]}
+{"L": 6000, "W": 1500, "pieces": [{"id": "c0", "quantity": 6, "radius": 100}, {"id": "c1", "quantity": 4, "radius": 150}, {"id": "c2", "quantity": 2, "radius": 250}, {"id": "c3", "quantity": 10, "radius": 40}]}

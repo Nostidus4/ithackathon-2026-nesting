@@ -1,0 +1,468 @@
+[
+ {
+  "name": "c00_ctrl_a",
+  "target_share": 0.0,
+  "regime": null,
+  "source_set": "set_000000",
+  "circle_types": [],
+  "n_poly_pieces": 12,
+  "n_circle_pieces": 0,
+  "pieces_per_kit": 12,
+  "actual_circle_area_share": 0.0,
+  "A_kit": 250928.31086850035,
+  "UB_area": 35
+ },
+ {
+  "name": "c00_ctrl_b",
+  "target_share": 0.0,
+  "regime": null,
+  "source_set": "set_000015",
+  "circle_types": [],
+  "n_poly_pieces": 40,
+  "n_circle_pieces": 0,
+  "pieces_per_kit": 40,
+  "actual_circle_area_share": 0.0,
+  "A_kit": 705845.5626249989,
+  "UB_area": 12
+ },
+ {
+  "name": "c10_small",
+  "target_share": 0.1,
+  "regime": "small",
+  "source_set": "set_000085",
+  "circle_types": [
+   [
+    39,
+    5
+   ],
+   [
+    52,
+    1
+   ]
+  ],
+  "n_poly_pieces": 13,
+  "n_circle_pieces": 6,
+  "pieces_per_kit": 19,
+  "actual_circle_area_share": 0.099,
+  "A_kit": 327297.0172178572,
+  "UB_area": 27
+ },
+ {
+  "name": "c10_medium",
+  "target_share": 0.1,
+  "regime": "medium",
+  "source_set": "set_000007",
+  "circle_types": [
+   [
+    60,
+    3
+   ],
+   [
+    81,
+    1
+   ]
+  ],
+  "n_poly_pieces": 21,
+  "n_circle_pieces": 4,
+  "pieces_per_kit": 25,
+  "actual_circle_area_share": 0.1002,
+  "A_kit": 544060.4039094725,
+  "UB_area": 16
+ },
+ {
+  "name": "c10_large",
+  "target_share": 0.1,
+  "regime": "large",
+  "source_set": "set_000044",
+  "circle_types": [
+   [
+    200,
+    1
+   ]
+  ],
+  "n_poly_pieces": 34,
+  "n_circle_pieces": 1,
+  "pieces_per_kit": 35,
+  "actual_circle_area_share": 0.1292,
+  "A_kit": 972675.730111591,
+  "UB_area": 9
+ },
+ {
+  "name": "c10_mixed",
+  "target_share": 0.1,
+  "regime": "mixed",
+  "source_set": "set_000003",
+  "circle_types": [
+   [
+    27,
+    3
+   ],
+   [
+    81,
+    2
+   ],
+   [
+    20,
+    1
+   ]
+  ],
+  "n_poly_pieces": 25,
+  "n_circle_pieces": 6,
+  "pieces_per_kit": 31,
+  "actual_circle_area_share": 0.1012,
+  "A_kit": 487434.8729057422,
+  "UB_area": 18
+ },
+ {
+  "name": "c30_small",
+  "target_share": 0.3,
+  "regime": "small",
+  "source_set": "set_000228",
+  "circle_types": [
+   [
+    41,
+    5
+   ],
+   [
+    41,
+    1
+   ],
+   [
+    60,
+    6
+   ]
+  ],
+  "n_poly_pieces": 14,
+  "n_circle_pieces": 12,
+  "pieces_per_kit": 26,
+  "actual_circle_area_share": 0.2548,
+  "A_kit": 390690.0835111464,
+  "UB_area": 23
+ },
+ {
+  "name": "c30_medium",
+  "target_share": 0.3,
+  "regime": "medium",
+  "source_set": "set_000006",
+  "circle_types": [
+   [
+    74,
+    3
+   ],
+   [
+    149,
+    2
+   ]
+  ],
+  "n_poly_pieces": 14,
+  "n_circle_pieces": 5,
+  "pieces_per_kit": 19,
+  "actual_circle_area_share": 0.2997,
+  "A_kit": 637671.4494833677,
+  "UB_area": 14
+ },
+ {
+  "name": "c30_large",
+  "target_share": 0.3,
+  "regime": "large",
+  "source_set": "set_000011",
+  "circle_types": [
+   [
+    233,
+    2
+   ]
+  ],
+  "n_poly_pieces": 36,
+  "n_circle_pieces": 2,
+  "pieces_per_kit": 38,
+  "actual_circle_area_share": 0.3003,
+  "A_kit": 1135948.070877473,
+  "UB_area": 7
+ },
+ {
+  "name": "c30_mixed",
+  "target_share": 0.3,
+  "regime": "mixed",
+  "source_set": "set_000028",
+  "circle_types": [
+   [
+    148,
+    2
+   ],
+   [
+    20,
+    2
+   ],
+   [
+    54,
+    3
+   ]
+  ],
+  "n_poly_pieces": 32,
+  "n_circle_pieces": 7,
+  "pieces_per_kit": 39,
+  "actual_circle_area_share": 0.2991,
+  "A_kit": 560453.4291904372,
+  "UB_area": 16
+ },
+ {
+  "name": "c60_small",
+  "target_share": 0.6,
+  "regime": "small",
+  "source_set": "set_000114",
+  "circle_types": [
+   [
+    58,
+    3
+   ],
+   [
+    60,
+    4
+   ],
+   [
+    60,
+    7
+   ]
+  ],
+  "n_poly_pieces": 24,
+  "n_circle_pieces": 14,
+  "pieces_per_kit": 38,
+  "actual_circle_area_share": 0.4129,
+  "A_kit": 378104.541733184,
+  "UB_area": 23
+ },
+ {
+  "name": "c60_medium",
+  "target_share": 0.6,
+  "regime": "medium",
+  "source_set": "set_000019",
+  "circle_types": [
+   [
+    125,
+    2
+   ],
+   [
+    149,
+    3
+   ],
+   [
+    200,
+    1
+   ]
+  ],
+  "n_poly_pieces": 20,
+  "n_circle_pieces": 6,
+  "pieces_per_kit": 26,
+  "actual_circle_area_share": 0.5496,
+  "A_kit": 787946.6458193136,
+  "UB_area": 11
+ },
+ {
+  "name": "c60_large",
+  "target_share": 0.6,
+  "regime": "large",
+  "source_set": "set_000024",
+  "circle_types": [
+   [
+    455,
+    1
+   ],
+   [
+    253,
+    2
+   ]
+  ],
+  "n_poly_pieces": 36,
+  "n_circle_pieces": 3,
+  "pieces_per_kit": 39,
+  "actual_circle_area_share": 0.6001,
+  "A_kit": 1753844.2253001845,
+  "UB_area": 5
+ },
+ {
+  "name": "c60_mixed",
+  "target_share": 0.6,
+  "regime": "mixed",
+  "source_set": "set_000081",
+  "circle_types": [
+   [
+    82,
+    2
+   ],
+   [
+    57,
+    2
+   ],
+   [
+    214,
+    3
+   ],
+   [
+    92,
+    1
+   ]
+  ],
+  "n_poly_pieces": 27,
+  "n_circle_pieces": 8,
+  "pieces_per_kit": 35,
+  "actual_circle_area_share": 0.5994,
+  "A_kit": 868933.7163808807,
+  "UB_area": 10
+ },
+ {
+  "name": "c100_small",
+  "target_share": 1.0,
+  "regime": "small",
+  "source_set": null,
+  "circle_types": [
+   [
+    60,
+    4
+   ],
+   [
+    45,
+    7
+   ],
+   [
+    29,
+    12
+   ],
+   [
+    43,
+    13
+   ]
+  ],
+  "n_poly_pieces": 0,
+  "n_circle_pieces": 36,
+  "pieces_per_kit": 36,
+  "actual_circle_area_share": 1.0,
+  "A_kit": 196990.4257506944,
+  "UB_area": 45
+ },
+ {
+  "name": "c100_medium",
+  "target_share": 1.0,
+  "regime": "medium",
+  "source_set": null,
+  "circle_types": [
+   [
+    86,
+    8
+   ],
+   [
+    149,
+    2
+   ],
+   [
+    66,
+    6
+   ]
+  ],
+  "n_poly_pieces": 0,
+  "n_circle_pieces": 16,
+  "pieces_per_kit": 16,
+  "actual_circle_area_share": 1.0,
+  "A_kit": 407483.4167265177,
+  "UB_area": 22
+ },
+ {
+  "name": "c100_large",
+  "target_share": 1.0,
+  "regime": "large",
+  "source_set": null,
+  "circle_types": [
+   [
+    470,
+    1
+   ],
+   [
+    248,
+    1
+   ],
+   [
+    221,
+    4
+   ]
+  ],
+  "n_poly_pieces": 0,
+  "n_circle_pieces": 6,
+  "pieces_per_kit": 6,
+  "actual_circle_area_share": 1.0,
+  "A_kit": 1500952.4389202883,
+  "UB_area": 5
+ },
+ {
+  "name": "c100_mixed",
+  "target_share": 1.0,
+  "regime": "mixed",
+  "source_set": null,
+  "circle_types": [
+   [
+    200,
+    7
+   ],
+   [
+    36,
+    2
+   ],
+   [
+    20,
+    1
+   ],
+   [
+    30,
+    4
+   ]
+  ],
+  "n_poly_pieces": 0,
+  "n_circle_pieces": 14,
+  "pieces_per_kit": 14,
+  "actual_circle_area_share": 1.0,
+  "A_kit": 900355.3217776059,
+  "UB_area": 9
+ },
+ {
+  "name": "c100_small_b",
+  "target_share": 1.0,
+  "regime": "small",
+  "source_set": null,
+  "circle_types": [
+   [
+    39,
+    11
+   ],
+   [
+    60,
+    13
+   ]
+  ],
+  "n_poly_pieces": 0,
+  "n_circle_pieces": 24,
+  "pieces_per_kit": 24,
+  "actual_circle_area_share": 1.0,
+  "A_kit": 199588.52287521315,
+  "UB_area": 45
+ },
+ {
+  "name": "c100_medium_b",
+  "target_share": 1.0,
+  "regime": "medium",
+  "source_set": null,
+  "circle_types": [
+   [
+    158,
+    6
+   ],
+   [
+    117,
+    3
+   ]
+  ],
+  "n_poly_pieces": 0,
+  "n_circle_pieces": 9,
+  "pieces_per_kit": 9,
+  "actual_circle_area_share": 1.0,
+  "A_kit": 599576.0995302657,
+  "UB_area": 15
+ }
+]

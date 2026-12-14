@@ -34,4 +34,6 @@ Notes for users of the model:
 - Dependencies of kas-core: serde_json, anyhow only. Workspace uses edition 2024, toolchain `stable`.
 - `finalize_layout` is the single exit path: clamp -> jitter -> render -> re-parse -> exact-validate; guarantees valid text.
 
-Changelog: v1 (initial).
+Changelog: v1 (initial). v1.1 (M9, additive): `model::{circle_sides(r, sheet_w), circle_proxy(centre, r, m, theta), materialise_proxy(inst, pl)}`:
+circles are represented by the circumscribed m-gon (m = 48, more if 2R would exceed the sheet width, e.g. r = 749) in sparrow and in
+kas-blocks/kas-compose; `materialise` (exact, circle -> [centre]) is unchanged and is what output/validator/safety use.

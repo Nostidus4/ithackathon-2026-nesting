@@ -40,7 +40,7 @@ def smooth256(v, it=4):
 def poly_ok(v):
     P = Polygon(v); return P.is_valid and P.is_simple and P.area > 0 and Polygon(v).exterior.is_ccw
 def piece(i, q, v=None, r=None):
-    if r is not None: return dict(id=f"c{i}", quantity=q, shape="circle", radius=r)
+    if r is not None: return dict(id=f"c{i}", quantity=q, radius=r)
     return dict(id=f"piece{i}", quantity=q, vertices=v)
 def dims(v): xs = [p[0] for p in v]; ys = [p[1] for p in v]; return max(xs) - min(xs), max(ys) - min(ys)
 def tr_pieces(s):

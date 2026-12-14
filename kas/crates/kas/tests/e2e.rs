@@ -123,3 +123,46 @@ fn degenerate_inputs() {
         }
     }
 }
+
+fn run_capture(inp: &Path, out: &Path, extra: &[&str]) -> (f64, String) {
+    let _ = std::fs::remove_file(out);
+    let t0 = Instant::now();
+    let o = Command::new(env!("CARGO_BIN_EXE_kas"))
+        .args(["--input", inp.to_str().unwrap(), "--output", out.to_str().unwrap()])
+        .args(extra)
+        .output()
+        .unwrap();
+    (t0.elapsed().as_secs_f64(), String::from_utf8_lossy(&o.stderr).into_owned())
+}
+
+/// circles run the block search (no shelf-only fallback), finish within --time, and the output is valid.
+#[test]
+fn circles_are_searched_within_deadline() {
+    let q0 = "/Users/mac/Documents/ITHackathon/data/synthetic_q0";
+    for q in ["q0_01", "q0_03", "q0_04"] {
+        let inp = PathBuf::from(format!("{q0}/{q}.json"));
+        let out = tmp(&format!("circ_{q}.json"));
+        let (wall, err) = run_capture(&inp, &out, &["--time", "12"]);
+        assert!(wall <= 12.6, "{q}: wall {wall}");
+        assert!(!err.contains("out of the block-search scope"), "{q}: skipped search\n{err}");
+        assert!(err.contains("plan w="), "{q}: no plan\n{err}");
+        let n = check(&inp, &out);
+        let fb: u32 = err.split("fallback n=").nth(1).and_then(|s| s.split('/').next()).and_then(|s| s.parse().ok()).unwrap();
+        assert!(n >= fb, "{q}: n {n} < fallback {fb}");
+        assert!(n > fb || q == "q0_01", "{q}: block search did not beat the shelf ({n} vs {fb})\n{err}");
+    }
+}
+
+/// the new schedule (phase A + phase B tail + k3/k4) never overruns, with each part switched on/off.
+#[test]
+fn schedule_variants_respect_deadline() {
+    let inp = PathBuf::from(format!("{TRAIN}/set_000037.json"));
+    for (i, extra) in [vec![], vec!["--no-tail"], vec!["--no-k34"], vec!["--no-k34", "--no-tail", "--job-frac", "0.8"], vec!["--job-frac", "0.5"]].iter().enumerate() {
+        let out = tmp(&format!("sv{i}.json"));
+        let mut args = vec!["--time", "10"];
+        args.extend(extra.iter());
+        let (wall, _) = run_capture(&inp, &out, &args);
+        assert!(wall <= 10.6, "variant {extra:?}: wall {wall}");
+        assert!(check(&inp, &out) >= 20, "variant {extra:?}");
+    }
+}

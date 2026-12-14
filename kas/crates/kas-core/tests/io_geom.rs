@@ -192,3 +192,24 @@ fn circle_polygon_is_circumscribed() {
     let (a, _) = poly_area_centroid(&p);
     assert!(a > std::f64::consts::PI * 100.0 && a < std::f64::consts::PI * 100.0 * 1.01);
 }
+
+#[test]
+fn circle_proxy_circumscribes_and_fits_sheet() {
+    use kas_core::model::{circle_proxy, circle_sides, P2};
+    for (r, w) in [(1.0, 1500.0), (60.0, 1500.0), (250.0, 1500.0), (749.0, 1500.0)] {
+        let m = circle_sides(r, w);
+        assert!(m >= 48 && m % 8 == 0);
+        let poly = circle_proxy(P2::new(10.0, -5.0), r, m, 0.37);
+        // every edge is at distance >= r from the centre (polygon contains the circle) and the polygon fits the sheet height
+        let c = P2::new(10.0, -5.0);
+        for i in 0..m {
+            let (a, b) = (poly[i], poly[(i + 1) % m]);
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let t = (((c.x - a.x) * dx + (c.y - a.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            let d = (a.x + t * dx - c.x).hypot(a.y + t * dy - c.y);
+            assert!(d >= r - 1e-9, "r={r} edge {i} d={d}");
+        }
+        let (ymin, ymax) = poly.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
+        assert!(ymax - ymin <= w - 0.4 + 1e-9, "r={r} height {}", ymax - ymin);
+    }
+}

@@ -3,15 +3,16 @@
 //! layouts with strictly more kits via atomic writes.
 use crate::clock::Clock;
 use anyhow::Result;
-use kas_blocks::convert::{from_sparrow, normalise_block, Block, BlockTag};
+use kas_blocks::convert::{from_sparrow, normalise_block, to_sparrow_layout, Block, BlockTag};
+use kas_blocks::strip_width_from_block_width;
 use kas_blocks::{run_block, BlockSpec};
-use kas_compose::{compose_best, Lib};
+use kas_compose::{compose_best_until, Lib};
 use kas_core::model::Instance;
 use kas_core::{fallback, io, safety};
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -29,6 +30,12 @@ pub struct Config {
     pub job_frac: f64,
     pub workers: Option<usize>,
     pub verbose: bool,
+    /// phase A also runs fresh k=3 / k=4 blocks (replacing the second-seed k=1/k=2 jobs)
+    pub k34: bool,
+    /// phase B: after phase A the remaining time warm-compresses the blocks that limit the next kit
+    pub tail: bool,
+    /// explicit phase-A job list (ablations), e.g. "k2s0,k1s0,k3s0,k4s0"
+    pub jobs: Option<Vec<(u8, u64)>>,
 }
 
 /// One block job: (k kits, seed index).
@@ -40,12 +47,31 @@ pub struct JobPlan {
     pub share: f64,
 }
 
+/// Phase-A job order (first `J` entries are used, `J` = number of slots).  Baseline = ACC-2 order.
+pub const ORDER_BASE: [(u8, u64); 8] = [(2, 0), (1, 0), (2, 1), (1, 1), (2, 2), (1, 2), (2, 3), (1, 3)];
+/// With k3/k4: equal compute as the baseline, the second-seed jobs are replaced by fresh k=3 / k=4 blocks.
+pub const ORDER_K34: [(u8, u64); 8] = [(2, 0), (1, 0), (3, 0), (4, 0), (2, 1), (1, 1), (3, 1), (4, 1)];
+
+pub fn parse_jobs(s: &str) -> Result<Vec<(u8, u64)>> {
+    let mut v = vec![];
+    for t in s.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+        let t = t.strip_prefix('k').ok_or_else(|| anyhow::anyhow!("bad job {t}"))?;
+        let (k, sd) = t.split_once('s').ok_or_else(|| anyhow::anyhow!("bad job {t}"))?;
+        v.push((k.parse()?, sd.parse()?));
+    }
+    anyhow::ensure!(!v.is_empty(), "empty --jobs");
+    Ok(v)
+}
+
 /// Slots run in parallel; the jobs of one slot run one after another.  Returns (workers per job, slots).
-pub fn plan_jobs(threads: usize, workers_override: Option<usize>) -> (usize, Vec<Vec<JobPlan>>) {
+pub fn plan_jobs(threads: usize, workers_override: Option<usize>, k34: bool, jobs: Option<&[(u8, u64)]>) -> (usize, Vec<Vec<JobPlan>>) {
     let t = threads.max(1);
-    let order = [(2u8, 0u64), (1, 0), (2, 1), (1, 1), (2, 2), (1, 2), (2, 3), (1, 3)];
+    let order: Vec<(u8, u64)> = match jobs {
+        Some(j) => j.to_vec(),
+        None => (if k34 { ORDER_K34 } else { ORDER_BASE }).to_vec(),
+    };
     let mk = |&(k, s): &(u8, u64)| vec![JobPlan { k, seed_ix: s, share: 1.0 }];
-    if t == 1 {
+    if t == 1 && jobs.is_none() {
         return (1, vec![vec![JobPlan { k: 1, seed_ix: 0, share: 0.4 }, JobPlan { k: 2, seed_ix: 0, share: 0.6 }]]);
     }
     let (mut w, mut j) = if t >= 4 { (2, (t / 2).min(8)) } else { (1, 2) };
@@ -55,6 +81,9 @@ pub fn plan_jobs(threads: usize, workers_override: Option<usize>) -> (usize, Vec
     if let Some(wo) = workers_override {
         w = wo.max(1);
         j = (t / w).clamp(1, 8);
+    }
+    if jobs.is_some() {
+        j = order.len();
     }
     (w, order.iter().take(j).map(mk).collect())
 }
@@ -162,6 +191,7 @@ fn commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, lay: &kas_core::mo
 
 /// Compose from the current block slots; commit if better.  Returns the new incumbent n.
 fn compose_and_commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) {
+    let dl = clock.start + clock.hard.saturating_sub(Duration::from_millis(600));
     if slots.is_empty() {
         return;
     }
@@ -171,7 +201,7 @@ fn compose_and_commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots:
             for (&(k, s), b) in slots {
                 lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), rot);
             }
-            compose_best(&mut lib, inst, inst.l, 3).map(|(lay, n, _)| (lay, n))
+            compose_best_until(&mut lib, inst, inst.l, 3, Some(dl)).map(|(lay, n, _)| (lay, n))
         }));
         match r {
             Ok(Some((lay, n))) => {
@@ -190,6 +220,99 @@ fn compose_and_commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots:
             Err(_) => eprintln!("kas: compose panicked (ignored)"),
         }
     }
+}
+
+/// One phase-B job: warm-compress an existing block (same `(k, seed_ix)` key; only a narrower result replaces it).
+#[derive(Clone, Debug)]
+pub struct WarmJob {
+    pub key: (u8, u64),
+    pub base: Block,
+    /// stop early once the block is this wide (kas frame, `xmax - xmin`)
+    pub target_w: Option<f64>,
+}
+
+/// H4 rule (research/07): the tail step applies when the cheapest plan for `n + 1` kits is at most this
+/// fraction of the sheet length too long.
+pub const TAIL_FRAC: f64 = 0.005;
+
+/// Choose the phase-B jobs from the current block library.  The plan for `n + 1` kits with the smallest excess
+/// `e` is looked up in the DP; the blocks that appear most often in it are the ones to shrink: if the dominant
+/// block occurs `c` times, narrowing it by `e / c` makes the plan fit.  If `e` is larger than `TAIL_FRAC * L` the
+/// jobs are plain warm compressions (no target) of the same blocks.
+pub fn plan_tail(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Block>, n_now: u32, n_slots: usize) -> Vec<WarmJob> {
+    let mut lib = Lib::new();
+    let mut keys: Vec<(u8, u64)> = vec![];
+    for (&(k, s), b) in slots {
+        lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), cfg.rot180);
+        keys.push((k, s));
+        if cfg.rot180 {
+            keys.push((k, s));
+        }
+    }
+    let r = lib.min_extent(inst.ub + 2);
+    let plan = r.get(n_now as usize + 1).and_then(|p| p.as_ref());
+    let (excess, counts) = match plan {
+        Some(p) => {
+            let mut c: BTreeMap<(u8, u64), u32> = BTreeMap::new();
+            for &i in &p.seq {
+                *c.entry(keys[i]).or_default() += 1;
+            }
+            (p.length - inst.l, c)
+        }
+        None => (f64::INFINITY, BTreeMap::new()),
+    };
+    let applicable = excess > 0.0 && excess <= TAIL_FRAC * inst.l;
+    // keys by (kits covered in the plan) desc, then by block width desc; unused blocks last
+    let mut order: Vec<(u8, u64)> = slots.keys().copied().collect();
+    order.sort_by(|a, b| {
+        let ca = counts.get(a).copied().unwrap_or(0) as f64 * slots[a].width;
+        let cb = counts.get(b).copied().unwrap_or(0) as f64 * slots[b].width;
+        cb.partial_cmp(&ca).unwrap()
+    });
+    eprintln!("kas: phase B: n={} next plan excess={:.2} mm ({}), dominant {:?}", n_now, excess, if applicable { "targeted" } else { "plain compress" }, order.first());
+    order
+        .into_iter()
+        .take(n_slots.max(1))
+        .map(|key| {
+            let base = slots[&key].clone();
+            let c = counts.get(&key).copied().unwrap_or(0).max(1) as f64;
+            let target_w = if applicable && counts.contains_key(&key) { Some(base.width - (excess / c + 0.3)) } else { None };
+            WarmJob { key, base, target_w }
+        })
+        .collect()
+}
+
+fn run_warm(inst: Arc<Instance>, job: WarmJob, workers: usize, clock: Clock, base_seed: u64, jix: u64,
+            stop: Arc<AtomicBool>, tx: Sender<Event>, alive: Arc<AtomicUsize>, verbose: bool) {
+    let (k, six) = job.key;
+    let budget = clock.remaining_to_jobs();
+    if budget >= 1.0 {
+        let seed = base_seed * 1000 + 500 + jix;
+        let mut spec = BlockSpec::new(k, seed, workers, Duration::ZERO, Duration::from_secs_f64(budget));
+        spec.warm = Some(Arc::new(to_sparrow_layout(&inst, &job.base.lay, strip_width_from_block_width(job.base.width) + 0.01)));
+        if let Some(tw) = job.target_w {
+            spec.target = Some(Arc::new(AtomicU32::new(strip_width_from_block_width(tw).to_bits())));
+        }
+        let t0 = Instant::now();
+        let txc = tx.clone();
+        let inst2 = inst.clone();
+        let mut cb = |bl: &kas_blocks::BlockLayout| {
+            let lay = from_sparrow(&inst2, k, bl);
+            let blk = normalise_block(&inst2, k, &lay, BlockTag { seed, rot180: false, t_found: t0.elapsed().as_secs_f32() });
+            let _ = txc.send(Event { k, seed_ix: six, block: blk });
+        };
+        let r = catch_unwind(AssertUnwindSafe(|| run_block(&inst, &spec, &stop, Some(clock.job_deadline()), Some(&mut cb))));
+        match r {
+            Ok(Ok(res)) => {
+                if verbose {
+                    eprintln!("kas: warm job k{k}s{six} done at {:.1}s (target hit: {}, n_feasible {})", clock.elapsed(), res.stats.hit_target, res.stats.n_feasible);
+                }
+            }
+            Ok(Err(e)) => eprintln!("kas: warm job k{k}s{six} failed: {e:#}"),
+            Err(_) => eprintln!("kas: warm job k{k}s{six} panicked"),
+        }
+    }
+    alive.fetch_sub(1, Ordering::SeqCst);
 }
 
 pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
@@ -224,13 +347,17 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     }
     install_signals();
 
-    if inst.ub == 0 || inst.ub > 500 || inst.pieces_per_set() > 400 || inst.pieces.iter().any(|p| p.polygon().is_none()) {
-        eprintln!("kas: out of the block-search scope (ub=0 / ub>500 / >400 pieces per kit / circles); keeping fallback");
+    // Only truly huge instances skip the search (the output alone would be tens of thousands of polygons);
+    // everything else is protected by deadlines (jobs, compose/assemble, watchdog), not by a size cut.
+    let total_pieces = inst.ub as u64 * inst.pieces_per_set() as u64;
+    if inst.ub == 0 || total_pieces > 40_000 || inst.pieces_per_set() > 1500 {
+        eprintln!("kas: out of the block-search scope (ub=0 / {total_pieces} pieces in the optimum / {} pieces per kit); keeping fallback", inst.pieces_per_set());
         finished.store(true, Ordering::SeqCst);
         return Ok(());
     }
 
-    let (w, slots_plan) = plan_jobs(cfg.threads, cfg.workers);
+    let (w, slots_plan) = plan_jobs(cfg.threads, cfg.workers, cfg.k34, cfg.jobs.as_deref());
+    let n_slots = slots_plan.len();
     let job_total = (cfg.job_frac * clock.hard.as_secs_f64()).min(clock.hard.as_secs_f64() - clock.reserve.as_secs_f64() - 1.5).max(1.0);
     eprintln!("kas: plan w={} slots={} job_budget={:.1}s", w, slots_plan.len(), job_total);
     let stop = Arc::new(AtomicBool::new(false));
@@ -242,10 +369,12 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
         let (seed, verbose) = (cfg.seed, cfg.verbose);
         handles.push(std::thread::spawn(move || run_slot(i2, slot, w, clock, job_total, seed, st, tx2, al, verbose)));
     }
+    let tx_b = tx.clone();
     drop(tx);
 
     let mut slots: BTreeMap<(u8, u64), Block> = BTreeMap::new();
     let mut dirty = false;
+    let mut b_started = false;
     let mut last_compose = Instant::now() - Duration::from_secs(10);
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
@@ -265,8 +394,31 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {}
         }
-        let all_done = alive.load(Ordering::SeqCst) == 0;
         let term = TERM.load(Ordering::Relaxed);
+        // phase B: all phase-A jobs finished -> spend the rest of the budget on the blocks that limit the next kit
+        if cfg.tail && !b_started && alive.load(Ordering::SeqCst) == 0 && !term && inc.n < inst.ub && !slots.is_empty() && clock.remaining_to_jobs() >= 3.0 {
+            b_started = true;
+            while let Ok(ev) = rx.try_recv() {
+                let e = slots.get(&(ev.k, ev.seed_ix));
+                if e.is_none_or(|o| ev.block.width < o.width - 1e-9) {
+                    slots.insert((ev.k, ev.seed_ix), ev.block);
+                    dirty = true;
+                }
+            }
+            if dirty {
+                compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
+                dirty = false;
+                last_compose = Instant::now();
+            }
+            let jobs = plan_tail(&inst, &cfg, &slots, inc.n, n_slots);
+            alive.fetch_add(jobs.len(), Ordering::SeqCst);
+            for (i, j) in jobs.into_iter().enumerate() {
+                let (i2, st, tx2, al) = (inst.clone(), stop.clone(), tx_b.clone(), alive.clone());
+                let (seed, verbose) = (cfg.seed, cfg.verbose);
+                std::thread::spawn(move || run_warm(i2, j, w, clock, seed, i as u64, st, tx2, al, verbose));
+            }
+        }
+        let all_done = alive.load(Ordering::SeqCst) == 0;
         if dirty && (last_compose.elapsed() >= Duration::from_millis(1500) || all_done || term) {
             compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
             dirty = false;

@@ -11,3 +11,11 @@
 - ⇒ Qua kill criterion 15/12: đường chính thức = Rust `kas`.
 - Hạn chế: 1 seed; mảnh tròn hiện chỉ có nghiệm shelf (guard); chưa dùng 20 s cuối ngân sách.
 - Q4 (T1): thư viện +k3+k4+hier+rot180 offline 606 bộ, 0.8545, 30/30 qua 2 checker sau repair — tốn thêm 25–75% compute, chưa so cùng ngân sách.
+
+## 2026-12-14 14:00 — M9, phân tích nguồn mất, P1, benchmark tròn (Opus xác minh)
+- Loss anatomy (research/10): density loss 17.6 pt = nội khối 12.0 + seam 2.6 + mép 1.5 + kerf 1.35; elasticity DP: khối hẹp 1% ⇒ 0.859, 2% ⇒ 0.867 (Opus kiểm file elasticity.txt).
+- M9 mini_30 100 s: new (k1,k2,k3,k4 + tail) s0/s1 = 602/604 (0.8521 TB) vs base 599/602 (0.8486). Opus: Python exact + oracle 0 invalid trên new s0, s1 và q0 18/18. cargo test workspace pass (e2e 7/7). Gain +2.5 bộ trong nhiễu seed ⇒ cần dev/eval-200.
+- Tail phase B: chỉ kích hoạt 2/60 lần (+1 bộ).
+- Tròn: proxy 48-gon, q0 tròn 14/7/8/4 vs shelf 5/3/3/2.
+- P1 periodic block (8 set, máy rảnh, 60 s): P/w60 trung vị ≈ 1.002 (0.998–1.004) ⇒ KILL (ngưỡng go ≤ 0.985). 1 set +1 bộ (070). Âm tính, khớp H3d.
+- Benchmark tròn data/synthetic_circles (20 set) + bounds sẵn sàng, chưa chạy.

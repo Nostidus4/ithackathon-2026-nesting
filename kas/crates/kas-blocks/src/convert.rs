@@ -2,7 +2,7 @@
 //! Mirrors `experiments/sparrow_ref/convert.py::from_sparrow` + `experiments/h3/h3lib.py` (`YS`) +
 //! `experiments/h3f/lib.py::rot180`.
 
-use kas_core::model::{materialise, Instance, Layout, Placement};
+use kas_core::model::{materialise_proxy as materialise, Instance, Layout, Placement};
 use sparrow::optimizer::BlockLayout;
 use std::f64::consts::PI;
 

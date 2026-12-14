@@ -1,6 +1,6 @@
 //! M5 wrapper: one in-process sparrow block run on `k` kits.
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use jagua_rs::io::ext_repr::{ExtItem, ExtOrientation, ExtRotation, ExtShape, ExtSPolygon};
 use jagua_rs::io::import::Importer;
 use jagua_rs::probs::spp::io::ext_repr::{ExtSPInstance, ExtItem as ExtSPItem};
@@ -58,7 +58,11 @@ pub struct BlockResult {
 pub fn to_sparrow_instance(inst: &Instance, k: u8) -> Result<ExtSPInstance> {
     let mut items = Vec::new();
     for t in &inst.pieces {
-        let Shape::Poly(v) = &t.shape else { bail!("circle pieces are not supported by the sparrow converter") };
+        let v: Vec<kas_core::model::P2> = match &t.shape {
+            Shape::Poly(v) => v.clone(),
+            // circumscribed polygon, centred on the origin (= the circle centre = area centroid)
+            Shape::Circle { r } => kas_core::model::circle_proxy(kas_core::model::P2::new(0.0, 0.0), *r, kas_core::model::circle_sides(*r, inst.w), 0.0),
+        };
         items.push(ExtSPItem {
             base: ExtItem {
                 id: t.index as u64,

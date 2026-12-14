@@ -149,3 +149,38 @@ pub fn materialise(inst: &Instance, pl: &Placement) -> Vec<P2> {
         }
     }
 }
+
+/// Number of sides of the circumscribed polygon that stands in for a circle of radius `r` on a sheet of
+/// width `sheet_w` (sparrow / block compose only; output and validation always use the exact circle).
+/// Base 48 sides (area overhead 1/cos^2(pi/48) - 1 = 0.43 %); more sides if the circumscribed polygon would
+/// otherwise be wider than the sheet although the true circle fits (e.g. r = 749 on W = 1500).
+pub fn circle_sides(r: f64, sheet_w: f64) -> usize {
+    let mut m = 48usize;
+    while m < 720 && 2.0 * r / (std::f64::consts::PI / m as f64).cos() > sheet_w - 0.5 {
+        m += 8;
+    }
+    m
+}
+
+/// Circumscribed m-gon of a circle at `centre`, vertex 0 at angle `theta` (sparrow rotates the polygon about the
+/// centre by `theta`; the same polygon is used by compose so both agree exactly).
+pub fn circle_proxy(centre: P2, r: f64, m: usize, theta: f64) -> Vec<P2> {
+    let rr = r / (std::f64::consts::PI / m as f64).cos();
+    (0..m)
+        .map(|k| {
+            let a = theta + 2.0 * std::f64::consts::PI * k as f64 / m as f64;
+            P2::new(centre.x + rr * a.cos(), centre.y + rr * a.sin())
+        })
+        .collect()
+}
+
+/// Like `materialise`, but a circle becomes its circumscribed polygon (the shape the block search and the
+/// composer reason about).  Everything inside that polygon is inside the real circle's convex hull, so a
+/// gap >= 1 between proxies implies a gap >= 1 between the real shapes.
+pub fn materialise_proxy(inst: &Instance, pl: &Placement) -> Vec<P2> {
+    let t = &inst.pieces[pl.type_index as usize];
+    match &t.shape {
+        Shape::Circle { r } => circle_proxy(P2::new(pl.tx, pl.ty), *r, circle_sides(*r, inst.w), pl.theta),
+        Shape::Poly(_) => materialise(inst, pl),
+    }
+}
