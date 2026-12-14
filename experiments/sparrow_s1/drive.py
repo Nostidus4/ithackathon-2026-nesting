@@ -103,3 +103,18 @@ if __name__ == "__main__":
                 continue
             r = run_peel_warm(s, n, "c3tmp", 60, 60, force_drop=True, frac_expl=bs["expl"] / (bs["expl"] + bs["cmpr"]))
             log(r, "c3_warm")
+
+    if st == "ceilfix2":  # for non-fitting ones: (drop 2, 120 s) and (drop 1, 300 s)
+        for l in open(f"{OUT}/ceil.jsonl"):
+            c = json.loads(l)
+            s, n = c["set"], c["n_target"]
+            fx = [json.loads(x) for x in open(f"{OUT}/ceilfix.jsonl")]
+            f1 = [x for x in fx if x["set"] == s][0]
+            if f1["fits"]:
+                continue
+            src = f"{OUT}/ceil/{s}_n{n}/output/final_{s}_n{n}.json"
+            for drop, t2, tag in [(2, 120, "ceilfix_d2"), (1, 300, "ceilfix_d1_300")]:
+                if (s, n) in done_keys(tag):
+                    continue
+                r = drop_warm_from_final(s, n, src, tag + "_tmp", t2, drop=drop)
+                log(r, tag)

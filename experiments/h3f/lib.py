@@ -57,3 +57,19 @@ def min_extent(lib, off, Kmax):
         if k not in res or e < res[k][0]:
             res[k] = (e, seq)
     return res
+
+
+def rot180(inst, sol):
+    """rigid rotation of whole block by pi about (cx, W/2): valid (free rotation, no mirror); stays in the strip."""
+    x0, x1 = xrange_(inst, sol); cx = 0.5 * (x0 + x1); cy = 0.5 * inst.W
+    out = Solution([Placement(p.set_id, p.type_index, (p.theta + math.pi) % (2 * math.pi), 2 * cx - p.tx, 2 * cy - p.ty) for p in sol.placements])
+    a, b = xrange_(inst, out)
+    return shifted(out, -a)
+
+
+def with_rot(inst, lib):
+    out = dict(lib)
+    for n, (sol, k, w) in lib.items():
+        r = rot180(inst, sol); a, b = xrange_(inst, r)
+        out[n + "R"] = (r, k, b - a)
+    return out

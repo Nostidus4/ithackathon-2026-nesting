@@ -26,3 +26,4 @@
 | 2026-12-14 | Chạy H3e: dồn compute (thời gian + seed song song) vào khối lặp k=1/k=2 | H3d âm tính; width/kit phẳng theo k | Opus (lộ trình PO) | Đang chạy |
 | 2026-12-14 | H3e là cấu hình tốt nhất hiện tại (0.847, 0 invalid cả 2 checker) | Bằng chứng 30 set | Opus | Ứng viên |
 | 2026-12-14 | Bản nháp thiết kế solver Rust KAS (research/08_proposed_method.md) chờ PO duyệt | Lộ trình bước 3 | Opus | Chờ duyệt |
+| 2026-12-14 | Kế hoạch tổng 09 (hợp nhất 09a+09b): D1 mục tiêu 0.86, D2 Rust + kill criterion 15/12, D3 E1 trước, D4 chốt số 17/12 | Chờ PO duyệt | Opus | Chờ duyệt |
