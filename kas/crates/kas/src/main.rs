@@ -25,10 +25,11 @@ struct Args {
     k34: bool,
     tail: bool,
     jobs: Option<Vec<(u8, u64)>>,
+    snapshots: Option<PathBuf>,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
@@ -54,6 +55,7 @@ fn parse_args() -> Result<Args> {
             "--no-tail" => a.tail = false,
             "--no-k34" => a.k34 = false,
             "--jobs" => a.jobs = Some(sched::parse_jobs(&val("--jobs")?)?),
+            "--snapshots" => a.snapshots = Some(val("--snapshots")?.into()),
             "--no-safety" => {}
             other => bail!("unknown argument {other}"),
         }
@@ -102,6 +104,8 @@ fn main() -> Result<()> {
         k34: a.k34,
         tail: a.tail,
         jobs: a.jobs.clone(),
+        snapshots: a.snapshots.clone(),
+        instance_stem: inp.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
     };
     sched::run(inst, cfg, t0)
 }

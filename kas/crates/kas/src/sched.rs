@@ -36,6 +36,10 @@ pub struct Config {
     pub tail: bool,
     /// explicit phase-A job list (ablations), e.g. "k2s0,k1s0,k3s0,k4s0"
     pub jobs: Option<Vec<(u8, u64)>>,
+    /// `--snapshots DIR`: record every committed layout (demo replay); `None` = off
+    pub snapshots: Option<PathBuf>,
+    /// input file stem, written into snapshots/index.json
+    pub instance_stem: String,
 }
 
 /// One block job: (k kits, seed index).
@@ -174,15 +178,75 @@ fn run_slot(inst: Arc<Instance>, slot: Vec<JobPlan>, workers: usize, clock: Cloc
 struct Incumbent {
     n: u32,
     source: String,
+    /// phase B (tail) has started; only used to label snapshots
+    tail: bool,
+    snaps: Option<Snapshots>,
 }
 
-fn commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, lay: &kas_core::model::Layout, source: &str, clock: &Clock) -> bool {
+/// `--snapshots` recorder.  All errors are swallowed (never affect the main output).
+struct Snapshots {
+    dir: PathBuf,
+    instance: String,
+    time_budget: f64,
+    entries: Vec<serde_json::Value>,
+}
+
+impl Snapshots {
+    fn new(cfg: &Config) -> Option<Snapshots> {
+        let dir = cfg.snapshots.clone()?;
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            eprintln!("kas: snapshots disabled ({e})");
+            return None;
+        }
+        Some(Snapshots { dir, instance: cfg.instance_stem.clone(), time_budget: cfg.time, entries: vec![] })
+    }
+
+    fn record(&mut self, t: f64, n: u32, source: &str, text: &str, blocks: Option<serde_json::Value>) {
+        let seq = self.entries.len();
+        let file = format!("snap_{seq:04}.json");
+        if io::write_atomic(&self.dir.join(&file), text.as_bytes()).is_err() {
+            return;
+        }
+        let mut e = serde_json::json!({"seq": seq, "t": t, "n": n, "source": source, "file": file});
+        if let Some(b) = blocks {
+            e["blocks"] = b;
+        }
+        self.entries.push(e);
+        let idx = serde_json::json!({"instance": self.instance, "time_budget": self.time_budget, "snapshots": self.entries});
+        if let Ok(bytes) = serde_json::to_vec_pretty(&idx) {
+            let _ = io::write_atomic(&self.dir.join("index.json"), &bytes);
+        }
+    }
+}
+
+/// Block composition of an assembled layout: left to right, one entry per block.  `first_kit` is the 0-based
+/// position (by first appearance, the order of the written `set_id`s) of the block's first kit.
+fn blocks_info(lib: &Lib, seq: &[usize]) -> serde_json::Value {
+    let mut kit = 0u32;
+    let v: Vec<serde_json::Value> = seq
+        .iter()
+        .map(|&i| {
+            let e = &lib.entries[i];
+            let k = e.block.k as u32;
+            let j = serde_json::json!({"name": e.name, "k": k, "rot180": e.name.ends_with('R'), "width": e.block.width, "first_kit": kit});
+            kit += k;
+            j
+        })
+        .collect();
+    serde_json::Value::Array(v)
+}
+
+fn commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, lay: &kas_core::model::Layout, source: &str, clock: &Clock, blocks: Option<serde_json::Value>) -> bool {
     let fin = safety::finalize_layout(inst, lay, cfg.seed);
     if fin.report.valid && fin.report.n > inc.n {
         if io::write_atomic(&cfg.output, fin.text.as_bytes()).is_ok() {
             eprintln!("kas: [{:6.2}s] commit n={}/{} ({source}) min_gap={:?} jitter={}", clock.elapsed(), fin.report.n, inst.ub, fin.report.min_gap, fin.jittered);
             inc.n = fin.report.n;
             inc.source = source.to_string();
+            let label = if inc.tail { format!("tail+{source}") } else { source.to_string() };
+            if let Some(sn) = inc.snaps.as_mut() {
+                sn.record(clock.elapsed(), fin.report.n, &label, &fin.text, blocks);
+            }
             return true;
         }
     }
@@ -201,15 +265,16 @@ fn compose_and_commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots:
             for (&(k, s), b) in slots {
                 lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), rot);
             }
-            compose_best_until(&mut lib, inst, inst.l, 3, Some(dl)).map(|(lay, n, _)| (lay, n))
+            let want = cfg.snapshots.is_some();
+            compose_best_until(&mut lib, inst, inst.l, 3, Some(dl)).map(|(lay, n, seq)| (lay, n, if want { Some(blocks_info(&lib, &seq)) } else { None }))
         }));
         match r {
-            Ok(Some((lay, n))) => {
+            Ok(Some((lay, n, bi))) => {
                 if n <= inc.n {
                     return;
                 }
                 let before = inc.n;
-                if commit(inst, cfg, inc, &lay, if rot { "dp+rot180" } else { "dp" }, clock) && inc.n >= n {
+                if commit(inst, cfg, inc, &lay, if rot { "dp+rot180" } else { "dp" }, clock, bi) && inc.n >= n {
                     return;
                 }
                 if inc.n > before {
@@ -324,7 +389,10 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     let fb = fallback::shelf_layout(&inst);
     let fin = safety::finalize_layout(&inst, &fb, cfg.seed);
     io::write_atomic(&cfg.output, fin.text.as_bytes())?;
-    let mut inc = Incumbent { n: fin.report.n, source: "fallback".into() };
+    let mut inc = Incumbent { n: fin.report.n, source: "fallback".into(), tail: false, snaps: Snapshots::new(&cfg) };
+    if let Some(sn) = inc.snaps.as_mut() {
+        sn.record(clock.elapsed(), fin.report.n, "fallback", &fin.text, None);
+    }
     eprintln!("kas: {} fallback n={}/{} threads={} budget={}s t={:.3}s", inst.name, inc.n, inst.ub, cfg.threads, cfg.time, clock.elapsed());
 
     // watchdog: the file on disk is always valid, so exiting is safe.
@@ -405,6 +473,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
         // phase B: all phase-A jobs finished -> spend the rest of the budget on the blocks that limit the next kit
         if cfg.tail && !b_started && alive.load(Ordering::SeqCst) == 0 && !term && inc.n < inst.ub && !slots.is_empty() && clock.remaining_to_jobs() >= 3.0 {
             b_started = true;
+            inc.tail = true;
             while let Ok(ev) = rx.try_recv() {
                 let e = slots.get(&(ev.k, ev.seed_ix));
                 if e.is_none_or(|o| ev.block.width < o.width - 1e-9) {
