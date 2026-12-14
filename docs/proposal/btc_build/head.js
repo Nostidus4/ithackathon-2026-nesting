@@ -26,8 +26,8 @@ function cite(keys) {
   const ns = keys.split(",").map(k => { k = k.trim(); if (!refIndex[k]) throw new Error("unknown ref " + k); cited.add(k); return refIndex[k]; });
   return "[" + ns.join(", ") + "]";
 }
-const FIG_ORDER = ["compose", "chain", "method", "paired", "ab", "pipeline", "timeline", "waterfall", "ceiling", "circles", "validity", "dashboard", "viewer"];
-const TAB_ORDER = ["lit", "gloss", "base", "gain", "infra", "m9", "elast", "neg", "comp", "final", "near", "plan", "prod", "appx"];
+const FIG_ORDER = ["compose", "sweep", "chain", "method", "paired", "ab", "pipeline", "timeline", "waterfall", "ceiling", "circles", "validity", "dashboard", "viewer"];
+const TAB_ORDER = ["lit", "gloss", "eb", "base", "gain", "infra", "m9", "elast", "neg", "comp", "final", "near", "plan", "prod", "appx"];
 const figNo = k => { const i = FIG_ORDER.indexOf(k); if (i < 0) throw new Error("fig " + k); return i + 1; };
 const tabNo = k => { const i = TAB_ORDER.indexOf(k); if (i < 0) throw new Error("tab " + k); return i + 1; };
 

@@ -1,8 +1,8 @@
 c.push(box([
   "**Tóm tắt.** (1) **Ý tưởng:** Kit-Aware Sparrow (KAS) khai thác việc n bộ rập giống hệt nhau: bố cục là chuỗi khối nhỏ (1–4 bộ), được nén chặt bằng sparrow rồi ghép tối ưu bằng quy hoạch động theo chiều dài tấm vải; bộ giải kas viết bằng Rust, chạy anytime và luôn xuất nghiệm hợp lệ.",
   "(2) **Kết quả xác nhận:** n/UB trung bình **0.844** trên 200 instance (dev-200: Σn = 3797 trên ΣUB = 4485), **0 nghiệm không hợp lệ trong 400 lượt chạy**, thời gian tối đa 97.1 s (giới hạn 120 s).",
-  "(3) **So với sparrow nguyên bản** (mini_30, điều kiện của nhóm): kas 0.850–0.853 so với 0.803, tức +4.7 đến +5.0 điểm n/UB, tương đương khoảng 5.6% ít vải hơn cho mỗi bộ (B2.5); so sánh cùng ngân sách tính toán đang chờ.",
-  "**Độ bền:** 20/20 instance hình tròn tổng hợp và 18/18 instance robustness cho nghiệm hợp lệ. *Lưu ý:* số liệu sơ bộ, một seed; các hạn chế đầy đủ ở B3.11."]));
+  "(3) **So với sparrow cùng điều kiện** (cùng máy, cùng 8 luồng, cùng thời gian; 30 instance mini_30): kas hơn sparrow +5.3 đến +9.8 điểm n/UB ở các ngân sách 10–100 s và không thua instance nào; quy đổi khoảng 4.9% ít vải hơn cho mỗi bộ (ước lượng thận trọng, so với kết quả tốt nhất của sparrow trên mọi ngân sách; tối đa 7.8%), xem B2.5 và B3.3.",
+  "**Độ bền:** 20/20 instance hình tròn tổng hợp và 18/18 instance robustness cho nghiệm hợp lệ. *Lưu ý:* số liệu sơ bộ, một seed; giao thức chạy sparrow do nhóm thiết kế (B3.3); các hạn chế đầy đủ ở B3.11."]));
 c.push(gap(80));
 c.push(H2("B1. Tổng quan tình hình nghiên cứu trong và ngoài nước"));
 c.push(H3("B1.1 Bài toán và phân loại"));
@@ -68,7 +68,7 @@ c.push(H3("B2.5 Lợi ích dự kiến"));
 c.push(B("**Đối với ngành:** giảm lượng vải thừa nhờ sơ đồ chặt hơn trong thời gian tính toán ngắn; phương pháp áp dụng được cho mọi đơn hàng cùng một bộ rập lặp lại nhiều lần."));
 c.push(B("**Đối với tổ chức chủ trì (Khoa CNTT, Trường ĐH Quốc tế):** một bộ mã nguồn, dữ liệu thực nghiệm và báo cáo tái lập được về tối ưu hóa tổ hợp và hình học tính toán, dùng cho đào tạo và nghiên cứu."));
 c.push(B("**Đối với xã hội:** góp phần giảm lãng phí nguyên liệu và phát thải trong sản xuất may mặc."));
-c.push(P(`**Quy đổi sang lượng vải (ước lượng, số phát triển).** Với nhu cầu cố định, số bộ trên mỗi tấm vải tỉ lệ với n, nên lượng vải cho mỗi bộ tỉ lệ với 1/n. Trên mini_30, kas đạt n/UB 0.851 so với 0.803 của sparrow nguyên bản, tức số bộ trên mỗi tấm tăng khoảng 0.851/0.803 − 1 ≈ 6.0% và vải cho mỗi bộ giảm khoảng 1 − 0.803/0.851 ≈ 5.6%. Đây là số phát triển, hai bên chưa cùng ngân sách tính toán (B3.3), nên chưa phải kết luận về hiệu quả của phương pháp. [[ĐIỀN: thay bằng so sánh cùng ngân sách khi có kết quả]]`));
+c.push(P(`**Quy đổi sang lượng vải (ước lượng).** Với nhu cầu cố định, số bộ trên mỗi tấm vải tỉ lệ với n, nên lượng vải cho mỗi bộ tỉ lệ với 1/n. Trong so sánh cùng máy, cùng 8 luồng, cùng thời gian trên mini_30 (B3.3), ở 100 s kas đạt n/UB 0.849 so với 0.783 của sparrow, tức số bộ trên mỗi tấm tăng khoảng 8.5% và vải cho mỗi bộ giảm 1 − 0.7827/0.8490 ≈ 7.8%. Con số thận trọng hơn là so với kết quả tốt nhất của sparrow cho từng instance trên cả bốn ngân sách (0.807): 1 − 0.8072/0.8490 ≈ 4.9% ít vải hơn cho mỗi bộ; nhóm lấy **4.9%** làm con số chính và nêu khoảng 4.9–7.8%. Đây là ước lượng trên 30 instance, một seed, với giao thức chạy sparrow do nhóm thiết kế (B3.3), chưa phải đo trên sản xuất thực.`));
 c.push(P(`**Khả năng mở rộng cho điều kiện sản xuất thực (chưa thử nghiệm).** (i) *Canh sợi:* sparrow đã được chạy với tập góc xoay rời rạc 0°/180° trong bài báo gốc {cite:gardeyn2025sparrow}, nên về thiết kế có thể giới hạn tập góc xoay; nhóm **chưa thử nghiệm** điều này trong kas. (ii) *Trộn cỡ:* quy hoạch động ghép khối có thể mở rộng sang các khối thuộc nhiều cỡ (nhu cầu nhiều chiều); **chưa cài đặt**. (iii) *Lỗi vải và họa tiết:* cần mô hình hóa vùng cấm hoặc căn chỉnh họa tiết; **chưa nghiên cứu**. Phần "phát triển thêm" của vòng chung kết là dịp để nhóm nhắm tới các mở rộng này.`));
 
 c.push(H3("B2.6 Vị trí của AI trong giải pháp"));
@@ -90,7 +90,7 @@ c.push(table([2300, 7054], [["Thuật ngữ", "Ý nghĩa"],
   ["ACC-2", "bản Rust đầu tiên: khối 1 và 2 bộ, hai seed, chưa có pha B."],
   ["M9 (kas mặc định)", "bản thêm khối 3–4 bộ, pha B (nhắm bộ thứ n+1) và hỗ trợ hình tròn."],
   ["cơ sở (--no-k34 --no-tail)", "M9 tắt khối 3–4 bộ và pha B; dùng làm đối chứng cho M9."],
-  ["A0", "thí nghiệm sparrow chạy cùng máy, cùng số luồng, cùng thời gian với kas (đang chạy)."],
+  ["A0", "thí nghiệm so sánh cùng điều kiện: sparrow và kas chạy cùng máy, cùng 8 luồng, cùng ngân sách thời gian T (10, 30, 60, 100 s), mỗi lần một instance (mini_30)."],
   ["wall", "thời gian thực từ lúc chạy đến khi ghi xong nghiệm."],
 ], { size: 20 }));
 c.push(gap(80));
@@ -102,16 +102,27 @@ c.push(H3("B3.2 Chuỗi lập luận nghiên cứu"));
 c.push(P(`Thay vì thử thuật toán ngẫu nhiên, nhóm đi theo chuỗi giả thuyết → thí nghiệm → kết quả → quyết định ({fig:chain}); mỗi hộp âm tính (đỏ) là một hướng đã được loại bỏ bằng số đo, và các nhánh này được liệt kê ở B3.9. Những con số trong hình lấy từ các mục tương ứng của B3 và từ các thí nghiệm ở Phụ lục A.`));
 
 c.push(H3("B3.3 So sánh các phương pháp"));
-c.push(P(`{tab:base} và {fig:method} so sánh các phương pháp trên mini_30. Lưu ý về tính công bằng: các baseline tự cài và sparrow được chạy với giới hạn 120 s; sparrow nguyên bản chạy 2 luồng, 1 seed, trong lúc máy tải biến động (load trung vị 12 trên 8 lõi) nên 0.803 là cận dưới của sparrow; các lượt kas dùng 8 luồng với --time 100. Vì vậy phép so sánh kas với sparrow **chưa cùng ngân sách tính toán**; thí nghiệm A0 (sparrow cùng máy, cùng số luồng và thời gian) là hạng mục đang chờ (mục B3.11).`, { keepNext: true }));
+c.push(P(`**So sánh cùng điều kiện (thí nghiệm A0).** Để so sánh công bằng, nhóm chạy kas và sparrow trên cùng một máy (Apple M1 Pro), cùng 8 luồng, cùng ngân sách thời gian T = 10, 30, 60 và 100 s, mỗi lần một instance, seed 0, trên 30 instance mini_30; mọi nghiệm được kiểm bằng validator chính xác và checker demo. {tab:eb} và {fig:sweep} cho thấy kas hơn sparrow ở mọi ngân sách và không thua instance nào: chênh +0.098 n/UB ở 10 s, +0.069 ở 30 s, +0.053 ở 60 s và +0.066 ở 100 s, khoảng tin cậy bootstrap 95% đều nằm hẳn trên 0. Ở 10 s, kas (0.8361) đã vượt cả baseline nhanh nhất của nhóm (NFP-BLF, dưới 11 s, 0.7626).`, { keepNext: true }));
+c.push(TAB("eb", "So sánh cùng điều kiện trên mini_30: cùng máy, cùng 8 luồng, cùng thời gian T, một instance mỗi lần, seed 0; khoảng tin cậy bootstrap 95% của hiệu n/UB (kas − sparrow). Dữ liệu: 30 instance mini_30."));
+c.push(table([900, 1300, 1700, 2250, 1604, 1600], [["T", "kas n/UB", "sparrow n/UB", "Chênh n/UB [CI 95%]", "kas thắng/hòa/thua", "Σn kas/sparrow"],
+  ["10 s", "0.8361", "0.7377", "+0.0984 [+0.090, +0.107]", "30/0/0", "591/521"],
+  ["30 s", "0.8434", "0.7749", "+0.0685 [+0.055, +0.082]", "26/4/0", "597/546"],
+  ["60 s", "0.8490", "0.7958", "+0.0532 [+0.039, +0.069]", "23/7/0", "601/561"],
+  ["100 s", "0.8490", "0.7827", "+0.0664 [+0.044, +0.093]", "24/6/0", "601/555"],
+], { center: [0, 1, 2, 3, 4, 5], size: 20 }));
+c.push(gap(60));
+c.push(...FIG("sweep", "fig_time_sweep.png", 470, "Chất lượng theo ngân sách thời gian (cùng máy, cùng 8 luồng, cùng T) trên mini_30; đường chấm là các baseline tự cài ở 120 s. Dữ liệu: 30 instance mini_30, một seed."));
+c.push(P(`**Giao thức chạy sparrow (cần lưu ý).** sparrow là bộ giải strip packing; để thu được n bộ trong một ngân sách thời gian, nhóm tìm n bằng tối đa 3 lượt chạy sparrow chia nhỏ ngân sách (bắt đầu từ ⌊0.8·UB⌋, rồi tăng n theo chiều dài đạt được). Giao thức này do nhóm thiết kế, và giải thích giá trị không đơn điệu của sparrow ở 100 s: 6 instance được ít bộ hơn ở 100 s so với 60 s (ví dụ một lượt bắt đầu từ một n không khả thi). Vì vậy nhóm kiểm tra thận trọng hơn: so với kết quả tốt nhất của sparrow cho từng instance trên cả bốn ngân sách (tổng khoảng 200 s tính toán), kas ở 100 s vẫn thắng/hòa/thua 22/8/0, n/UB 0.8490 so với 0.8072 (+4.2 điểm). Chênh lệch tăng theo quy mô: UB < 15 hơn +0.71 bộ mỗi instance (3/4/0), UB 15–30 hơn +1.25 bộ (10/2/0), UB ≥ 30 hơn +2.36 bộ (11/0/0). Nghiệm của sparrow có 4–5 cảnh báo giả của checker demo mỗi ngân sách (lỗi khe cắt báo sai, B3.10); sau lớp xoay vi mô còn 0 nghiệm không hợp lệ, còn kas không bị cảnh báo nào.`));
+c.push(P(`{tab:base} và {fig:method} tóm tắt các phương pháp trên mini_30 (số phát triển). Ghi chú: dòng sparrow ở đây là lượt tham chiếu cũ (2 luồng, 120 s, giao thức khác, máy tải biến động, load trung vị 12 trên 8 lõi), nên 0.803 là cận dưới và không cùng ngân sách với kas; phép so sánh công bằng là {tab:eb}.`, { keepNext: true }));
 c.push(TAB("base", "n/UB trung bình trên mini_30 (một seed, trừ dòng M9 là trung bình 2 lượt). UB tính theo diện tích."));
 c.push(table([3000, 1000, 5355], [["Phương pháp", "n/UB", "Ghi chú"], ...NR.map(x => [x.name, f3(x.nub), x.note])], { center: [1], size: 20 }));
 c.push(gap(60));
 c.push(...FIG("chain", "diag_e_chain.png", 624, "Chuỗi lập luận nghiên cứu (L0–L7): giả thuyết, thí nghiệm và kết quả, quyết định; hộp xanh lá là kết quả dương, hộp đỏ là kết quả âm đã loại bỏ. Dữ liệu: các thí nghiệm ở Phụ lục A và các mục B3."));
 c.push(...FIG("method", "figA_method_bar.png", 560, "n/UB trung bình của các phương pháp trên mini_30 (xám: tự cài; cam: sparrow; xanh dương: KAS bản Python; xanh lá: kas Rust). Dữ liệu: 30 instance mini_30, mỗi phương pháp một lượt chạy (M9: trung bình 2 lượt)."));
 c.push(P(`Bốn họ phương pháp xây dựng/tối thiểu hóa tự cài đều dừng ở 0.75–0.80: chúng cùng một chế độ thất bại (mỗi mảnh được đặt một lần theo luật tham lam và không được dời lại). Với sparrow nguyên bản, n/UB là 0.803; KAS tăng lên 0.838 (bản nén khối + quy hoạch động, KAS-H3a), 0.847 (bản dồn tính toán vào khối, KAS-H3e) và, sau khi cài lại bằng Rust, 0.8502 (bản Rust đầu tiên, ACC-2) và 0.8521 (bản mặc định M9: thêm khối 3–4 bộ và pha B; trung bình 2 lượt).`));
-c.push(P(`So sánh cặp theo instance ({fig:paired}): kas M9 hơn sparrow ở ${C2.m9_k0_vs_sparrow.win}/30 instance, hòa ${C2.m9_k0_vs_sparrow.tie}, kém ${C2.m9_k0_vs_sparrow.loss} ở lượt 0 (lượt 1: ${C2.m9_k1_vs_sparrow.win}/${C2.m9_k1_vs_sparrow.tie}/${C2.m9_k1_vs_sparrow.loss}); trung bình +${C2.m9_mean_vs_sparrow_gain.toFixed(1)} bộ mỗi instance. Do chưa cùng ngân sách (xem trên), các con số này chỉ cho biết khoảng cách tới sparrow trong điều kiện của nhóm, chưa phải ước lượng hiệu ứng thuần của phương pháp.`));
+c.push(P(`So sánh cặp theo instance ({fig:paired}): kas M9 hơn sparrow ở ${C2.m9_k0_vs_sparrow.win}/30 instance, hòa ${C2.m9_k0_vs_sparrow.tie}, kém ${C2.m9_k0_vs_sparrow.loss} ở lượt 0 (lượt 1: ${C2.m9_k1_vs_sparrow.win}/${C2.m9_k1_vs_sparrow.tie}/${C2.m9_k1_vs_sparrow.loss}); trung bình +${C2.m9_mean_vs_sparrow_gain.toFixed(1)} bộ mỗi instance. Các con số này so với lượt sparrow tham chiếu cũ (không cùng ngân sách, xem ghi chú ở trên); so sánh cùng điều kiện nằm ở {tab:eb}.`));
 c.push(...FIG("paired", "figB_paired.png", 480, "n/UB từng instance: sparrow (cam, viền đen), kas M9 lượt 0 (xanh lá đặc) và lượt 1 (xanh lá rỗng), sắp theo UB; chấm cam đè lên chấm xanh nghĩa là hòa. Dữ liệu: 30 instance mini_30; sparrow 120 s, kas --time 100."));
-c.push(P(`{fig:ab} minh họa trực quan sự khác biệt trong điều kiện cùng máy, cùng 8 luồng, cùng 30 s trên một instance (minh họa một instance; kết quả đầy đủ của thí nghiệm A0 đang chờ).`, { keepNext: true }));
+c.push(P(`{fig:ab} minh họa trực quan thí nghiệm cùng điều kiện (cùng máy, cùng 8 luồng, cùng 30 s) trên một instance của {tab:eb}.`, { keepNext: true }));
 c.push(...FIG("ab", "fig_ab_set_000278_T30.png", 530, "So sánh bố cục cùng điều kiện (cùng máy, 8 luồng, 30 s) trên instance set_000278: KAS 18 bộ, phần dư cuối tấm 17 mm (khối 2 bộ lặp lại); sparrow 17 bộ, phần dư 244 mm. Màu = bộ."));
 const gb = C2.gain_by_ub;
 c.push(P(`Lợi ích tăng theo quy mô instance ({tab:gain}): khối 1–4 bộ nằm đúng vùng quy mô mà sparrow được thiết kế, còn bài toán nguyên bản (~480 mảnh) thì không.`, { keepNext: true }));
@@ -212,17 +223,17 @@ c.push(P(`Khi đối chiếu với checker demo của ban tổ chức, nhóm ph�
 c.push(...FIG("validity", "figF_validity.png", 580, "Số nghiệm bị checker demo loại trước khi sửa (và sau khi sửa) theo phương pháp, mini_30. Dữ liệu: 30 instance mini_30."));
 
 c.push(H3("B3.11 Kết quả xác nhận trên dev-200 và hạn chế"));
-c.push(P(`{tab:final} tổng hợp kết quả xác nhận. Tập dev-200 (toàn bộ tập dev, 200 instance) đã chạy xong với seed 0 và --time 100 cho cả kas mặc định (M9) và cấu hình cơ sở (400 lượt chạy, 0 nghiệm không hợp lệ). Tập eval-200 (khóa trước, dành cho xác nhận cuối) **chưa chạy**; lượt so sánh sparrow cùng điều kiện (A0) **đang chạy**. Nhóm không điền số ước đoán vào các ô này.`, { keepNext: true }));
+c.push(P(`{tab:final} tổng hợp kết quả xác nhận. Tập dev-200 (toàn bộ tập dev, 200 instance) đã chạy xong với seed 0 và --time 100 cho cả kas mặc định (M9) và cấu hình cơ sở (400 lượt chạy, 0 nghiệm không hợp lệ). Tập eval-200 (khóa trước, dành cho xác nhận cuối) **chưa chạy**; so sánh với sparrow cùng điều kiện (A0) đã chạy trên mini_30 ({tab:eb}) nhưng chưa trên dev-200. Nhóm không điền số ước đoán vào các ô này.`, { keepNext: true }));
 c.push(TAB("final", "Kết quả xác nhận. dev-200: 200 instance, seed 0, --time 100; wall là giá trị lớn nhất ghi trong log của solver. eval-200 (200 instance lấy mẫu từ 800 instance eval) chưa chạy."));
 c.push(table([3000, 1700, 1500, 1500, 1654], [["Cấu hình", "n/UB (dev-200)", "n/UB (eval-200)", "Nghiệm lỗi (dev-200)", "wall tối đa (dev-200)"],
-  ["A0: sparrow cùng máy, cùng 8 luồng, cùng thời gian", "đang chạy", "chưa chạy", "—", "—"],
+  ["A0: sparrow cùng máy, cùng 8 luồng, cùng thời gian", "chưa chạy trên dev-200 (mini_30: kas 0.8490 so với sparrow 0.7827 ở 100 s, B3.3)", "chưa chạy", "—", "—"],
   ["kas cơ sở (--no-k34 --no-tail)", "0.8436 (Σn 3793)", "chưa chạy", "0/200", "80.1 s"],
   ["**kas M9 mặc định**", "**0.8438** (Σn 3797)", "chưa chạy", "0/200", "97.1 s"],
   ["Ablation riêng lẻ --no-k34 / --no-tail / --no-rot180", "chưa chạy (chỉ có tổ hợp --no-k34 --no-tail = dòng cơ sở)", "chưa chạy", "—", "—"],
 ], { center: [1, 2, 3, 4], size: 19 }));
 c.push(gap(60));
 c.push(B("Mỗi cấu hình chỉ một seed trên dev-200 (và 1–2 lượt trên mini_30); với 200 instance chỉ phát hiện được chênh lệch từ khoảng 0.3 điểm n/UB, nên các chênh lệch nhỏ hơn (như +0.0002 giữa M9 và cơ sở) là nhiễu. Tập mini_30 nhỏ (30/1000) và đã dùng để tinh chỉnh nên số trên mini_30 lạc quan hơn dev-200."));
-c.push(B("Máy chạy là Apple M1 Pro (8 lõi, gồm 2 lõi hiệu năng thấp); cấu hình máy chấm chưa biết. Các lượt có tiến trình nền (trình duyệt, chat) và load do chính kas gây ra; sparrow tham chiếu trên mini_30 chạy trong điều kiện tải biến động và 2 luồng, nên khoảng cách kas–sparrow chưa là so sánh cùng điều kiện (A0 đang chạy)."));
+c.push(B("Máy chạy là Apple M1 Pro (8 lõi, gồm 2 lõi hiệu năng thấp); cấu hình máy chấm chưa biết. Các lượt có tiến trình nền (trình duyệt, chat) và load do chính kas gây ra. So sánh cùng điều kiện với sparrow chỉ có trên mini_30, một seed, với giao thức chạy sparrow do nhóm thiết kế (B3.3); phần còn lại là dev-200 nhiều seed và eval-200."));
 c.push(B("Hình tròn chỉ kiểm tra trên bộ tổng hợp (không phải dữ liệu thật của đề); chưa tinh chỉnh m. Checker chấm thật có thể khác checker demo (chưa xác nhận)."));
 c.push(B(`Đánh giá cuối dự kiến trên ${N.eval_plan}, so sánh cặp theo instance kèm khoảng tin cậy bootstrap.`));
 
@@ -249,7 +260,7 @@ c2.push(H3("B5.1 Mục tiêu"));
 c2.push(B("**Mục tiêu 1, hợp lệ và thời gian (đã đạt):** kas nhận JSON đầu vào theo định dạng đề thi và luôn xuất nghiệm hợp lệ trong 120 giây (hiện chạy --time 100), 0 nghiệm không hợp lệ theo cả validator chính xác và checker demo; kết quả ở B3.5, B3.8."));
 c2.push(B(`**Mục tiêu 2, chất lượng:** duy trì n/UB ≥ 0.84 trên tập eval-200 giữ lại (hiện 0.844 trên dev-200, B3.5) và hướng tới 0.85 bằng hai đòn bẩy đã được đo: tận dụng thêm lõi hoặc seed (best-of-N, khối hẹp hơn khoảng 0.6–1.0%) và nén có mục tiêu cho các instance chỉ thiếu vài chục mm để thêm một bộ (B3.12). Mức 0.85 cần khối hẹp hơn khoảng 0.7% và là mục tiêu mở rộng; ${N.target_nub} chỉ đạt được nếu có thêm tính toán. 0.90 nằm ngoài tầm: không lần chạy sparrow 20 phút nào đạt.`));
 c2.push(B("**Mục tiêu 3, ràng buộc thực tế (chưa thử nghiệm):** mở rộng sang canh sợi (tập góc xoay hạn chế), trộn nhiều cỡ trong một sơ đồ và vùng lỗi vải, theo hướng ở B2.5; nhắm tới phần \"phát triển thêm\" của vòng chung kết."));
-c2.push(B("**Mục tiêu 4, chứng minh khoa học:** ablation theo cờ (--no-k34, --no-tail, --no-rot180), thí nghiệm A0 (sparrow cùng điều kiện), nhiều seed, tập eval-200 tách khỏi tập tinh chỉnh, kèm khoảng tin cậy bootstrap."));
+c2.push(B("**Mục tiêu 4, chứng minh khoa học:** ablation theo cờ (--no-k34, --no-tail, --no-rot180), thí nghiệm A0 (sparrow cùng điều kiện; đã chạy trên mini_30, mở rộng sang dev-200), nhiều seed, tập eval-200 tách khỏi tập tinh chỉnh, kèm khoảng tin cậy bootstrap."));
 c2.push(B("**Mục tiêu 5, sản phẩm demo:** dashboard web React (trang Câu chuyện, So sánh, Bố cục, Phân tích, Kiểm tra) và trình xem bố cục cho vòng loại; trực quan hóa 3D cho vòng chung kết (B5.2, ND6)."));
 c2.push(B(`**Hướng khám phá, kết hợp AI và heuristic (chưa thực hiện):** học cách phân bổ tính toán theo từng instance, nhưng thí nghiệm C1 (B2.6) cho thấy cần ít nhất 5 seed cho mỗi cấu hình trên 200 instance (≈ 50 giờ CPU đơn luồng) để gán nhãn đủ sạch; và heuristic do mô hình ngôn ngữ lớn tiến hóa theo kiểu FunSearch/EoH {cite:romera2023funsearch,liu2024eoh} ở mức thăm dò, vì bằng chứng công bố mới ở bin packing một chiều hoặc hình chữ nhật.`));
 c2.push(H3("B5.2 Nội dung nghiên cứu"));
@@ -267,7 +278,7 @@ const nd = [
    "Dùng trọn ngân sách thời gian: chạy song song các khối, không mất trạng thái tìm kiếm giữa các bước, một binary tự chứa. (Đã đạt: ACC-2 601 bộ, 0 lỗi, vượt kill criterion đặt ra: ≥ 600 bộ, 0 lỗi.)",
    "Điều phối trong một tiến trình Rust dùng sparrow/jagua-rs như thư viện; thread pool theo mức job (4 × 2, chọn theo E1); thích ứng số luồng; deadline cứng và watchdog; kiểm thử tự động. Việc còn lại: tinh chỉnh job_frac/pha B (hiện chỉ thêm ≈ 0.5 bộ/60 lượt) và độ nhạy với số lõi của máy chấm."],
   ["Nội dung 5: Thực nghiệm và ablation",
-   "Kiểm chứng khoa học hiệu quả và độ ổn định của KAS. (dev-200 seed 0 đã xong: kas 0.8438, cơ sở 0.8436; còn A0, nhiều seed và eval-200.)",
+   "Kiểm chứng khoa học hiệu quả và độ ổn định của KAS. (dev-200 seed 0 đã xong: kas 0.8438, cơ sở 0.8436; A0 đã chạy trên mini_30; còn nhiều seed và eval-200.)",
    `Chia dữ liệu (seed 42, phân tầng): dev 200 / eval 800 instance, trong đó mini_30 là tập con của dev; mini_30 dùng để loại nhanh, dev-200 để tinh chỉnh/xác nhận, eval-200 (${N.eval_plan}, khóa trước khi xem kết quả) chỉ để xác nhận cuối; nhiều seed mỗi cấu hình; ablation theo cờ (bỏ k = 3, 4; bỏ pha B; bỏ rot180), A0 (sparrow cùng máy, cùng số luồng và thời gian) và độ nhạy thời gian 30/60/90/100 s; kiểm tra bằng cả validator chính xác và checker demo; so sánh cặp theo instance kèm khoảng tin cậy bootstrap.`],
   ["Nội dung 6: Sản phẩm demo và trực quan hóa",
    "Giúp ban giám khảo nắm nhanh kết quả; chuẩn bị cho phần phát triển thêm của vòng chung kết.",
@@ -278,7 +289,7 @@ const TL = [
   ["13/12", "Phân tích đề, dữ liệu, checker; khảo sát tài liệu", "ND1, ND2"],
   ["13–14/12", "Baseline A/B/C, sparrow tham chiếu; H1, H2, H3a–H3f, LNS, E1, Q4 (đã xong)", "ND3, ND5"],
   ["14/12", "Binary Rust kas: io, validator, safety, scheduler, DP (ACC-2: 601 bộ); M9 (k = 3, 4, pha B, hình tròn); robustness; giải phẫu mất mát; P1; benchmark hình tròn (đã xong)", "ND2, ND3, ND4"],
-  ["14–15/12", "Chạy xác nhận dev-200 (kas M9 và cơ sở, seed 0, 400 lượt chạy; đã xong): 0.8438 so với 0.8436, không có ý nghĩa thống kê; phân tích nơi kas yếu (đã xong). sparrow cùng điều kiện (A0) đang chạy", "ND5"],
+  ["14–15/12", "Chạy xác nhận dev-200 (kas M9 và cơ sở, seed 0, 400 lượt chạy; đã xong): 0.8438 so với 0.8436, không có ý nghĩa thống kê; phân tích nơi kas yếu (đã xong). So sánh cùng điều kiện với sparrow (A0) trên mini_30: đã xong, kas hơn +5.3 đến +9.8 điểm n/UB", "ND5"],
   ["16/12", "Ablation riêng lẻ (--no-k34, --no-tail, --no-rot180), độ nhạy thời gian, thêm seed; đánh giá eval-200 nếu kịp", "ND5"],
   ["17/12", "Chốt số liệu, khoảng tin cậy bootstrap; hoàn thiện dashboard", "ND5, ND6"],
   ["18–20/12", "Hoàn thiện thuyết minh; nộp trước 23:59 20/12", "—"],
@@ -328,6 +339,6 @@ c2.push(table([1450, 1700, 2200, 2000, 2004], [["Thí nghiệm", "Câu hỏi", "
   ["Checker demo", "Checker demo có báo sai?", "mini_30, kết quả tốt nhất của 6 họ phương pháp", "A 30/30 bị loại trước khi sửa; 0 sau khi sửa", "Xoay vi mô và kẹp biên (B3.10)"],
   ["Bổ trợ giữa phương pháp", "Phương pháp khác có bổ sung giá trị?", "38 lượt chạy, 30 instance mini_30", "Danh mục lý tưởng 0.8488 so với 0.8471", "Các phương pháp khác không bổ sung"],
   ["C1: học máy chọn cấu hình", "Chọn cấu hình theo instance có lợi?", "dev-200, 3 mô hình, kiểm định chéo", "Trần +0.0022; tốt nhất 0.8450 so với 0.8438", "Không có ý nghĩa; nhãn là nhiễu seed"],
-  ["A0: so sánh cùng điều kiện", "sparrow so với kas khi cùng máy, 8 luồng, cùng thời gian", "mini_30 (một phần: 30 s); đang chạy", "đang chạy", "đang chờ"],
+  ["A0: so sánh cùng điều kiện", "sparrow so với kas khi cùng máy, 8 luồng, cùng thời gian", "mini_30, T = 10/30/60/100 s, 1 seed, một instance mỗi lần", "kas hơn +5.3 đến +9.8 điểm n/UB; không thua instance nào", "kas hơn ở mọi ngân sách; kiểm tra thận trọng +4.2 điểm"],
   ["C2: nén có mục tiêu", "Nén có mục tiêu cho instance gần n+1 bộ có lợi?", "instance gần n+1 và nhóm đối chứng, so cặp", "đang chạy", "đang chờ"],
 ], { size: 17 }));
