@@ -37,3 +37,15 @@ Notes for users of the model:
 Changelog: v1 (initial). v1.1 (M9, additive): `model::{circle_sides(r, sheet_w), circle_proxy(centre, r, m, theta), materialise_proxy(inst, pl)}`:
 circles are represented by the circumscribed m-gon (m = 48, more if 2R would exceed the sheet width, e.g. r = 749) in sparrow and in
 kas-blocks/kas-compose; `materialise` (exact, circle -> [centre]) is unchanged and is what output/validator/safety use.
+
+## `kas --snapshots DIR` (demo replay of the real trajectory)
+Optional flag; absent = no behaviour change. On every commit of a new best layout (and the initial fallback as seq 0) the
+exact committed text (same bytes as `--output`) is written to `DIR/snap_<seq:04>.json`, then `DIR/index.json` is rewritten
+atomically. Snapshot I/O errors are ignored (never affect the main output).
+```
+{"instance": "<input stem>", "time_budget": <--time>,
+ "snapshots": [{"seq":0,"t":<s since start>,"n":<kits>,"source":"fallback|dp|dp+rot180|tail+dp|tail+dp+rot180","file":"snap_0000.json",
+                "blocks":[{"name":"k2s0R","k":2,"rot180":true,"width":<mm>,"first_kit":0}, ...]}]}
+```
+`blocks` (absent for the fallback) lists the composed blocks left to right; `first_kit` is the 0-based index of its first
+kit in the written `set_id` order. Block x-offsets are not exposed (computed inside `Lib::assemble_until`).

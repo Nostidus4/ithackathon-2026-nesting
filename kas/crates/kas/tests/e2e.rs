@@ -184,3 +184,32 @@ fn exit_time_within_budget() {
         assert!(check(&inp, &out) > 0);
     }
 }
+
+#[test]
+fn snapshots_trajectory() {
+    let inp = PathBuf::from(format!("{TRAIN}/set_000033.json"));
+    let out = tmp("snap_out.json");
+    let dir = tmp("snap_dir");
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut c = kas(&inp, &out, &["--time", "5", "--threads", "2", "--snapshots", dir.to_str().unwrap()]);
+    c.wait().unwrap();
+    let fin_n = check(&inp, &out);
+    let idx: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("index.json")).unwrap()).unwrap();
+    assert_eq!(idx["instance"], "set_000033");
+    assert_eq!(idx["time_budget"].as_f64(), Some(5.0));
+    let snaps = idx["snapshots"].as_array().unwrap();
+    assert!(!snaps.is_empty());
+    assert_eq!(snaps[0]["source"], "fallback");
+    let mut prev = 0u64;
+    for (i, s) in snaps.iter().enumerate() {
+        assert_eq!(s["seq"].as_u64(), Some(i as u64));
+        let n = s["n"].as_u64().unwrap();
+        assert!(n >= prev);
+        prev = n;
+        let f = dir.join(s["file"].as_str().unwrap());
+        assert_eq!(check(&inp, &f) as u64, n);
+    }
+    assert_eq!(prev as u32, fin_n);
+    let last = dir.join(snaps.last().unwrap()["file"].as_str().unwrap());
+    assert_eq!(std::fs::read(&last).unwrap(), std::fs::read(&out).unwrap());
+}
