@@ -1,7 +1,7 @@
 c.push(box([
   "**Tóm tắt.** (1) **Ý tưởng:** Kit-Aware Sparrow (KAS) khai thác việc n bộ rập giống hệt nhau: bố cục là chuỗi khối nhỏ (1–4 bộ), được nén chặt bằng sparrow rồi ghép tối ưu bằng quy hoạch động theo chiều dài tấm vải; bộ giải kas viết bằng Rust, chạy anytime và luôn xuất nghiệm hợp lệ.",
   "(2) **Kết quả xác nhận:** n/UB trung bình theo instance **0.844** trên 200 instance (dev-200: Σn = 3797 trên ΣUB = 4485), **0 nghiệm không hợp lệ trong 400 lượt chạy**, thời gian tối đa 97.1 s theo nhật ký bộ giải trên dev-200 (97.5 s ở trường hợp xấu nhất trong mọi thử nghiệm; giới hạn 120 s).",
-  "(3) **So với sparrow cùng điều kiện** (cùng máy, cùng 8 luồng, cùng thời gian; 30 instance mini_30): kas hơn sparrow +5.3 đến +9.8 điểm n/UB ở các ngân sách 10–100 s và không thua instance nào; quy đổi khoảng 4.9% ít vải hơn cho mỗi bộ (ước lượng thận trọng, so với kết quả tốt nhất của sparrow trên mọi ngân sách; tối đa 7.8%), xem B2.5 và B3.3.",
+  "(3) **Giá trị kinh tế** (30 instance mini_30, cùng máy, cùng 8 luồng): chỉ trong 10 giây, kas dùng ít hơn 4.7–8.0% vải cho mỗi bộ so với các phương pháp xếp truyền thống tự cài (NFP/BLF, module tiling) chạy tới 120 giây; ở 100 giây, ít hơn 6.3–7.7% so với truyền thống và 5.5–7.7% so với sparrow (SOTA 2025). Về chất lượng, kas hơn sparrow cùng điều kiện +5.3 đến +9.8 điểm n/UB ở 10–100 s và không thua instance nào (B2.5, B3.3).",
   "**Độ bền:** 20/20 instance hình tròn tổng hợp và 18/18 instance robustness cho nghiệm hợp lệ. *Lưu ý:* số liệu sơ bộ, một seed; giao thức chạy sparrow do nhóm thiết kế (B3.3); các hạn chế đầy đủ ở B3.11."]));
 c.push(gap(80));
 c.push(H2("B1. Tổng quan tình hình nghiên cứu trong và ngoài nước"));
@@ -68,7 +68,21 @@ c.push(H3("B2.5 Lợi ích dự kiến"));
 c.push(B("**Đối với ngành:** giảm lượng vải thừa nhờ sơ đồ chặt hơn trong thời gian tính toán ngắn; phương pháp áp dụng được cho mọi đơn hàng cùng một bộ rập lặp lại nhiều lần."));
 c.push(B("**Đối với tổ chức chủ trì (Khoa CNTT, Trường ĐH Quốc tế):** một bộ mã nguồn, dữ liệu thực nghiệm và báo cáo tái lập được về tối ưu hóa tổ hợp và hình học tính toán, dùng cho đào tạo và nghiên cứu."));
 c.push(B("**Đối với xã hội:** góp phần giảm lãng phí nguyên liệu và phát thải trong sản xuất may mặc."));
-c.push(P(`**Quy đổi sang lượng vải (ước lượng).** Với nhu cầu cố định, số bộ trên mỗi tấm vải tỉ lệ với n, nên lượng vải cho mỗi bộ tỉ lệ với 1/n. Trong so sánh cùng máy, cùng 8 luồng, cùng thời gian trên mini_30 (B3.3), ở 100 s kas đạt n/UB 0.849 so với 0.783 của sparrow, tức số bộ trên mỗi tấm tăng khoảng 8.5% và vải cho mỗi bộ giảm 1 − 0.7827/0.8490 ≈ 7.8%. Con số thận trọng hơn là so với kết quả tốt nhất của sparrow cho từng instance trên cả bốn ngân sách (0.807): 1 − 0.8072/0.8490 ≈ 4.9% ít vải hơn cho mỗi bộ; nhóm lấy **4.9%** làm con số chính và nêu khoảng 4.9–7.8%. Đây là ước lượng trên 30 instance, một seed, với giao thức chạy sparrow do nhóm thiết kế (B3.3), chưa phải đo trên sản xuất thực.`));
+c.push(P(`**Quy đổi sang lượng vải.** Với nhu cầu cố định, số bộ trên mỗi tấm vải tỉ lệ với n. Nhóm định nghĩa, gộp trên 30 instance mini_30 (cùng số tấm vải): *số bộ trên mỗi tấm tăng* = Σn_kas/Σn_ref − 1 và *vải cho mỗi bộ giảm* = 1 − Σn_ref/Σn_kas, tức để làm cùng tổng số bộ cần ít vải hơn đúng tỉ lệ đó. {tab:save} là kết quả; các số đều đo cùng máy và cùng số luồng.`, { keepNext: true }));
+c.push(TAB("save", "Tiết kiệm vải của kas so với các phương pháp khác trên mini_30 (gộp 30 instance, một seed). Phương pháp truyền thống là bản tự cài của nhóm."));
+c.push(table([900, 3500, 1900, 1527, 1527], [["kas", "So với", "Thời gian phương pháp so sánh", "Số bộ/tấm", "Vải/bộ"],
+  ["10 s", "NFP-BLF nhanh (truyền thống)", "≤ 11 s", "+8.6%", "−8.0%"],
+  ["10 s", "NFP-BLF + tìm kiếm cục bộ", "120 s", "+6.5%", "−6.1%"],
+  ["10 s", "Module tiling (tốt nhất trong nhóm truyền thống tự cài)", "120 s", "+5.0%", "−4.7%"],
+  ["10 s", "sparrow (SOTA 2025), cùng 10 s", "10 s", "+13.4%", "−11.8%"],
+  ["100 s", "NFP-BLF + tìm kiếm cục bộ", "120 s", "+8.3%", "−7.7%"],
+  ["100 s", "Module tiling", "120 s", "+6.7%", "−6.3%"],
+  ["100 s", "sparrow, cùng 100 s", "100 s", "+8.3%", "−7.7%"],
+  ["100 s", "sparrow, tốt nhất trên mọi ngân sách (khoảng 200 s)", "—", "+5.8%", "−5.5%"],
+], { center: [0, 2, 3, 4], size: 20, nokeep: true }));
+c.push(gap(60));
+c.push(P(`**Ví dụ minh họa (giả định minh họa, không phải số liệu doanh nghiệp).** Tiết kiệm mỗi tháng = lượng vải dùng cho cắt × tỉ lệ tiết kiệm × đơn giá vải. Giả sử một xưởng dùng 100 000 m vải mỗi tháng cho các đơn hàng lặp bộ, đơn giá giả định 40 000 đồng/m: với mức thận trọng 4.7% thì tiết kiệm 4 700 m, khoảng 188 triệu đồng mỗi tháng; với 6.3% thì 6 300 m, khoảng 252 triệu đồng mỗi tháng. Doanh nghiệp thay số thực của mình vào công thức.`));
+c.push(P(`**Các lưu ý trung thực.** (a) Các phương pháp "truyền thống" ở {tab:save} là bản tự cài của nhóm (NFP/BLF và module tiling kinh điển), không phải phần mềm CAD thương mại như Lectra hay Gerber, vốn không công bố hiệu suất (xem B1.4). (b) Số đo trên 30 instance huấn luyện, một seed. (c) Các ràng buộc thực tế (canh sợi 0°/180°, trộn cỡ) chưa được thử nghiệm và có thể làm giảm mức tiết kiệm. (d) Tiết kiệm áp dụng cho hiệu suất sơ đồ của các đơn hàng lặp bộ.`));
 c.push(P(`**Khả năng mở rộng cho điều kiện sản xuất thực (chưa thử nghiệm).** (i) *Canh sợi:* sparrow đã được chạy với tập góc xoay rời rạc 0°/180° trong bài báo gốc {cite:gardeyn2025sparrow}, nên về thiết kế có thể giới hạn tập góc xoay; nhóm **chưa thử nghiệm** điều này trong kas. (ii) *Trộn cỡ:* quy hoạch động ghép khối có thể mở rộng sang các khối thuộc nhiều cỡ (nhu cầu nhiều chiều); **chưa cài đặt**. (iii) *Lỗi vải và họa tiết:* cần mô hình hóa vùng cấm hoặc căn chỉnh họa tiết; **chưa nghiên cứu**. Phần "phát triển thêm" của vòng chung kết là dịp để nhóm nhắm tới các mở rộng này.`));
 
 c.push(H3("B2.6 Vị trí của AI trong giải pháp"));
@@ -127,10 +141,10 @@ c.push(...FIG("ab", "fig_ab_set_000278_T30.png", 530, "So sánh bố cục cùng
 
 c.push(H3("B3.4 Bộ giải kas (Rust)"));
 c.push(P(`kas là một binary Rust gồm bốn crate: kas-core (đọc/ghi JSON, hình học, validator chính xác, lớp an toàn), kas-blocks (chạy sparrow/jagua-rs như thư viện trong cùng tiến trình), kas-compose (DP và ghép khối) và kas (lịch chạy, đồng hồ, xử lý tín hiệu). Luồng xử lý được mô tả ở {fig:pipeline} và lịch thời gian ở {fig:timeline}.`));
-c.push(...FIG("pipeline", "diag_a_pipeline.png", 624, "Sơ đồ xử lý của kas: tiền xử lý (hình tròn → đa giác ngoại tiếp), nghiệm dự phòng tức thì, pha A (4 job khối song song), thư viện khối, DP ghép, pha B (nhắm bộ n+1), hậu xử lý an toàn, validator chính xác và ghi file. Dữ liệu: mô tả kiến trúc của kas (bốn crate Rust)."));
 c.push(B(`**Hình tròn.** Mảnh tròn được thay bằng đa giác đều ngoại tiếp m = 48 cạnh (đỉnh ở bán kính r/cos(π/m); diện tích m·r²·tan(π/m) lớn hơn hình tròn khoảng 0.14% với m = 48), đặt tâm tại trọng tâm để xoay quanh tâm đúng nghĩa; m tăng theo bước 8 khi đường kính vượt bề rộng tấm. Vì hình tròn thật nằm trong đa giác, khe ≥ 1.003 mm giữa các đa giác kéo theo khe thật ≥ 1.003 mm; đầu ra và validator dùng hình tròn chính xác.`));
 c.push(B(`**Song song.** 8 luồng chia thành 4 job × 2 luồng. Thí nghiệm E1 (6 instance, 3 lần lặp) cho thấy 8 job × 1 luồng cho khối rộng hơn 4 × 2 trung bình 0.69% (khoảng tin cậy bootstrap 95%: +0.38% đến +1.01%), còn 4 × 2 và 2 × 4 không phân biệt được (thí nghiệm E1, Phụ lục A); vì vậy chọn 4 × 2. Số job thích ứng khi máy có ít luồng hơn.`));
 c.push(B(`**Độ bền.** Dự phòng ghi ngay; nghiệm mới chỉ thay khi qua validator và có n lớn hơn; deadline cứng với dự trữ 3 s và watchdog; SIGTERM dừng mềm và ghép lần cuối; job panic được chạy lại với seed khác. Bộ kiểm thử tự động (deadline cứng, ngắt giữa chừng, tiêm panic, số luồng 1–5, đầu vào suy biến) đều đạt (Phụ lục A).`));
+c.push(...FIG("pipeline", "diag_a_pipeline.png", 624, "Sơ đồ xử lý của kas: tiền xử lý (hình tròn → đa giác ngoại tiếp), nghiệm dự phòng tức thì, pha A (4 job khối song song), thư viện khối, DP ghép, pha B (nhắm bộ n+1), hậu xử lý an toàn, validator chính xác và ghi file. Dữ liệu: mô tả kiến trúc của kas (bốn crate Rust)."));
 c.push(P(`{fig:timeline} cho thấy hai điểm: nghiệm hợp lệ tốt dần ngay từ giây đầu (nhờ ghép các khối tạm thời), và phần lớn lợi ích đến sớm; pha B chỉ commit thêm 1 bộ trong một trong 60 lượt chạy (xem dưới).`));
 c.push(...FIG("timeline", "diag_c_timeline.png", 590, "Lịch chạy mặc định (--time 100, 8 luồng) và hành vi anytime thật của kas trên ba instance: n/UB của nghiệm đang giữ tăng nhanh trong vài giây đầu. Dữ liệu: nhật ký chạy của kas (--time 100) trên ba instance mini_30."));
 c.push(H3("B3.4b Hạ tầng triển khai và tái lập"));
