@@ -27,7 +27,7 @@ function cite(keys) {
   return "[" + ns.join(", ") + "]";
 }
 const FIG_ORDER = ["compose", "chain", "sweep", "ab", "pipeline", "timeline", "waterfall", "dashboard", "circles", "ceiling"];
-const TAB_ORDER = ["lit", "save", "ai", "gloss", "eb", "base", "infra", "elast", "neg", "final", "near", "plan", "prod", "appx"];
+const TAB_ORDER = ["lit", "save", "ai", "sl", "gloss", "eb", "base", "infra", "elast", "neg", "final", "near", "plan", "prod", "appx"];
 const figNo = k => { const i = FIG_ORDER.indexOf(k); if (i < 0) throw new Error("fig " + k); return i + 1; };
 const tabNo = k => { const i = TAB_ORDER.indexOf(k); if (i < 0) throw new Error("tab " + k); return i + 1; };
 

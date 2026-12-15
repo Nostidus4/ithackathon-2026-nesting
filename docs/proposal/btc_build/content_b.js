@@ -64,6 +64,8 @@ c.push(B("Khai thác tường minh cấu trúc lặp của bộ sản phẩm tro
 c.push(B("Kết hợp tối ưu cục bộ cho khối (cỡ phù hợp) với quy hoạch động toàn cục theo chiều dài thay cho tối ưu trực tiếp toàn bộ ~480 mảnh."));
 c.push(B("Phân bổ ngân sách thời gian cố định theo giá trị biên của từng thành phần, được kiểm chứng bằng thực nghiệm (kể cả thực nghiệm âm tính, B3.9) thay vì giả định; giải phẫu định lượng nơi vải bị mất (B3.6)."));
 c.push(B("Quy trình kiểm tra hai lớp (validator chính xác và checker demo) cùng cách khắc phục lỗi báo sai của checker demo."));
+c.push(B("**Phần chính xác và phần xấp xỉ.** Bước ghép bằng quy hoạch động (DP) là tối ưu chính xác trong mô hình độ dài cộng tính theo cặp khối liền kề: với thư viện khối cho trước (mỗi khối có chiều rộng, số bộ k_b, kể cả biến thể xoay 180°), DP tìm dãy khối có tổng độ dài nhỏ nhất cho từng số bộ K (K ≤ UB + 2) và chọn K lớn nhất vừa chiều dài tấm L; khoảng cách giữa hai khối liền kề là độ dời cứng nhỏ nhất tới khe 1.003 mm (tìm bằng trượt từng bước 3 mm rồi chia đôi), nên hai khối có thể ăn khớp thay vì chỉ cộng chiều rộng. Độ phức tạp O(K_max·m²) với m là số khối trong thư viện. Bố cục thật được lắp lại và kiểm tra; nếu vượt L thì lùi về K nhỏ hơn, và với bố cục rất dài chỉ xét các mảnh gần mép phải để kịp thời gian. Phần xấp xỉ (heuristic) nằm ở chất lượng nén từng khối."));
+c.push(P(`**Khả năng mở rộng (nhận định, chưa thử nghiệm).** Cách phân rã khối + DP chỉ cần (a) một lõi xếp dải cho từng khối và (b) nhu cầu là nhiều bản sao giống hệt của một bộ chi tiết, nên về nguyên tắc áp dụng được cho các bài toán nesting tương tự như bộ rập may, mũ giày theo đôi, hoặc bộ chi tiết đồ nội thất và tấm kim loại. Khi mọi chi tiết đều khác nhau thì phương pháp suy biến thành chính lõi xếp dải.`));
 c.push(H3("B2.5 Lợi ích dự kiến"));
 c.push(B("**Đối với ngành:** giảm lượng vải thừa nhờ sơ đồ chặt hơn trong thời gian tính toán ngắn; phương pháp áp dụng được cho mọi đơn hàng cùng một bộ rập lặp lại nhiều lần."));
 c.push(B("**Đối với tổ chức chủ trì (Khoa CNTT, Trường ĐH Quốc tế):** một bộ mã nguồn, dữ liệu thực nghiệm và báo cáo tái lập được về tối ưu hóa tổ hợp và hình học tính toán, dùng cho đào tạo và nghiên cứu."));
@@ -103,6 +105,18 @@ c.push(P("**Vì sao nhóm chọn heuristic:**", { keepNext: true, after: 40 }));
 c.push(B("**Ràng buộc cứng.** Khe 1 mm và không chồng lấn: sai một cặp mảnh thì n = 0; điều này cần bộ giải hình học chính xác, mô hình học chỉ cho xấp xỉ."));
 c.push(B("**Thiếu dữ liệu nghiệm tối ưu để học.** Mỗi đề là một bộ mảnh mới, và chính sparrow chạy 20 phút còn chưa cho nghiệm tối ưu."));
 c.push(B("**Quy mô và thời gian.** Khoảng 480 mảnh trong 120 s, vượt xa quy mô các mô hình học đã công bố."));
+
+c.push(H3("B2.7 Điểm mạnh và giới hạn của KAS — nhìn nhanh"));
+c.push(TAB("sl", "Điểm mạnh và giới hạn của KAS; mỗi ô kèm số đo và mục tương ứng."));
+c.push(table([4677, 4677], [["Điểm mạnh", "Giới hạn / điều kiện áp dụng"],
+  ["Cùng máy, cùng 8 luồng, cùng thời gian, kas hơn sparrow ở mọi ngân sách: +5.3 đến +9.8 điểm n/UB, 0 instance thua trên mini_30; 87/25/1 trên 113 instance ở 100 s (B3.3).", "Một seed; giao thức tìm n của sparrow do nhóm thiết kế; kết quả eval-200 sẽ được bổ sung (B3.3, B3.11)."],
+  ["Chỉ 10 s, kas đã dùng ít hơn 4.7–8.0% vải cho mỗi bộ so với các phương pháp truyền thống chạy 120 s (B2.5).", "Phương pháp truyền thống là bản tự cài của nhóm, không phải CAD thương mại, và chạy ở phiên khác (B2.5)."],
+  ["0 nghiệm không hợp lệ trong 400 lượt dev-200 (B3.5); luôn có nghiệm hợp lệ (dự phòng < 1 s, anytime) (B2.2).", "Phụ thuộc máy: đo trên laptop 8 lõi; thêm lõi giúp, ít lõi thì số job giảm và chất lượng giảm (B3.4, B5.3)."],
+  ["Độ bền: hình tròn 20/20, robustness 18/18, thời gian ≤ 97.5 s, RAM ≈ 63 MB (B3.8, B3.4b).", "Ràng buộc sàn cắt thật (canh sợi, trộn cỡ, lỗi vải) chưa được kiểm chứng (đang đánh giá) (B2.5)."],
+  ["Lợi thế tăng theo quy mô: với UB ≥ 30, hơn sparrow +2.36 bộ mỗi instance ở 100 s (11/0/0) (B3.3).", "Dựa vào bộ lặp giống hệt: đơn nhỏ (UB < 15) chỉ hơn +0.71 bộ, nhiều hòa (B3.3)."],
+  ["Bước ghép DP là tối ưu chính xác trong mô hình nêu ở B2.4; đóng góp của cấu trúc KAS đo trực tiếp bằng A0 (B3.3).", "Trần chất lượng do lõi nén: 12.0 trong 17.6 điểm n/UB mất nằm trong khối; 0.90 không đạt trong 120 s (B3.6, B3.7)."],
+], { size: 20 }));
+c.push(gap(80));
 
 // B3
 c.push(H2("B3. Kết quả nghiên cứu sơ khởi"));
