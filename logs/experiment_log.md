@@ -41,3 +41,6 @@
 - 200 instance từ eval 800 (seed lấy mẫu 20261214), kas mặc định, --time 100, seed 0: n/UB 0.8422 (CI95 [0.838, 0.846]), Σn 3680, 0 invalid (Python exact + node oracle), wall max (log) 97.13 s. dev-200 0.8438 ⇒ không có dấu hiệu overfit.
 - RAM đỉnh (passive RSS, 9 534 mẫu) 111 056 KB ≈ 108 MB.
 - E-A 113 instance: kas 0.8398 vs sparrow 0.7801, 87/25/1.
+
+## 2026-12-16 04:50 — Canh sợi {0°,180°} (Opus chạy analyze.py)
+- mini_30, 100 s, 8 luồng: kas 583 (0.8271) vs sparrow 566 (0.8037) 13/16/1 (−2.9% vải/bộ); NFP-BLF R2 532 (−8.7%), module tiling R2 30 s 537 (−7.9%). Chi phí canh sợi cho kas −3.0% bộ (17/13/0). sparrow tốt lên với {0,180} (555→566). 0 invalid; góc lệch ≤ 5e-8 rad (kas).
