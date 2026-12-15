@@ -281,8 +281,8 @@ def diag_chain():
         ax.text(x + W_ / 2, 118.5, t, ha="center", fontsize=8.6, fontweight="bold", color=INK2)
     rows = [101 - i * (H_ + G_) for i in range(7)]
     R = [
-     (("L0–L1 Mất ở đâu?\nn/UB ≈ ρ·c/⌊c⌋; khe 1.6%,\nđuôi 1–3%, trống 17–23%", "hyp"), ("Phân rã vải thừa (30 set)\nmật độ ρ là đòn bẩy,\nkhông phải khe cắt", "neu"), ("Quyết định\nnâng mật độ ρ trong\nngân sách 120 s", "adopt")),
-     (("L2 Xây dựng tuần tự đủ?\nA: NFP+BLF; B: module\ntiling; C: overlap-min", "hyp"), ("A 0.779 · B 0.794 · C 0.755\nH1 0.797 ✗ · H2 0.793 ✗\n(nén khởi tạo; lớn trước)", "neg"), ("Bỏ hướng constructive\nmỗi mảnh đặt 1 lần,\nkhông dời lại", "neg")),
+     (("L0–L1 Mất ở đâu?\nn/UB ≈ ρ·c/⌊c⌋; mất do khe\ncắt, đuôi tấm, khoảng trống", "hyp"), ("Phân rã vải thừa (30 set)\nmật độ ρ là đòn bẩy,\nkhông phải khe cắt", "neu"), ("Quyết định\nnâng mật độ ρ trong\nngân sách 120 s", "adopt")),
+     (("L2 Xây dựng tuần tự đủ?\nA: NFP+BLF; B: module\ntiling; C: overlap-min", "hyp"), ("A 0.779 · B 0.794 · C 0.755\nH1 0.797 ✗ · H2 0.793 ✗\n(nén khởi tạo; lớn trước)", "neg"), ("Bỏ hướng xây dựng\nmỗi mảnh đặt 1 lần,\nkhông dời lại", "neg")),
      (("L3 Nén liên tục (sparrow)?\nmọi mảnh dời lại được;\nxoay tự do, có khe sẵn", "hyp"), ("sparrow 120 s: 0.803\n~480 mảnh/instance;\nkhông biết bộ lặp lại", "neu"), ("Dùng làm lõi nén\nkhông dùng trực tiếp cho\ntoàn bộ ~480 mảnh", "adopt")),
      (("L4 Khai thác cấu trúc bộ?\nnén khối k bộ (k = 1…4)\n+ DP ghép theo chiều dài", "hyp"), ("H3a 0.838 (+18/=12/−0)\nH3b 0/23 ✗ · k ≤ 6 0.836 ✗\nGHFI 0/30 ✗ · LNS 0/8 ✗\nH3d 0/6 ✗", "ok"), ("Giữ khối + DP; bỏ nhánh âm\nnút thắt = chiều rộng\ncủa khối lặp", "adopt")),
      (("H3e Dồn compute vào khối\nnhiều seed song song,\nưu tiên nén; thêm rot180", "hyp"), ("H3e 0.847 · +rot180 0.848\nsparrow @1200 s: mật độ\n0.848 (khác đơn vị n/UB)", "ok"), ("Cài lại bằng Rust (kas)\nđiều kiện: ≥ 600 bộ,\n0 lỗi (hạn 15/12)", "adopt")),
