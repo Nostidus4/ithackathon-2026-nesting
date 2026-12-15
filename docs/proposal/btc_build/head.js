@@ -27,7 +27,7 @@ function cite(keys) {
   return "[" + ns.join(", ") + "]";
 }
 const FIG_ORDER = ["compose", "chain", "sweep", "ab", "pipeline", "timeline", "waterfall", "dashboard", "circles", "ceiling"];
-const TAB_ORDER = ["lit", "save", "gloss", "eb", "base", "infra", "elast", "neg", "final", "near", "plan", "prod", "appx"];
+const TAB_ORDER = ["lit", "save", "ai", "gloss", "eb", "base", "infra", "elast", "neg", "final", "near", "plan", "prod", "appx"];
 const figNo = k => { const i = FIG_ORDER.indexOf(k); if (i < 0) throw new Error("fig " + k); return i + 1; };
 const tabNo = k => { const i = TAB_ORDER.indexOf(k); if (i < 0) throw new Error("tab " + k); return i + 1; };
 
@@ -101,7 +101,7 @@ let figCount = 0, tabCount = 0;
 function FIG(key, file, wpx, caption) {
   figCount++; if (figNo(key) !== figCount) throw new Error(`figure order: ${key}`);
   const [w, h] = pngSize(file);
-  wpx = Math.min(wpx, { dashboard: 440, chain: 470, sweep: 440, ab: 624, pipeline: 500, timeline: 500, waterfall: 500, ceiling: 500, circles: 540 }[key] || 530);
+  wpx = Math.min(wpx, { dashboard: 440, chain: 470, sweep: 440, ab: 624, pipeline: 500, timeline: 500, waterfall: 500, ceiling: 400, circles: 440 }[key] || 530);
   const cx = Math.round(wpx * 9525), cy = Math.round(wpx * h / w * 9525);
   const rid = "rId" + (200 + figCount), id = 100 + figCount, name = "fig" + figCount + "_" + file;
   imgs.push({ rid, file, src: figPath(file), target: "media/" + name });
