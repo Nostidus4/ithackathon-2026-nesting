@@ -30,10 +30,11 @@ struct Args {
     tail_seeds: bool,
     tail_blocks: usize,
     tail_chain: bool,
+    rotations: Option<Vec<f32>>,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
@@ -65,11 +66,32 @@ fn parse_args() -> Result<Args> {
             "--no-k34" => a.k34 = false,
             "--jobs" => a.jobs = Some(sched::parse_jobs(&val("--jobs")?)?),
             "--snapshots" => a.snapshots = Some(val("--snapshots")?.into()),
+            "--rotations" => a.rotations = Some(parse_rotations(&val("--rotations")?)?),
             "--no-safety" => {}
             other => bail!("unknown argument {other}"),
         }
     }
     Ok(a)
+}
+
+/// `--rotations 0,180`: allowed piece orientations in degrees, normalised to [0,360), deduplicated, non-empty.
+fn parse_rotations(s: &str) -> Result<Vec<f32>> {
+    let mut v: Vec<f32> = vec![];
+    for t in s.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+        let a: f64 = t.parse().with_context(|| format!("bad angle {t}"))?;
+        anyhow::ensure!(a.is_finite(), "bad angle {t}");
+        let a = a.rem_euclid(360.0) as f32;
+        if !v.iter().any(|b| (b - a).abs() < 1e-4) {
+            v.push(a);
+        }
+    }
+    anyhow::ensure!(!v.is_empty(), "empty --rotations");
+    Ok(v)
+}
+
+/// The block rot180 flip maps every piece angle a -> a+180, so it is legal only if the set is closed under it.
+fn closed_under_180(v: &[f32]) -> bool {
+    v.iter().all(|a| v.iter().any(|b| ((a + 180.0 - b).rem_euclid(360.0)).min((b - a - 180.0).rem_euclid(360.0)) < 1e-3))
 }
 
 fn run_validate(a: &Args) -> Result<()> {
@@ -106,7 +128,7 @@ fn main() -> Result<()> {
         time: a.time,
         threads,
         seed: a.seed,
-        rot180: a.rot180,
+        rot180: a.rot180 && a.rotations.as_ref().is_none_or(|v| closed_under_180(v)),
         job_frac: a.job_frac,
         workers: a.workers,
         verbose: a.verbose,
@@ -118,6 +140,7 @@ fn main() -> Result<()> {
         tail_seeds: a.tail_seeds,
         tail_blocks: a.tail_blocks,
         tail_chain: a.tail_chain,
+        rotations: a.rotations.clone(),
         instance_stem: inp.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
     };
     sched::run(inst, cfg, t0)

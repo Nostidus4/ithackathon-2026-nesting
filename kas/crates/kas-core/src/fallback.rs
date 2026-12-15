@@ -13,13 +13,16 @@ struct Cand {
     b: [f64; 4],
 }
 
-fn best_rotation(t: &PieceType) -> Cand {
+fn best_rotation(t: &PieceType, allowed: Option<&[f64]>) -> Cand {
     match &t.shape {
         Shape::Circle { r } => Cand { theta: 0.0, b: [-r, -r, *r, *r] },
         Shape::Poly(p) => {
             let mut best: Option<(f64, Cand)> = None;
-            for k in 0..120 {
-                let theta = k as f64 * std::f64::consts::PI / 120.0;
+            let thetas: Vec<f64> = match allowed {
+                Some(a) => a.to_vec(),
+                None => (0..120).map(|k| k as f64 * std::f64::consts::PI / 120.0).collect(),
+            };
+            for theta in thetas {
                 let (s, c) = theta.sin_cos();
                 let v: Vec<P2> = p
                     .iter()
@@ -41,7 +44,12 @@ fn best_rotation(t: &PieceType) -> Cand {
 
 /// Shelf layout; always a valid (possibly empty) layout.
 pub fn shelf_layout(inst: &Instance) -> Layout {
-    let cands: Vec<Cand> = inst.pieces.iter().map(best_rotation).collect();
+    shelf_layout_rot(inst, None)
+}
+
+/// Shelf layout with an optional set of allowed piece angles in radians (grain constraint; `None` = free).
+pub fn shelf_layout_rot(inst: &Instance, allowed: Option<&[f64]>) -> Layout {
+    let cands: Vec<Cand> = inst.pieces.iter().map(|t| best_rotation(t, allowed)).collect();
     // within a kit: tall pieces first
     let mut seq: Vec<usize> = vec![];
     for t in &inst.pieces {

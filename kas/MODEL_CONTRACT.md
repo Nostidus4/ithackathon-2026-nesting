@@ -49,3 +49,12 @@ atomically. Snapshot I/O errors are ignored (never affect the main output).
 ```
 `blocks` (absent for the fallback) lists the composed blocks left to right; `first_kit` is the 0-based index of its first
 kit in the written `set_id` order. Block x-offsets are not exposed (computed inside `Lib::assemble_until`).
+
+## `kas --rotations LIST` (grain constraint)
+Optional flag, e.g. `--rotations 0,180` (degrees, normalised mod 360, de-duplicated). Absent = continuous rotation, no behaviour change.
+With a list: (a) sparrow block search gets `rotation: {mode: discrete, angles: LIST}` for every piece (`BlockSpec.rotations`,
+`kas_blocks::run::to_sparrow_instance_rot`; circles are unaffected, their proxy polygon is rotation-agnostic but output theta stays 0 in
+the fallback and the block angle otherwise), warm-start jobs inherit it; (b) the stage-0 shelf fallback only tries the listed angles
+(`fallback::shelf_layout_rot`); (c) the DP rot180 block flip (a -> a+180 for every piece) is enabled only if LIST is closed under +180
+(`{0,180}` yes, `{0}` / `{0,90}` no, then the `*R` library entries are not added). The final jitter (`safety`) adds at most ~5e-8 rad.
+Tested by `crates/kas/tests/e2e.rs::rotations_0_180` (valid, all output angles within 1e-6 rad of the set).

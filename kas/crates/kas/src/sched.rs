@@ -50,6 +50,8 @@ pub struct Config {
     pub tail_blocks: usize,
     /// C2 V4: when every phase-B job has ended and the incumbent improved meanwhile, plan phase B again (next n+1)
     pub tail_chain: bool,
+    /// `--rotations`: allowed piece orientations in degrees (grain constraint); `None` = free rotation
+    pub rotations: Option<Vec<f32>>,
 }
 
 /// One block job: (k kits, seed index).
@@ -113,7 +115,7 @@ fn inject_panic_target(k: u8, seed_ix: u64) -> bool {
 }
 
 fn run_slot(inst: Arc<Instance>, slot: Vec<JobPlan>, workers: usize, clock: Clock, job_total: f64, base_seed: u64,
-            stop: Arc<AtomicBool>, tx: Sender<Event>, alive: Arc<AtomicUsize>, verbose: bool) {
+            stop: Arc<AtomicBool>, tx: Sender<Event>, alive: Arc<AtomicUsize>, verbose: bool, rotations: Option<Vec<f32>>) {
     let mut first = true;
     for jp in slot {
         let mut seed_try = 0u64;
@@ -133,7 +135,8 @@ fn run_slot(inst: Arc<Instance>, slot: Vec<JobPlan>, workers: usize, clock: Cloc
             let expl = Duration::from_secs_f64(budget / 2.0);
             let cmpr = Duration::from_secs_f64(budget - budget / 2.0);
             let seed = base_seed * 1000 + jp.seed_ix + 100 * seed_try;
-            let spec = BlockSpec::new(jp.k, seed, workers, expl, cmpr);
+            let mut spec = BlockSpec::new(jp.k, seed, workers, expl, cmpr);
+            spec.rotations = rotations.clone();
             let t0 = Instant::now();
             let inj = inject_panic_target(jp.k, jp.seed_ix) && seed_try == 0;
             let (k, six) = (jp.k, jp.seed_ix);
@@ -386,12 +389,13 @@ pub fn plan_tail(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Bloc
 }
 
 fn run_warm(inst: Arc<Instance>, job: WarmJob, workers: usize, clock: Clock, base_seed: u64, jix: u64,
-            stop: Arc<AtomicBool>, tx: Sender<Event>, alive: Arc<AtomicUsize>, verbose: bool) {
+            stop: Arc<AtomicBool>, tx: Sender<Event>, alive: Arc<AtomicUsize>, verbose: bool, rotations: Option<Vec<f32>>) {
     let (k, six) = job.key;
     let budget = clock.remaining_to_jobs();
     if budget >= 1.0 {
         let seed = base_seed * 1000 + 500 + jix.max(job.attempt);
         let mut spec = BlockSpec::new(k, seed, workers, Duration::ZERO, Duration::from_secs_f64(budget));
+        spec.rotations = rotations;
         spec.warm = Some(Arc::new(to_sparrow_layout(&inst, &job.base.lay, strip_width_from_block_width(job.base.width) + 0.01)));
         spec.target = job.cell.clone();
         let t0 = Instant::now();
@@ -431,7 +435,8 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     let finished = Arc::new(AtomicBool::new(false));
 
     // Stage 0: fallback, written immediately.
-    let fb = fallback::shelf_layout(&inst);
+    let allowed_rad: Option<Vec<f64>> = cfg.rotations.as_ref().map(|v| v.iter().map(|a| (*a as f64).to_radians()).collect());
+    let fb = fallback::shelf_layout_rot(&inst, allowed_rad.as_deref());
     let fin = safety::finalize_layout(&inst, &fb, cfg.seed);
     io::write_atomic(&cfg.output, fin.text.as_bytes())?;
     let mut inc = Incumbent { n: fin.report.n, source: "fallback".into(), tail: false, snaps: Snapshots::new(&cfg) };
@@ -486,8 +491,8 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     let mut handles = vec![];
     for slot in slots_plan {
         let (i2, st, tx2, al) = (inst.clone(), stop.clone(), tx.clone(), alive.clone());
-        let (seed, verbose) = (cfg.seed, cfg.verbose);
-        handles.push(std::thread::spawn(move || run_slot(i2, slot, w, clock, job_total, seed, st, tx2, al, verbose)));
+        let (seed, verbose, rots) = (cfg.seed, cfg.verbose, cfg.rotations.clone());
+        handles.push(std::thread::spawn(move || run_slot(i2, slot, w, clock, job_total, seed, st, tx2, al, verbose, rots)));
     }
     let tx_b = tx.clone();
     drop(tx);
@@ -543,8 +548,8 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
             alive.fetch_add(jobs.len(), Ordering::SeqCst);
             for (i, j) in jobs.into_iter().enumerate() {
                 let (i2, st, tx2, al) = (inst.clone(), stop.clone(), tx_b.clone(), alive.clone());
-                let (seed, verbose) = (cfg.seed, cfg.verbose);
-                std::thread::spawn(move || run_warm(i2, j, w, clock, seed, i as u64, st, tx2, al, verbose));
+                let (seed, verbose, rots) = (cfg.seed, cfg.verbose, cfg.rotations.clone());
+                std::thread::spawn(move || run_warm(i2, j, w, clock, seed, i as u64, st, tx2, al, verbose, rots));
             }
         }
         let all_done = alive.load(Ordering::SeqCst) == 0;

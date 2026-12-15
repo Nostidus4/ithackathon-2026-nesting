@@ -35,11 +35,13 @@ pub struct BlockSpec {
     pub target: Option<Arc<AtomicU32>>,
     /// optional shared rayon pool for `workers > 1`
     pub pool: Option<Arc<ThreadPool>>,
+    /// allowed piece orientations in degrees (grain constraint, `--rotations`); `None` = continuous rotation
+    pub rotations: Option<Vec<f32>>,
 }
 
 impl BlockSpec {
     pub fn new(k: u8, seed: u64, workers: usize, explore: Duration, compress: Duration) -> Self {
-        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None }
+        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None }
     }
 }
 
@@ -56,6 +58,15 @@ pub struct BlockResult {
 
 /// Build the sparrow instance for `k` kits (same formulas as `convert.py::to_sparrow` + h3 `YS`).
 pub fn to_sparrow_instance(inst: &Instance, k: u8) -> Result<ExtSPInstance> {
+    to_sparrow_instance_rot(inst, k, None)
+}
+
+/// Same, with an optional discrete orientation set (degrees) for every piece (`None` = continuous).
+pub fn to_sparrow_instance_rot(inst: &Instance, k: u8, rotations: Option<&[f32]>) -> Result<ExtSPInstance> {
+    let rotation = match rotations {
+        Some(a) => ExtRotation::Discrete { angles: a.to_vec() },
+        None => ExtRotation::Continuous {},
+    };
     let mut items = Vec::new();
     for t in &inst.pieces {
         let v: Vec<kas_core::model::P2> = match &t.shape {
@@ -66,7 +77,7 @@ pub fn to_sparrow_instance(inst: &Instance, k: u8) -> Result<ExtSPInstance> {
         items.push(ExtSPItem {
             base: ExtItem {
                 id: t.index as u64,
-                orientation: ExtOrientation { rotation: ExtRotation::Continuous {}, reflection_axes: vec![] },
+                orientation: ExtOrientation { rotation: rotation.clone(), reflection_axes: vec![] },
                 shape: ExtShape::SimplePolygon(ExtSPolygon(v.iter().map(|p| (p.x as f32, p.y as f32)).collect())),
                 min_quality: None,
             },
@@ -134,7 +145,7 @@ pub fn run_block(
     deadline: Option<Instant>,
     on_improve: Option<&mut dyn FnMut(&BlockLayout)>,
 ) -> Result<BlockResult> {
-    let ext = to_sparrow_instance(inst, spec.k)?;
+    let ext = to_sparrow_instance_rot(inst, spec.k, spec.rotations.as_deref())?;
     let cfg = SpBlockSpec::new(spec.seed, spec.workers, spec.explore, spec.compress).sparrow_config();
     let importer = Importer::new(cfg.cde_config, cfg.poly_simpl_tolerance, cfg.narrow_concavity_cutoff_ratio);
     let sp_inst = import_instance(&importer, &ext)?;

@@ -239,3 +239,29 @@ fn c2_tail_variants_respect_deadline() {
         }
     }
 }
+
+/// Grain constraint: `--rotations 0,180` -> valid output and every piece angle in {0, pi} (+- micro-jitter 5e-8 rad).
+#[test]
+fn rotations_0_180() {
+    for (set, extra) in [("set_000033", "0,180"), ("set_000033", "0")] {
+        let inp = PathBuf::from(format!("{TRAIN}/{set}.json"));
+        let out = tmp(&format!("rot_{set}_{}.json", extra.replace(',', "_")));
+        let mut c = kas(&inp, &out, &["--time", "8", "--threads", "2", "--rotations", extra]);
+        c.wait().unwrap();
+        let n = check(&inp, &out);
+        assert!(n > 0);
+        let inst = io::load_instance(&inp).unwrap();
+        let doc = io::parse_output_json(&std::fs::read(&out).unwrap()).unwrap();
+        let (pl, errs) = validate::recover_placements(&inst, &doc);
+        assert!(errs.is_empty(), "{errs:?}");
+        assert!(!pl.is_empty());
+        let allowed: Vec<f64> = extra.split(',').map(|a| a.parse::<f64>().unwrap().to_radians()).collect();
+        for p in &pl {
+            let ok = allowed.iter().any(|a| {
+                let d = (p.theta - a).rem_euclid(2.0 * std::f64::consts::PI);
+                d.min(2.0 * std::f64::consts::PI - d) < 1e-6
+            });
+            assert!(ok, "{set} {extra}: piece angle {} rad not allowed", p.theta);
+        }
+    }
+}
