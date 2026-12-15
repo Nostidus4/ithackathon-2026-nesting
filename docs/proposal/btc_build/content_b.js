@@ -305,8 +305,8 @@ c2.push(B("**Dữ liệu:** chỉ dùng dữ liệu huấn luyện công khai c�
 
 // B6
 c2.push(H2("B6. Sản phẩm của đề tài"));
-c2.push(P("Phần demo hiện có là dashboard web React tĩnh, không cần backend. {fig:dashboard} là ảnh chụp thật trang Câu chuyện của dashboard, hiển thị kết quả kas Rust trên dev-200 (n/UB 0.844). Dashboard còn các trang So sánh, Bố cục (trình xem canvas, so sánh A/B, phát lại quá trình xếp), Phân tích và Kiểm tra (tải file JSON lên)."));
-c2.push(...FIG("dashboard", "dash_story.png", 560, "Ảnh chụp dashboard web (React, chạy cục bộ): trang Câu chuyện với số liệu chính trên dev-200 (n/UB 0.844) và bố cục thật. Dữ liệu: 200 instance dev-200, kas mặc định."));
+c2.push(P("Phần demo hiện có gồm dashboard web React tĩnh, không cần backend, và bộ giải kas chạy dòng lệnh; {fig:dashboard} gồm bốn khung: trang Câu chuyện, trình xem bố cục, trang So sánh và một đoạn log thật của kas. Dashboard còn các trang Phân tích và Kiểm tra (tải file JSON lên)."));
+c2.push(...FIG("dashboard", "fig_product_grid.png", 624, "Sản phẩm của đề tài: (a) trang Câu chuyện của dashboard, (b) trình xem bố cục (canvas, làm sáng theo bộ, minimap), (c) trang So sánh trên 200 instance, (d) bộ giải kas chạy dòng lệnh, luôn có nghiệm hợp lệ và cải thiện dần theo thời gian (log thật)."));
 c2.push(TAB("prod", "Danh mục sản phẩm đăng ký và tiêu chí hoàn thiện."));
 c2.push(table([2500, 3700, 3155], [["Sản phẩm", "Mô tả", "Tiêu chí hoàn thiện"],
   ["Bộ giải kas (Rust)", "Chương trình dòng lệnh đọc JSON đầu vào, ghi JSON đầu ra theo định dạng đề thi; chạy trong giới hạn thời gian, luôn xuất nghiệm hợp lệ (có phương án dự phòng).", "0 nghiệm không hợp lệ; wall ≤ 100 s; n/UB ≥ 0.84 trên 200 instance (dev-200: 0.8438, đạt; eval-200 chưa chạy)."],
@@ -315,6 +315,7 @@ c2.push(table([2500, 3700, 3155], [["Sản phẩm", "Mô tả", "Tiêu chí hoà
   ["Dashboard web React và trình xem bố cục", "Các trang Câu chuyện, So sánh, Bố cục (canvas, so sánh A/B, phát lại), Phân tích, Kiểm tra (tải JSON); kế hoạch bổ sung 3D cho vòng chung kết.", "Mở được mọi đầu ra kas; hiển thị đúng số liệu so với validator."],
   ["Báo cáo kỹ thuật và mã nguồn", "Mô tả thuật toán, kết quả ablation và âm tính, khai báo thành phần mã nguồn mở và việc sử dụng AI.", "Đầy đủ khai báo theo thể lệ."],
 ], { size: 20, nokeep: true }));
+c2.push({ sec: "AP" });
 c2.push(`<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:keepNext/><w:spacing w:before="280" w:after="120" w:line="276" w:lineRule="auto"/><w:ind w:end="-244"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr><w:t>Phụ lục A. Danh mục thí nghiệm và dữ liệu</w:t></w:r></w:p>`);
 c2.push(P("Toàn bộ mã, dữ liệu kết quả và kịch bản tái lập nằm trong kho mã của nhóm (GitHub, sẽ cấp quyền đọc cho ban tổ chức theo Điều 9.2); mỗi hình/bảng trong thuyết minh tái tạo được bằng một lệnh.", { keepNext: true }));
 c2.push(TAB("appx", "Danh mục thí nghiệm: câu hỏi, thiết kế, kết quả chính và kết luận. Mọi số lấy từ các mục B3 tương ứng."));

@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 HERE=$PWD; OUTDIR=$(dirname "$HERE")
 mkdir -p _work
 rm -rf _work/tpl && mkdir _work/tpl && (cd _work/tpl && unzip -q "$OUTDIR/btc_template/ITHackathon-KAS.docx")
+../../../.venv/bin/python make_product_fig.py >/dev/null   # composite product figure (needs matplotlib, PIL)
 python3 mk.py                      # content_b.js + head.js + tail.js -> all.js
 node all.js                        # -> _work/btc_parts.json (B-section XML + image list)
 python3 assemble.py                # patch template -> _work/out
