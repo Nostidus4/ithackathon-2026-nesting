@@ -36,3 +36,8 @@
 - Phân tích (research/exp_dev200_analysis.md): diff +0.0002, CI95 [-0.0021,+0.0024], sign p=0.50 ⇒ KHÔNG khác biệt có ý nghĩa. Portfolio max(new,base) 0.8460. 37 set cần ≤60 mm cho n+1; trung vị 143 mm.
 - Số chính thức cho hồ sơ: n/UB ≈ 0.844 trên dev-200 (kas mặc định).
 - 01:5x: compare/go.sh đã bắt đầu E-B (T=10 trước).
+
+## 2026-12-16 03:10 — eval-200 (held-out) xong (Opus xác minh)
+- 200 instance từ eval 800 (seed lấy mẫu 20261214), kas mặc định, --time 100, seed 0: n/UB 0.8422 (CI95 [0.838, 0.846]), Σn 3680, 0 invalid (Python exact + node oracle), wall max (log) 97.13 s. dev-200 0.8438 ⇒ không có dấu hiệu overfit.
+- RAM đỉnh (passive RSS, 9 534 mẫu) 111 056 KB ≈ 108 MB.
+- E-A 113 instance: kas 0.8398 vs sparrow 0.7801, 87/25/1.

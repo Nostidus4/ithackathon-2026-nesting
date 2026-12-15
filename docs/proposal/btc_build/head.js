@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const PROP = path.join(__dirname, "..");   // docs/proposal
 const N = JSON.parse(fs.readFileSync(path.join(PROP, "numbers_v2.json"), "utf8"));
+N.eval_plan = N.eval_plan.replace("3 seed", "1 seed");
 const C2 = JSON.parse(fs.readFileSync(path.join(PROP, "computed_v2.json"), "utf8"));
 const FD = path.join(PROP, "fig_v2");
 const BODY = 24;       // 12 pt body text
@@ -26,7 +27,7 @@ function cite(keys) {
   const ns = keys.split(",").map(k => { k = k.trim(); if (!refIndex[k]) throw new Error("unknown ref " + k); cited.add(k); return refIndex[k]; });
   return "[" + ns.join(", ") + "]";
 }
-const FIG_ORDER = ["compose", "chain", "sweep", "ab", "pipeline", "timeline", "waterfall", "dashboard", "circles"];
+const FIG_ORDER = ["compose", "chain", "sweep", "ab", "pipeline", "timeline", "waterfall", "dashboard"];
 const TAB_ORDER = ["lit", "save", "ai", "sl", "gloss", "eb", "base", "infra", "elast", "neg", "final", "near", "plan", "prod", "appx"];
 const figNo = k => { const i = FIG_ORDER.indexOf(k); if (i < 0) throw new Error("fig " + k); return i + 1; };
 const tabNo = k => { const i = TAB_ORDER.indexOf(k); if (i < 0) throw new Error("tab " + k); return i + 1; };
