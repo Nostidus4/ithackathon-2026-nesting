@@ -9,7 +9,7 @@ export interface HoverInfo { item: number; kit: number; x: number; y: number }
 export interface LayoutCanvasHandle { fit(): void; zoomBy(f: number): void; flyTo(x: number, y: number, k?: number): void; frameStats(): number[] }
 interface Props {
   drawable: Drawable | null; store: ViewStore; theme: "light" | "dark"; colorBy: "kit" | "type";
-  highlightKit?: number | null; showBlocks?: boolean; outlineOnly?: boolean; outlineColor?: string; kitAlpha?: (kit: number) => number;
+  highlightKit?: number | null; accentKit?: number | null; negative?: boolean; showBlocks?: boolean; outlineOnly?: boolean; outlineColor?: string; kitAlpha?: (kit: number) => number;
   interactive?: boolean; onHover?: (h: HoverInfo | null) => void; onSelect?: (kit: number | null) => void; onStepKit?: (d: 1 | -1) => void;
   label: string; className?: string; reduceMotion?: boolean; bare?: boolean; ruler?: boolean;
 }
@@ -35,7 +35,7 @@ export const LayoutCanvas = forwardRef<LayoutCanvasHandle, Props>(function Layou
       const p = P.current; const t1 = performance.now();
       r.setDrawable(p.drawable);
       r.render({ view: store.get(), colorBy: p.colorBy, theme: p.theme, highlightKit: p.highlightKit ?? null, showBlocks: !!p.showBlocks,
-        outlineOnly: p.outlineOnly, outlineColor: p.outlineColor, kitAlpha: p.kitAlpha, hoverItem: hoverItem.current, fast: performance.now() - moving.current < 160 });
+        outlineOnly: p.outlineOnly, outlineColor: p.outlineColor, kitAlpha: p.kitAlpha, accentKit: p.accentKit ?? null, negative: !!p.negative, hoverItem: hoverItem.current, fast: performance.now() - moving.current < 160 });
       const fr = frames.current; fr.push(performance.now() - t1); if (fr.length > 600) fr.shift();
       void t0;
     });
@@ -48,11 +48,12 @@ export const LayoutCanvas = forwardRef<LayoutCanvasHandle, Props>(function Layou
       const b = box.getBoundingClientRect(); r.resize(b.width, b.height, Math.min(2.5, window.devicePixelRatio || 1)); schedule();
     });
     ro.observe(box);
-    const unsub = store.subscribe(() => { moving.current = performance.now(); schedule(); });
-    return () => { ro.disconnect(); unsub(); cancelAnimationFrame(raf.current); raf.current = 0; cancelAnimationFrame(anim.current); r.dispose(); R.current = null; };
+    let settle = 0;
+    const unsub = store.subscribe(() => { moving.current = performance.now(); schedule(); clearTimeout(settle); settle = window.setTimeout(schedule, 220); });
+    return () => { clearTimeout(settle); ro.disconnect(); unsub(); cancelAnimationFrame(raf.current); raf.current = 0; cancelAnimationFrame(anim.current); r.dispose(); R.current = null; };
   }, [store, schedule]);
 
-  useEffect(() => { schedule(); }, [drawable, props.theme, props.colorBy, props.highlightKit, props.showBlocks, props.outlineOnly, props.outlineColor, props.kitAlpha, schedule]);
+  useEffect(() => { schedule(); }, [drawable, props.theme, props.colorBy, props.highlightKit, props.showBlocks, props.outlineOnly, props.outlineColor, props.kitAlpha, props.accentKit, props.negative, schedule]);
 
   const rect = () => cv.current!.getBoundingClientRect();
   const tween = (to: View) => {

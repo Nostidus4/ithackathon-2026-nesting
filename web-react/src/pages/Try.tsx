@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, FileJson, TriangleAlert, Upload, XCircle } from "lucide-react";
 import { useApp } from "../lib/app";
-import { Page, PageHeader } from "../components/ds";
+import { Lede, Page } from "../components/ds";
 import { analyse } from "../lib/analyse";
 import { dataUrl, fmt } from "../lib/data";
 import { LayoutCanvas, type LayoutCanvasHandle } from "../viewer/LayoutCanvas";
@@ -38,23 +38,23 @@ export default function Try() {
   void dataUrl;
   const fatal = rep && rep.errors.length > 0;
   const checks = rep && !fatal ? [
-    { ok: rep.complete === rep.nKits && rep.nKits > 0, l: "Mỗi kit đủ số lượng mảnh", d: `${rep.complete} / ${rep.nKits} kit đủ mảnh`, list: rep.incomplete },
+    { ok: rep.complete === rep.nKits && rep.nKits > 0, l: "Mỗi bộ đủ số lượng mảnh", d: `${rep.complete} / ${rep.nKits} bộ đủ mảnh`, list: rep.incomplete },
     { ok: rep.oob.length === 0, l: "Mọi mảnh nằm trong tấm vải", d: rep.oob.length ? `${rep.oob.length}+ mảnh ngoài biên` : "mọi đỉnh trong biên", list: rep.oob },
     { ok: rep.unknown.length === 0, l: "Mọi piece_id có trong input", d: rep.unknown.length ? "có piece_id lạ" : "khớp", list: rep.unknown },
   ] : [];
   const drop = (which: 0 | 1, label: string) => (
-    <label className="group flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-surface p-6 text-center transition-colors hover:border-kas focus-within:border-kas"
+    <label className="group flex min-h-[150px] cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed border-[var(--line-strong)] p-6 text-center transition-colors hover:border-[var(--kas)] focus-within:border-[var(--kas)]"
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); readFile(e.dataTransfer.files?.[0], which); }}>
       <FileJson className="h-7 w-7 text-muted group-hover:text-kas" aria-hidden />
-      <span className="text-[15px] font-medium">{label}</span>
+      <span className="serif text-[20px] font-medium">{label}</span>
       <span className="text-xs text-muted">{names[which] || "Kéo thả hoặc bấm để chọn file .json"}</span>
       <input type="file" accept=".json,application/json" className="sr-only" onChange={(e) => readFile(e.target.files?.[0], which)} />
     </label>
   );
   return (
-    <Page className="space-y-5">
-      <PageHeader icon={Upload} title="Kiểm tra file" sub="Tải input và output JSON để xem bố cục ngay trong trình duyệt; dữ liệu không rời máy bạn." />
-      <Callout kind="warn"><b>Kiểm tra cơ bản:</b> số kit, đủ mảnh, nằm trong tấm vải. Chồng lấn, khe ≥ 1 mm do <b>checker của ban tổ chức</b> quyết định.</Callout>
+    <Page className="space-y-6">
+      <div className="mb-8"><Lede kicker="Tối ưu sơ đồ · kiểm tra file" title={<>Thả đề bài và nghiệm vào đây, xem sơ đồ <em>ngay trong trình duyệt</em>.</>} dek="Tải input và output JSON; dữ liệu không rời máy bạn." /></div>
+      <Callout kind="warn"><b>Kiểm tra cơ bản:</b> số bộ, đủ mảnh, nằm trong tấm vải. Chồng lấn, khe ≥ 1 mm do <b>checker của ban tổ chức</b> quyết định.</Callout>
       <div className="grid gap-4 sm:grid-cols-2">{drop(0, "Input JSON (đề bài)")}{drop(1, "Output JSON (nghiệm)")}</div>
       <div className="flex flex-wrap items-center gap-3"><button className="btn btn-primary" onClick={sample}><Upload className="h-4 w-4" />Dùng ví dụ set_000278</button>
         <span className="text-sm text-muted">Nạp sẵn đề bài và nghiệm KAS của set_000278 để xem kết quả mẫu.</span></div>
@@ -63,17 +63,17 @@ export default function Try() {
       {rep && !fatal && (
         <>
           <section className="card overflow-hidden" aria-label="Bố cục tải lên">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5"><p className="tnum text-sm"><b>{rep.nKits}</b> kit · UB {rep.ub} · n/UB <b>{fmt(rep.nKits / Math.max(1, rep.ub))}</b> · xmax {rep.xmax.toFixed(0)} mm · mật độ {fmt((rep.complete * rep.areaKit) / (rep.xmax * rep.dr.W))}</p>
-              <Seg label="Tô màu" value={colorBy} onChange={setColorBy} options={[{ v: "kit", l: "Theo kit" }, { v: "type", l: "Theo loại" }]} /></div>
-            <div className="grid-bg h-[300px] sm:h-[380px]"><LayoutCanvas ref={handle} drawable={rep.dr} store={store} theme={theme} colorBy={colorBy} highlightKit={sel} onSelect={setSel} reduceMotion={reduceMotion} label={`Bố cục tải lên: ${rep.nKits} kit`} /></div>
+            <div className="flex flex-wrap items-center justify-between gap-2 py-2.5"><p className="tnum text-sm"><b>{rep.nKits}</b> bộ · UB {rep.ub} · n/UB <b>{fmt(rep.nKits / Math.max(1, rep.ub))}</b> · xmax {rep.xmax.toFixed(1)} mm · đuôi thừa {(rep.dr.L - rep.xmax).toFixed(1)} mm · mật độ {fmt((rep.complete * rep.areaKit) / (rep.xmax * rep.dr.W))}</p>
+              <Seg label="Tô màu" value={colorBy} onChange={setColorBy} options={[{ v: "kit", l: "Theo bộ" }, { v: "type", l: "Theo loại" }]} /></div>
+            <div className="grid-bg h-[300px] sm:h-[380px]"><LayoutCanvas ref={handle} drawable={rep.dr} store={store} theme={theme} colorBy={colorBy} highlightKit={sel} onSelect={setSel} reduceMotion={reduceMotion} label={`Bố cục tải lên: ${rep.nKits} bộ`} /></div>
           </section>
-          <section aria-label="Kết quả kiểm tra"><h2 className="label-xs mb-3">Danh sách kiểm tra</h2>
-            <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+          <section aria-label="Kết quả kiểm tra"><h2 className="serif mb-3 text-[24px] font-medium">Danh sách kiểm tra</h2>
+            <ul className="divide-y divide-line border-y-2 border-y-[var(--ink)]">
               {checks.map((c) => (
-                <li key={c.l} className="flex gap-3 p-4">{c.ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-good" aria-hidden /> : <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-bad" aria-hidden />}
+                <li key={c.l} className="flex gap-3 py-4">{c.ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-kas" aria-hidden /> : <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-bad" aria-hidden />}
                   <div><p className={cn("font-medium", !c.ok && "text-bad")}>{c.l}<span className="sr-only">{c.ok ? ": đạt" : ": không đạt"}</span></p><p className="text-sm text-muted">{c.d}</p>
                     {c.list.map((x) => <p key={x} className="mt-1 flex items-center gap-1.5 text-sm text-bad"><TriangleAlert className="h-3.5 w-3.5" aria-hidden />{x}</p>)}</div></li>))}
-              <li className="flex gap-3 p-4"><TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden /><div><p className="font-medium">Chồng lấn, khe ≥ 1 mm, tính cứng thể</p><p className="text-sm text-muted">Chưa kiểm tra ở đây. Dùng checker chính thức.</p></div></li>
+              <li className="flex gap-3 py-4"><TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden /><div><p className="font-medium">Chồng lấn, khe ≥ 1 mm, tính cứng thể</p><p className="text-sm text-muted">Chưa kiểm tra ở đây. Dùng checker chính thức.</p></div></li>
             </ul></section>
         </>
       )}

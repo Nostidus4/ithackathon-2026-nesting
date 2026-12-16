@@ -32,9 +32,9 @@ export function SplitCompare({ a, b, store, la, lb, mode, height }: { a: Drawabl
       </div>
       <Tag color="var(--kas)">{la}</Tag><Tag color="var(--rival-fill)" right>{lb}</Tag>
       <div className="absolute inset-y-0 z-10 w-0" style={{ left: `${pct}%` }}>
-        <div className="absolute inset-y-0 -left-px w-0.5" style={{ background: "var(--text)", opacity: 0.75 }} />
+        <div className="absolute inset-y-0 -left-px w-0.5" style={{ background: "var(--text)" }} />
         <div role="slider" tabIndex={0} aria-label="Vị trí thanh chia KAS | sparrow" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}
-          className="absolute top-1/2 grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center rounded-full border border-line-strong bg-surface text-fg shadow-lg"
+          className="absolute top-1/2 grid h-10 w-7 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center bg-[var(--ink)] text-[var(--bg)]"
           onPointerDown={(e) => { drag.current = true; e.currentTarget.setPointerCapture(e.pointerId); }}
           onPointerMove={(e) => { if (drag.current) setFrom(e.clientX); }}
           onPointerUp={() => { drag.current = false; }} onPointerCancel={() => { drag.current = false; }}
@@ -48,8 +48,8 @@ export function SplitCompare({ a, b, store, la, lb, mode, height }: { a: Drawabl
 
 function Tag({ children, color, right }: { children: React.ReactNode; color: string; right?: boolean }) {
   return (
-    <span className={cn("pointer-events-none absolute top-3 z-[5] inline-flex items-center gap-1.5 rounded-md border border-line bg-surface/95 px-2 py-1 text-[12px] font-medium shadow-sm backdrop-blur", right ? "right-3" : "left-3")}>
-      <i className="h-2 w-2 rounded-full" style={{ background: color }} />{children}
+    <span className={cn("pointer-events-none absolute top-1 z-[5] inline-flex items-center gap-1.5 bg-[var(--bg)] px-2 py-0.5 text-[12.5px] font-semibold", right ? "right-1" : "left-1")}>
+      <i className="h-2.5 w-2.5" style={{ background: color }} />{children}
     </span>
   );
 }

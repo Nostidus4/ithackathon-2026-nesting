@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSummary, } from "./lib/data";
 import { useRoute, go } from "./route";
 import { Ctx, useReducedMotion, useThemeState } from "./lib/app";
-import { OPT_ROUTES, OptimiseNav, Sidebar, TopBar } from "./components/TopBar";
+import { OPT_ROUTES, OptimiseNav, TopBar } from "./components/TopBar";
 import { EvidenceDrawer } from "./components/EvidenceDrawer";
 import { CommandPalette } from "./components/CommandPalette";
 import { TipProvider } from "./components/ui/tooltip";
@@ -21,10 +21,9 @@ const KNOWN = ["", "compare", "viewer", "insights", "try", "forecast", "business
 
 function PageSkeleton() {
   return (
-    <div className="mx-auto max-w-[1280px] space-y-5 px-4 py-8 md:px-8" aria-busy="true" aria-label="Đang tải">
-      <Skeleton className="h-8 w-1/3" /><Skeleton className="h-4 w-1/2" />
-      <Skeleton className="h-[340px] w-full" />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36" />)}</div>
+    <div className="mx-auto max-w-[1240px] space-y-5 px-4 py-10 md:px-10" aria-busy="true" aria-label="Đang tải">
+      <Skeleton className="h-4 w-40" /><Skeleton className="h-14 w-2/3" /><Skeleton className="h-5 w-1/2" />
+      <Skeleton className="h-[320px] w-full" />
     </div>
   );
 }
@@ -71,11 +70,10 @@ export default function App() {
       {ctx ? (
         <Ctx.Provider value={ctx}>
           <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">Bỏ qua điều hướng</a>
-          <div className="relative min-h-dvh md:pl-16 lg:pl-[232px]">
-          <Sidebar page={page === "404" ? "" : page} />
+          <div className="relative min-h-dvh">
           <TopBar page={page === "404" ? "" : page} title={names[page]} />
           {OPT_ROUTES.includes(page) && <OptimiseNav page={page} />}
-          <main id="main" className={page === "viewer" ? "" : "pb-20 md:pb-0"}>
+          <main id="main" className={page === "viewer" ? "" : "pb-16 lg:pb-0"}>
             <Suspense fallback={<PageSkeleton />}>
               {page === "" && <Overview />}
               {page === "forecast" && <Forecast />}
@@ -94,7 +92,7 @@ export default function App() {
         </Ctx.Provider>
       ) : (
         <>
-          <div className="h-14 border-b border-line" />
+          <div className="h-[62px] border-b border-[var(--ink)] border-t-[5px] border-t-[var(--ink)]" />
           <main id="main">
             {error ? <div className="mx-auto max-w-xl px-6 py-24"><Callout kind="warn">Không tải được dữ liệu ({error}). Hãy mở trang qua HTTP (không mở trực tiếp bằng file://).</Callout></div> : <PageSkeleton />}
           </main>

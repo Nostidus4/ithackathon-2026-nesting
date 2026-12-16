@@ -24,10 +24,10 @@ export function Minimap({ drawable, store, theme, main }: { drawable: Drawable |
     store.set({ ...store.get(), cx: Math.min(L, Math.max(0, x)), cy: Math.min(W, Math.max(0, y)) });
   };
   return (
-    <div ref={box} className="relative h-[52px] w-[168px] cursor-pointer overflow-hidden rounded-lg border border-line bg-surface/95 shadow-md backdrop-blur"
+    <div ref={box} className="relative h-[52px] w-[168px] cursor-pointer overflow-hidden border border-[var(--ink)] bg-[var(--bg)]"
       onPointerDown={(e) => { (e.currentTarget as Element).setPointerCapture(e.pointerId); move(e); }} onPointerMove={move} role="img" aria-label="Bản đồ thu nhỏ của tấm vải">
       <LayoutCanvas drawable={drawable} store={mini} theme={theme} colorBy="kit" interactive={false} bare label="Bản đồ thu nhỏ" />
-      {sc > 0 && <div className="pointer-events-none absolute rounded-[3px] border-2 border-kas bg-kas/10" style={{ left: rect.left, top: rect.top, width: Math.max(4, rect.width), height: Math.max(4, rect.height) }} />}
+      {sc > 0 && <div className="pointer-events-none absolute border-2 border-[var(--kas)]" style={{ left: rect.left, top: rect.top, width: Math.max(4, rect.width), height: Math.max(4, rect.height) }} />}
     </div>
   );
 }

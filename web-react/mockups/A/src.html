@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KAS Marker Bench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ws:#151719; --ws2:#1b1e21; --panel:#1f2226; --panel2:#24282c; --line:#2f3439; --line2:#3a4046;
+  --ink:#d7d9d6; --dim:#8a9096; --faint:#5d646b;
+  --chalk:#f0cf4a; --chalk-d:#b79a2a; --red:#e2553f; --ok:#8fc98a;
+  --muslin:#e6e0d2; --muslin2:#ddd6c5; --seam:#33302a;
+  --mono:"IBM Plex Mono",ui-monospace,monospace; --sans:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--ws);color:var(--ink);font:13px/1.35 var(--sans);-webkit-font-smoothing:antialiased}
+.num,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ---------- app frame ---------- */
+.app{display:grid;grid-template-columns:44px 1fr 340px;grid-template-rows:38px 1fr 26px;height:900px;min-height:900px}
+.menubar{grid-column:1/-1;display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:var(--ws2)}
+.brand{display:flex;align-items:center;gap:9px;padding:0 14px 0 12px;border-right:1px solid var(--line);font-family:var(--mono);font-weight:600;letter-spacing:.02em}
+.brand svg{display:block}
+.brand small{font-weight:400;color:var(--dim)}
+.tabs{display:flex}
+.tabs a{display:flex;align-items:center;padding:0 16px;color:var(--dim);text-decoration:none;border-right:1px solid var(--line);font-size:13.5px}
+.tabs a.on{color:var(--ink);background:var(--ws);box-shadow:inset 0 2px 0 var(--chalk);}
+.file{margin-left:auto;display:flex;align-items:center;gap:18px;padding:0 14px;font-family:var(--mono);font-size:12px;color:var(--dim)}
+.file b{color:var(--ink);font-weight:500}
+.ok{color:var(--ok)}
+.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:7px;vertical-align:1px}
+
+.tools{grid-row:2;border-right:1px solid var(--line);background:var(--ws2);display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:2px}
+.tool{width:32px;height:32px;display:grid;place-items:center;color:var(--dim);border-radius:3px}
+.tool.on{background:#2c2f24;color:var(--chalk);outline:1px solid #4a4526}
+.tool svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.4}
+.tools hr{width:22px;border:0;border-top:1px solid var(--line);margin:6px 0}
+
+/* ---------- workspace ---------- */
+.work{grid-row:2;display:grid;grid-template-rows:auto 22px 1fr;min-width:0;background:var(--ws)}
+.overview{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding:10px 14px 10px 36px;border-bottom:1px solid var(--line)}
+.overview .cap{font-family:var(--mono);font-size:11px;color:var(--dim);line-height:1.5}
+.overview .cap b{color:var(--ink);font-weight:500}
+.mini{position:relative;height:48px}
+.mini svg{position:absolute;inset:0;width:100%;height:100%}
+.mini .vp{position:absolute;top:-3px;bottom:-3px;border:1.5px solid var(--chalk);background:rgba(240,207,74,.06)}
+.rulerwrap{display:grid;grid-template-columns:22px 1fr}
+.corner{border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--ws2);font:9px var(--mono);color:var(--faint);display:grid;place-items:center}
+.ruler{background:var(--ws2);border-bottom:1px solid var(--line);position:relative;overflow:hidden}
+.ruler svg{position:absolute;inset:0;width:100%;height:100%}
+.canvasrow{display:grid;grid-template-columns:22px 1fr;min-height:0}
+.vruler{background:var(--ws2);border-right:1px solid var(--line);position:relative;overflow:hidden}
+.vruler svg{position:absolute;inset:0;width:100%;height:100%}
+.canvas{position:relative;overflow:hidden;
+  background-color:var(--ws);
+  background-image:radial-gradient(circle, #24282c 1px, transparent 1.2px);background-size:16px 16px;background-position:-1px -1px}
+.canvas > svg.mk{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:14px;bottom:12px;display:flex;gap:8px;font:11px var(--mono)}
+.hud span{background:rgba(21,23,25,.86);border:1px solid var(--line2);padding:4px 8px;color:var(--dim)}
+.hud b{color:var(--ink);font-weight:500}
+.callout{position:absolute;font:11px var(--mono);color:#111;background:var(--chalk);padding:3px 7px;white-space:nowrap}
+.callout::after{content:"";position:absolute;left:-1px;top:100%;width:1px;height:26px;background:var(--chalk)}
+
+/* marker drawing */
+svg.mk .sheet{fill:var(--muslin)}
+svg.mk .sheet-tex{pointer-events:none}
+svg.mk .used{fill:none}
+svg.mk .p{stroke:var(--seam);stroke-width:.9;vector-effect:non-scaling-stroke;fill-opacity:.5}
+svg.mk .k0{fill:#3d5a80} svg.mk .k1{fill:#a65a3c} svg.mk .k2{fill:#6e8b5e} svg.mk .k3{fill:#8a6c9e}
+svg.mk .k4{fill:#8f8a74} svg.mk .k5{fill:#4f8a8b} svg.mk .k6{fill:#9b4f5f} svg.mk .k7{fill:#7a7f45} svg.mk .k8{fill:#5f6f94}
+svg.mk .p.sel{fill:var(--chalk);fill-opacity:.92;stroke:#1a1608;stroke-width:1.5}
+svg.mk .grain line{stroke:#1c1a16;stroke-width:.9;vector-effect:non-scaling-stroke;stroke-opacity:.75;marker-start:url(#ga);marker-end:url(#gb)}
+svg.mk .xmax{stroke:var(--red);stroke-width:1.2;vector-effect:non-scaling-stroke;stroke-dasharray:5 3}
+.mini svg.mk .grain{display:none}
+.mini svg.mk .p{stroke-width:.35;fill-opacity:.7}
+.mini svg.mk .p.sel{stroke-width:.5;fill-opacity:1}
+
+/* ---------- inspector ---------- */
+.insp{grid-row:2;border-left:1px solid var(--line);background:var(--panel);overflow:hidden;display:flex;flex-direction:column}
+.sec{border-bottom:1px solid var(--line)}
+.sec > h3{display:flex;align-items:center;gap:8px;font:500 12.5px var(--sans);color:var(--ink);padding:9px 14px 7px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.sec > h3 i{font-style:normal;color:var(--faint);font-family:var(--mono);font-size:10.5px;margin-left:auto;font-weight:400}
+.sec > h3::before{content:"";width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--dim)}
+.rows{padding:5px 14px 7px}
+.r{display:grid;grid-template-columns:1fr auto;align-items:baseline;padding:3px 0;gap:10px}
+.r > span{color:var(--dim)}
+.r > b{font:500 13px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+.r > b u{text-decoration:none;color:var(--faint);font-weight:400;margin-left:3px}
+.big{display:flex;align-items:baseline;gap:10px;padding:10px 14px 2px}
+.big .v{font:500 36px/1 var(--mono);color:var(--chalk);letter-spacing:-.02em}
+.big .u{font:13px var(--mono);color:var(--dim)}
+.bar{height:6px;background:#2b2f33;position:relative;margin:8px 0 2px}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--chalk)}
+.bar s{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--ink)}
+.scale{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--faint)}
+.hist{display:flex;align-items:flex-end;gap:1px;height:28px;margin-top:4px}
+.hist i{flex:1;background:#4a4f55}
+.hist i.hi{background:var(--chalk-d)}
+.delta{color:var(--chalk)}
+.check{display:grid;grid-template-columns:repeat(70,1fr);gap:1px;margin-top:6px}
+.check i{aspect-ratio:1;background:#5f8f5c}
+.check i.fr{background:#7fb07a}
+
+.layers{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;padding-top:3px}
+.layers span{height:22px;display:grid;place-items:center;font:11px var(--mono);color:#111;opacity:.85;cursor:pointer}
+.layers span.on{outline:2px solid var(--chalk);outline-offset:1px;opacity:1}
+.status{grid-column:1/-1;display:flex;align-items:center;gap:22px;padding:0 12px;border-top:1px solid var(--line);background:var(--ws2);font:11px var(--mono);color:var(--dim)}
+.status b{color:var(--ink);font-weight:500}
+.status .sp{margin-left:auto}
+
+/* ---------- below-the-fold strip ---------- */
+.strip{border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 440px;background:var(--ws)}
+.pane{border-right:1px solid var(--line)}
+.pane:last-child{border-right:0;background:var(--panel)}
+.pane > header{display:flex;align-items:center;gap:10px;height:34px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--ws2);font-size:13px}
+.pane > header .tabx{padding:0 0 0 0;color:var(--ink)}
+.pane > header small{font:11px var(--mono);color:var(--faint);margin-left:auto}
+.plot{padding:18px 24px 20px 14px}
+.plot svg{display:block;width:100%;height:auto}
+.plot .lg{display:flex;gap:22px;font:11.5px var(--mono);color:var(--dim);padding:0 0 10px 54px}
+.plot .lg i{display:inline-block;width:18px;height:0;border-top:2px solid var(--chalk);vertical-align:3px;margin-right:7px}
+.plot .lg i.sp{border-top:2px dashed #8a9096}
+.form{padding:14px 16px}
+.f{display:grid;grid-template-columns:1fr 150px;align-items:center;gap:10px;padding:5px 0}
+.f label{color:var(--dim)}
+.field{display:flex;align-items:center;background:var(--ws);border:1px solid var(--line2);height:28px}
+.field input{all:unset;flex:1;min-width:0;padding:0 8px;font:500 13px var(--mono);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+.field em{font:normal 11px var(--mono);color:var(--faint);padding:0 8px;border-left:1px solid var(--line)}
+.field:focus-within{border-color:var(--chalk)}
+.f input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--chalk);height:14px}
+.out{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.out .big{padding:6px 0 4px}
+.note{font:11px var(--mono);color:var(--faint);margin-top:8px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="menubar">
+    <div class="brand">
+      <svg width="20" height="20" viewBox="0 0 20 20"><rect x="1" y="5" width="18" height="10" fill="none" stroke="#f0cf4a" stroke-width="1.4"/><path d="M4 5v10M9 5l3 10M15 5v10" stroke="#f0cf4a" stroke-width="1.2"/></svg>
+      KAS<small>marker</small>
+    </div>
+    <nav class="tabs">
+      <a class="on" href="#">Tổng quan</a><a href="#">Tối ưu sơ đồ</a><a href="#">Dự báo tiêu hao</a><a href="#">Doanh nghiệp</a><a href="#">Kiểm chứng</a>
+    </nav>
+    <div class="file"><span><b>set_000278</b>.mrk · 30 chi tiết/kit · 13 loại</span><span class="ok">Hợp lệ · 0 chồng lấn</span></div>
+  </div>
+
+  <aside class="tools" aria-label="Công cụ">
+    <div class="tool on" title="Chọn"><svg viewBox="0 0 18 18"><path d="M4 2l10 7-4.5 1 2.5 5-2 1-2.5-5L4 14z"/></svg></div>
+    <div class="tool" title="Phóng"><svg viewBox="0 0 18 18"><circle cx="8" cy="8" r="5"/><path d="M12 12l4 4M6 8h4M8 6v4"/></svg></div>
+    <div class="tool" title="Đo"><svg viewBox="0 0 18 18"><path d="M2 12L12 2l4 4L6 16z"/><path d="M5 9l1.5 1.5M7.5 6.5L9 8M10 4l1.5 1.5"/></svg></div>
+    <hr>
+    <div class="tool" title="Canh sợi"><svg viewBox="0 0 18 18"><path d="M9 2v14M6 5l3-3 3 3M6 13l3 3 3-3"/></svg></div>
+    <div class="tool" title="Xoay 180°"><svg viewBox="0 0 18 18"><path d="M14 9a5 5 0 1 1-2-4"/><path d="M12 2v3h3"/></svg></div>
+    <div class="tool" title="Lớp kit"><svg viewBox="0 0 18 18"><path d="M9 3l7 4-7 4-7-4z"/><path d="M2 11l7 4 7-4"/></svg></div>
+    <hr>
+    <div class="tool" title="Phát lại"><svg viewBox="0 0 18 18"><path d="M5 3l10 6-10 6z"/></svg></div>
+  </aside>
+
+  <main class="work">
+    <div class="overview">
+      <div class="cap"><b>Sơ đồ</b><br>6000 × 1500</div>
+      <div class="mini" id="mini"><div class="vp" id="vp"></div></div>
+      <div class="cap" style="text-align:right"><b class="num">19 / 21</b> kit<br>t = 97,0 s</div>
+    </div>
+    <div class="rulerwrap"><div class="corner">mm</div><div class="ruler" id="hr"></div></div>
+    <div class="canvasrow">
+      <div class="vruler" id="vr"></div>
+      <div class="canvas" id="canvas">
+        {{LAYOUT kas_new_s0 grain=1}}
+        <div class="callout" id="co"></div>
+        <div class="hud"><span>Thu phóng <b>1 : 2,1</b></span><span>Mũi tên = canh sợi chi tiết</span><span style="color:#e2553f">┊ chiều dài dùng <b style="color:#e2553f">5996,5 mm</b></span></div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="insp">
+    <section class="sec"><h3>Sơ đồ này <i>kas · 100 s</i></h3>
+      <div class="big"><span class="v num">0,905</span><span class="u">n/UB · 19 trên trần 21</span></div>
+      <div class="rows">
+        <div class="r"><span>Mật độ dùng vải</span><b>86,4<u>%</u></b></div>
+        <div class="r"><span>Đuôi vải thừa</span><b>3,5<u>mm</u></b></div>
+        <div class="r"><span>Chi tiết đã xếp</span><b>570<u>/570</u></b></div>
+        <div class="r"><span>Thời gian giải</span><b>97,0<u>/100 s</u></b></div>
+        <div class="r"><span>sparrow, cùng tấm vải</span><b>18<u>kit · 123,6 s</u></b></div>
+      </div>
+    </section>
+    <section class="sec"><h3>Kiểm định trên dữ liệu mới <i>fresh-150</i></h3>
+      <div class="big"><span class="v num">0,845</span><span class="u">n/UB trung bình</span></div>
+      <div class="rows">
+        <div class="hist" id="hist"></div>
+        <div class="scale"><span>0,70</span><span>CI95 [0,841 – 0,849]</span><span>0,95</span></div>
+        <div class="r" style="margin-top:6px"><span>Vải/bộ so với sparrow</span><b class="delta">−7,7<u>%</u></b></div>
+        <div class="r"><span>… khi buộc canh sợi 0/180°</span><b class="delta">−2,9<u>%</u></b></div>
+      </div>
+    </section>
+    <section class="sec"><h3>Dự báo số bộ <i>2 bước · t = 5 s</i></h3>
+      <div class="rows">
+        <div class="r"><span>Đúng chính xác số bộ</span><b>82<u>% · CI [76; 88]</u></b></div>
+        <div class="bar"><i style="width:82%"></i><s style="left:66%" title="hằng số 66%"></s></div>
+        <div class="scale"><span>0</span><span>│ hằng số 66%</span><span>100%</span></div>
+        <div class="r"><span>Sai số lượng vải (MAPE)</span><b>1,06<u>%</u></b></div>
+      </div>
+    </section>
+    <section class="sec"><h3>Độ tin cậy <i>eval-200 + fresh-150</i></h3>
+      <div class="rows">
+        <div class="r"><span>Nghiệm không hợp lệ</span><b style="color:var(--ok)">0<u>/ 350 lượt</u></b></div>
+        <div class="check" id="check"></div>
+        <div class="r" style="margin-top:6px"><span>Wall tối đa</span><b>97,7<u>/100 s</u></b></div>
+      </div>
+    </section>
+    <section class="sec"><h3>Lớp · 19 kit <i>bấm để chọn</i></h3>
+      <div class="rows"><div class="layers" id="layers"></div></div>
+    </section>
+    <section class="sec" style="border-bottom:0"><h3>Hoàn vốn <i>s = 1 % · thận trọng</i></h3>
+      <div class="rows"><div class="r"><span>Vốn 55 tr đ · tiết kiệm 40 tr đ/tháng</span><b class="delta">≈ 42<u>ngày</u></b></div></div>
+    </section>
+  </aside>
+
+  <footer class="status">
+    <span>x <b id="sx">1 214,6</b> y <b id="sy">  842,0</b> mm</span>
+    <span>Lớp: <b>19 kit</b> · chọn: <b id="selk">kit</b></span>
+    <span>Ràng buộc: khe 0,5 mm · xoay tự do</span>
+    <span class="sp">Dữ liệu 16/12/2026 · summary.json</span>
+  </footer>
+</div>
+
+<!-- ======================= below the fold: one chart + ROI in this style ======================= -->
+<section class="strip">
+  <div class="pane">
+    <header><span class="tabx">Đồ thị · n/UB theo ngân sách thời gian</span><small>30 bộ · cùng máy · 8 luồng</small></header>
+    <div class="plot">
+      <div class="lg"><span><i></i>kas</span><span><i class="sp"></i>sparrow</span><span style="margin-left:auto">thắng/hoà/thua trên 30 bộ ở mỗi mốc</span></div>
+      <svg id="chart" viewBox="0 0 900 300"></svg>
+    </div>
+  </div>
+  <div class="pane">
+    <header><span class="tabx">Máy tính hoàn vốn</span><small>business.defaults</small></header>
+    <div class="form">
+      <div class="f"><label for="V">Vải cắt mỗi tháng</label><div class="field"><input id="V" value="100 000"><em>m</em></div></div>
+      <div class="f"><label for="P">Giá vải</label><div class="field"><input id="P" value="40 000"><em>đ/m</em></div></div>
+      <div class="f"><label for="S">Tỷ lệ vải tiết kiệm s</label><div class="field"><input id="S" value="1,0"><em>%</em></div>
+        <input type="range" id="Sr" min="0.5" max="7.7" step="0.1" value="1"></div>
+      <div class="out">
+        <div class="big"><span class="v num" id="pb">42</span><span class="u">ngày hoàn vốn</span></div>
+        <div class="r"><span>Tiết kiệm / tháng</span><b id="sav">40,0<u>tr đ</u></b></div>
+        <div class="r"><span>Chi phí tiền mặt / tháng</span><b>0,75<u>tr đ</u></b></div>
+        <div class="r"><span>Vốn ban đầu</span><b>55,0<u>tr đ</u></b></div>
+        <p class="note">hoàn vốn = vốn ÷ ((tiết kiệm − chi phí tiền mặt) ÷ 30)</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+const D = {{DATA}};
+const NS = "http://www.w3.org/2000/svg";
+const el = (t, a = {}, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+const vi = (x, d = 0) => x.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+// ----- texture + grain markers inside the main marker svg
+const main = document.querySelector("#canvas > svg.mk");
+const defs = el("defs");
+defs.innerHTML = `
+ <pattern id="tw" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-62)"><rect width="7" height="7" fill="#e6e0d2"/><line x1="0" y1="0" x2="0" y2="7" stroke="#c9c0aa" stroke-width="2.2" stroke-opacity=".38"/></pattern>
+ <marker id="ga" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M10 1L1 5l9 4" fill="none" stroke="#1c1a16" stroke-width="1.4"/></marker>
+ <marker id="gb" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1l9 4-9 4" fill="none" stroke="#1c1a16" stroke-width="1.4"/></marker>`;
+main.prepend(defs);
+main.querySelector(".sheet").setAttribute("fill", "url(#tw)");
+
+// ----- minimap = clone of the same marker
+const mini = document.getElementById("mini");
+const mclone = main.cloneNode(true); mclone.querySelector("defs").remove(); mclone.querySelector(".sheet").removeAttribute("fill");
+mclone.setAttribute("viewBox", "0 0 6000 1500"); mclone.setAttribute("preserveAspectRatio", "none"); mini.prepend(mclone);
+
+// ----- main viewport: fit full height, show x0..x0+w
+const cv = document.getElementById("canvas");
+const pad = 70; let X0 = 0, SEL = 0;
+function layout() {
+  const r = cv.getBoundingClientRect();
+  const s = r.height / (1500 + 2 * pad); const wmm = r.width / s; X0 = 6000 + 150 - wmm;
+  main.setAttribute("viewBox", `${X0} ${-pad} ${wmm} ${1500 + 2 * pad}`); main.setAttribute("preserveAspectRatio", "xMinYMin meet");
+  const mr = mini.getBoundingClientRect();
+  const vp = document.getElementById("vp"); vp.style.left = (X0 / 6000 * mr.width) + "px"; vp.style.width = (Math.min(wmm, 6000 - X0) / 6000 * mr.width) + "px";
+  // rulers
+  const hr = document.getElementById("hr"), vr = document.getElementById("vr");
+  const H = el("svg"), V = el("svg");
+  for (let mm = Math.ceil(X0 / 10) * 10; mm <= X0 + wmm; mm += 10) {
+    const x = (mm - X0) * s, big = mm % 100 === 0, mid = mm % 50 === 0;
+    H.append(el("line", { x1: x, x2: x, y1: big ? 6 : mid ? 13 : 17, y2: 22, stroke: big ? "#8a9096" : "#4a5056", "stroke-width": 1 }));
+    if (mm % 100 === 0) H.append(el("text", { x: x + 3, y: 10, fill: mm % 500 === 0 ? "#d7d9d6" : "#8a9096", "font-size": 9.5, "font-family": "IBM Plex Mono" }, mm));
+  }
+  for (let mm = 0; mm <= 1500; mm += 10) {
+    const y = (pad + 1500 - mm) * s, big = mm % 100 === 0, mid = mm % 50 === 0;
+    V.append(el("line", { y1: y, y2: y, x1: big ? 6 : mid ? 13 : 17, x2: 22, stroke: big ? "#8a9096" : "#4a5056" }));
+    if (big && mm % 300 === 0) V.append(el("text", { x: 11, y: y - 3, fill: "#8a9096", "font-size": 9.5, "font-family": "IBM Plex Mono", transform: `rotate(-90 11 ${y - 3})` }, mm));
+  }
+  // fabric edge marks on ruler
+  hr.replaceChildren(H); vr.replaceChildren(V);
+  // select the kit whose largest piece sits nearest the middle of the view; highlight it in both canvases
+  let best = null; for (const p of main.querySelectorAll(".p")) { const b = p.getBBox(); const a = b.width * b.height; const cx = b.x + b.width / 2;
+    if (a > 40000 && cx > X0 + wmm * .35 && cx < X0 + wmm * .6 && b.y > 250 && (!best || a > best.a)) best = { a, b, kit: p.dataset.kit }; }
+  if (best) { SEL = best.kit; document.querySelectorAll(".p.sel").forEach((p) => p.classList.remove("sel"));
+    document.querySelectorAll(`.p[data-kit="${SEL}"]`).forEach((p) => p.classList.add("sel"));
+    const co = document.getElementById("co"); co.textContent = `kit ${SEL} · 30 chi tiết · đã chọn`; co.style.left = ((best.b.x + best.b.width / 2 - X0) * s) + "px"; co.style.top = ((best.b.y + pad) * s - 34) + "px";
+    document.getElementById("selk").textContent = "kit " + SEL; }
+  // CAD dimension lines (mm user space): sheet width at right edge, tail gap
+  main.querySelector(".dims")?.remove(); const g = el("g", { class: "dims" }); const k = 1 / s;
+  const dim = { stroke: "#9aa1a8", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }, tx = { fill: "#c9cdd1", "font-size": 11 * k, "font-family": "IBM Plex Mono" };
+  const xd = 6000 + 60; g.append(el("line", { x1: 6000 + 12, x2: xd + 12, y1: 0, y2: 0, ...dim }), el("line", { x1: 6000 + 12, x2: xd + 12, y1: 1500, y2: 1500, ...dim }), el("line", { x1: xd, x2: xd, y1: 0, y2: 1500, ...dim }));
+  g.append(el("path", { d: `M${xd - 5 * k} ${14 * k}L${xd} 0L${xd + 5 * k} ${14 * k}M${xd - 5 * k} ${1500 - 14 * k}L${xd} 1500L${xd + 5 * k} ${1500 - 14 * k}`, fill: "none", ...dim }));
+  const t = el("text", { x: xd + 16 * k, y: 750, "text-anchor": "middle", transform: `rotate(90 ${xd + 16 * k} 750)`, ...tx }, "1 500,0 mm"); g.append(t);
+  const tl = el("text", { x: D.hero.xmax - 8 * k, y: -14 * k, "text-anchor": "end", ...tx, fill: "#e2553f" }, `đuôi thừa ${vi(D.hero.tail, 1)} mm ⟶`); g.append(tl);
+  g.append(el("line", { x1: D.hero.xmax, x2: D.hero.xmax, y1: -30 * k, y2: 0, stroke: "#e2553f", "vector-effect": "non-scaling-stroke" }), el("line", { x1: 6000, x2: 6000, y1: -30 * k, y2: 0, stroke: "#9aa1a8", "vector-effect": "non-scaling-stroke" }));
+  main.append(g);
+}
+layout(); addEventListener("resize", layout);
+const KC = ["#3d5a80","#a65a3c","#6e8b5e","#8a6c9e","#8f8a74","#4f8a8b","#9b4f5f","#7a7f45","#5f6f94"];
+const lay = document.getElementById("layers");
+for (let k = 1; k <= D.hero.n; k++) { const b = document.createElement("span"); b.textContent = k; b.style.background = KC[k % 9]; b.style.color = "#f3efe6"; if (String(k) === String(SEL)) { b.className = "on"; b.style.background = "#f0cf4a"; b.style.color = "#111"; } lay.append(b); }
+cv.addEventListener("mousemove", (e) => { const r = cv.getBoundingClientRect(); const s = r.height / (1500 + 2 * pad);
+  document.getElementById("sx").textContent = vi(X0 + (e.clientX - r.left) / s, 1); document.getElementById("sy").textContent = vi(1500 + pad - (e.clientY - r.top) / s, 1); });
+
+// ----- inspector mini charts (real data)
+const hm = Math.max(...D.fresh.hist.b); const hEl = document.getElementById("hist");
+D.fresh.hist.b.forEach((c, i) => { const v = D.fresh.hist.lo + (i + .5) * (D.fresh.hist.hi - D.fresh.hist.lo) / D.fresh.hist.b.length; const b = document.createElement("i"); b.style.height = (c / hm * 100) + "%"; if (Math.abs(v - D.fresh.nub) < .006) b.className = "hi"; hEl.append(b); });
+const ck = document.getElementById("check"); for (let i = 0; i < D.runs_checked; i++) { const b = document.createElement("i"); if (i >= D.eval200.n) b.className = "fr"; ck.append(b); }
+
+// ----- chart: n/UB vs time budget (summary.fair_compare.by_T)
+(function chart() {
+  const svg = document.getElementById("chart"); const w = 900, h = 300, m = { l: 54, r: 70, t: 14, b: 40 };
+  const Ts = D.fair.map((d) => d.T); const lx = (T) => m.l + (Math.log(T) - Math.log(8)) / (Math.log(120) - Math.log(8)) * (w - m.l - m.r);
+  const y = (v) => m.t + (0.87 - v) / (0.87 - 0.72) * (h - m.t - m.b);
+  for (let v = 0.72; v <= 0.8701; v += 0.01) { const Y = y(v), maj = Math.round(v * 100) % 5 === 0;
+    svg.append(el("line", { x1: m.l, x2: w - m.r, y1: Y, y2: Y, stroke: maj ? "#30353a" : "#22262a" }));
+    if (maj) svg.append(el("text", { x: m.l - 10, y: Y + 4, "text-anchor": "end", fill: "#8a9096", "font-size": 11, "font-family": "IBM Plex Mono" }, vi(v, 2))); }
+  for (const T of [10, 20, 30, 60, 100]) { const X = lx(T); svg.append(el("line", { x1: X, x2: X, y1: m.t, y2: h - m.b, stroke: Ts.includes(T) ? "#30353a" : "#22262a" }));
+    svg.append(el("text", { x: X, y: h - m.b + 18, "text-anchor": "middle", fill: "#8a9096", "font-size": 11, "font-family": "IBM Plex Mono" }, T + " s")); }
+  // gap band
+  let band = ""; D.fair.forEach((d, i) => band += (i ? "L" : "M") + lx(d.T) + " " + y(d.kas)); [...D.fair].reverse().forEach((d) => band += "L" + lx(d.T) + " " + y(d.sp)); band += "Z";
+  svg.append(el("path", { d: band, fill: "rgba(240,207,74,.08)" }));
+  const line = (k, a) => svg.append(el("path", { d: D.fair.map((d, i) => (i ? "L" : "M") + lx(d.T) + " " + y(d[k])).join(""), fill: "none", ...a }));
+  line("sp", { stroke: "#8a9096", "stroke-width": 1.6, "stroke-dasharray": "6 4" }); line("kas", { stroke: "#f0cf4a", "stroke-width": 2.2 });
+  D.fair.forEach((d) => {
+    svg.append(el("rect", { x: lx(d.T) - 3.5, y: y(d.kas) - 3.5, width: 7, height: 7, fill: "#151719", stroke: "#f0cf4a", "stroke-width": 1.5 }));
+    svg.append(el("rect", { x: lx(d.T) - 3, y: y(d.sp) - 3, width: 6, height: 6, fill: "#151719", stroke: "#8a9096", "stroke-width": 1.3 }));
+    svg.append(el("text", { x: lx(d.T), y: y(d.kas) - 12, "text-anchor": "middle", fill: "#f0cf4a", "font-size": 11.5, "font-family": "IBM Plex Mono" }, vi(d.kas, 3)));
+    svg.append(el("text", { x: lx(d.T), y: y(d.sp) + 20, "text-anchor": "middle", fill: "#8a9096", "font-size": 11, "font-family": "IBM Plex Mono" }, vi(d.sp, 3)));
+    svg.append(el("text", { x: lx(d.T), y: h - m.b + 33, "text-anchor": "middle", fill: "#5d646b", "font-size": 10, "font-family": "IBM Plex Mono" }, `${d.w}/${d.t}/${d.l}`));
+  });
+  svg.append(el("text", { x: w - m.r + 8, y: y(D.fair.at(-1).kas) + 4, fill: "#f0cf4a", "font-size": 12, "font-family": "IBM Plex Mono" }, "kas"));
+  svg.append(el("text", { x: w - m.r + 8, y: y(D.fair.at(-1).sp) + 4, fill: "#8a9096", "font-size": 12, "font-family": "IBM Plex Mono" }, "sparrow"));
+})();
+
+// ----- ROI (product.business.defaults; payback = upfront / ((V·s·P − cash)/30))
+const R = D.roi; const parse = (v) => +String(v).replace(/\s/g, "").replace(",", ".");
+function roi(src) {
+  const V = parse(document.getElementById("V").value), P = parse(document.getElementById("P").value);
+  if (src === "range") document.getElementById("S").value = vi(+document.getElementById("Sr").value, 1);
+  const s = parse(document.getElementById("S").value) / 100; if (src !== "range") document.getElementById("Sr").value = s * 100;
+  const sav = V * s * P * R.realisation; const pb = R.upfront / ((sav - R.cash_cost_month) / 30);
+  document.getElementById("pb").textContent = pb > 0 && isFinite(pb) ? vi(pb, 0) : "—";
+  document.getElementById("sav").innerHTML = vi(sav / 1e6, 1) + "<u>tr đ</u>";
+}
+["V", "P", "S"].forEach((id) => document.getElementById(id).addEventListener("input", () => roi()));
+document.getElementById("Sr").addEventListener("input", () => roi("range")); roi();
+</script>
+</body>
+</html>

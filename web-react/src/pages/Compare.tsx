@@ -1,14 +1,15 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { CartesianGrid, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from "recharts";
+import { CartesianGrid, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from "recharts";
 import { Columns2, ExternalLink, Rows2, Scale } from "lucide-react";
 import { useApp } from "../lib/app";
 import { dataUrl, defsFromPieces, drawableFromDoc, loadLayout } from "../lib/data";
-import { loadFairLayout, useProduct, vd, type FairInst, type FairLayoutDoc } from "../lib/product";
+import { loadFairLayout, tailMM, useProduct, vd, type FairInst, type FairLayoutDoc } from "../lib/product";
 import type { LayoutDoc } from "../types";
 import { href, setQuery } from "../route";
 import { useViewStore } from "../viewer/viewStore";
-import { Card, CardHead, Delta, Expander, Legend, Metric, Page, PageError, PageHeader, PageLoading, Pill, onArrowNav } from "../components/ds";
-import { AX, GRID, TipBox } from "../components/chart";
+import { BigNum, Delta, Expander, Fig, Lede, NumRow, Page, PageError, PageLoading, Section, onArrowNav } from "../components/ds";
+import { FairLine } from "../components/edcharts";
+import { AX, GRID } from "../components/chart";
 import { SplitCompare } from "../components/SplitCompare";
 import { Seg, Skeleton } from "../components/ui/misc";
 import { cn } from "../lib/utils";
@@ -31,83 +32,77 @@ export default function Compare({ q }: { q: URLSearchParams }) {
   const byT = s.fair_compare?.by_T ?? [];
   const fT = byT.find((r) => r.T === T);
   const row = rows.find((r) => r.set === cur);
+  const openAll = () => { const el = document.getElementById("cmp-methods") as HTMLDetailsElement | null; if (el) { el.open = true; el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); } };
 
   return (
-    <Page>
-      <PageHeader title="KAS so với sparrow" sub="Cùng máy, cùng ngân sách thời gian, 8 luồng mỗi bên · 30 instance mini-30."
-        actions={<><Seg label="Ngân sách thời gian" value={String(T)} onChange={(v) => setT(+v)} options={LAYOUT_T.map((t) => ({ v: String(t), l: `${t} s` }))} />
-          <button className="btn btn-sm" onClick={() => { const el = document.getElementById("cmp-methods") as HTMLDetailsElement | null; if (el) { el.open = true; el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); } }}><Scale className="h-4 w-4" />Mọi phương pháp</button></>} />
+    <Page wide>
+      <Lede kicker="Tối ưu sơ đồ · KAS và sparrow, cùng ngân sách"
+        title={fT ? <>Cùng {T} giây, KAS thắng <em>{fT.wins} trên {fT.paired}</em> bộ rập{fT.losses ? `, thua ${fT.losses}` : ", không thua bộ nào"}.</> : <>KAS so với sparrow</>}
+        dek={fT ? <>n/UB trung bình {vd(fT.kas_nub, 3)} so với {vd(fT.sparrow_nub, 3)}. Mỗi bên 8 luồng, chạy lần lượt trên cùng một máy; {fT.ties} bộ rập hoà.</> : undefined}
+        actions={<><Seg label="Ngân sách thời gian" value={String(T)} onChange={(v) => setT(+v)} options={LAYOUT_T.map((t) => ({ v: String(t), l: `${t} giây` }))} />
+          <button className="btn btn-sm" onClick={openAll}><Scale className="h-4 w-4" />Mọi phương pháp</button></>}
+        aside={fT && <BigNum value={`+${vd(fT.mean_dn, 1)}`} unit="bộ" tone="kas" size={104}>quần mỗi tấm vải, trung bình trên {fT.paired} bộ rập, ở ngân sách {T} giây.</BigNum>} />
 
-      <div className="grid grid-cols-12 gap-4">
-        <Card className="col-span-12 overflow-hidden lg:col-span-9">
-          <CardHead title={<span className="mono">{cur}</span>} hint={row ? <>UB {row.ub} kit · ngân sách {T} s</> : undefined}
-            action={<>
-              {row && <div className="mr-2 hidden items-center gap-5 sm:flex"><Metric label="KAS" value={`${row.k} kit`} tone="kas" /><Metric label="sparrow" value={`${row.s} kit`} tone="rival" /><Delta v={row.k - row.s} digits={0} suffix=" kit" /></div>}
-              <div className="seg" role="group" aria-label="Kiểu so sánh" onKeyDown={onArrowNav}>
-                <button type="button" aria-pressed={mode === "split"} onClick={() => setMode("split")} aria-label="Kéo thanh chia"><Columns2 className="h-3.5 w-3.5" /></button>
-                <button type="button" aria-pressed={mode === "stack"} onClick={() => setMode("stack")} aria-label="Xếp chồng"><Rows2 className="h-3.5 w-3.5" /></button>
-              </div></>} />
-          <div className="mt-3">{cur && <FairView set={cur} T={T} mode={mode} kasN={row?.k} spN={row?.s} />}</div>
-        </Card>
+      <section className="mt-10 grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_260px]" aria-label="Hai sơ đồ của cùng một bộ rập">
+        <div className="min-w-0 border-t-2 border-[var(--ink)] pt-3">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div>
+              <p className="mono text-[13px] text-muted">{cur} · trần {row?.ub} bộ · {T} giây</p>
+              {row && <p className="mt-1 flex flex-wrap items-baseline gap-x-5 gap-y-1">
+                <span className="flex items-baseline gap-2"><span className="numeral text-[52px] text-[var(--kas)]">{row.k}</span><span className="text-[14px] font-semibold text-kas">KAS</span></span>
+                <span className="flex items-baseline gap-2"><span className="numeral text-[52px]">{row.s}</span><span className="text-[14px] font-semibold text-muted">sparrow</span></span>
+                <Delta v={row.k - row.s} digits={0} suffix=" bộ" /></p>}
+            </div>
+            <div className="seg" role="group" aria-label="Kiểu so sánh" onKeyDown={onArrowNav}>
+              <button type="button" aria-pressed={mode === "split"} onClick={() => setMode("split")} aria-label="Kéo thanh chia"><Columns2 className="h-3.5 w-3.5" /></button>
+              <button type="button" aria-pressed={mode === "stack"} onClick={() => setMode("stack")} aria-label="Xếp chồng"><Rows2 className="h-3.5 w-3.5" /></button>
+            </div>
+          </div>
+          {cur && <FairView set={cur} T={T} mode={mode} kasN={row?.k} spN={row?.s} />}
+        </div>
 
-        <Card className="col-span-12 flex flex-col overflow-hidden lg:col-span-3">
-          <CardHead title="Chọn instance" hint={<span className="inline-flex items-center gap-2">Sắp theo lợi thế · <i className="h-1.5 w-3 rounded-full bg-kas" />KAS <i className="h-1.5 w-3 rounded-full" style={{ background: "var(--rival-fill)" }} />sparrow</span>} />
-          <ul className="scroll-thin mt-3 max-h-[300px] flex-1 overflow-y-auto border-t border-line lg:max-h-[372px]" role="listbox" aria-label="Instance mini-30"
+        <div className="flex min-w-0 flex-col border-t-2 border-[var(--ink)] pt-3">
+          <p className="text-[15px] font-bold">Chọn bộ rập</p>
+          <p className="ann text-[15px] text-muted">sắp theo lợi thế của KAS</p>
+          <ul className="scroll-thin mt-3 max-h-[300px] flex-1 overflow-y-auto border-t border-line lg:max-h-[430px]" role="listbox" aria-label="Bộ rập mini-30"
             onKeyDown={(e) => { if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return; e.preventDefault(); const i = ranked.findIndex((r) => r.set === cur); const j = Math.min(ranked.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1))); setSel(ranked[j].set); (e.currentTarget.children[j] as HTMLElement)?.scrollIntoView({ block: "nearest" }); }} tabIndex={0}>
             {ranked.map((r) => {
               const on = r.set === cur, d = r.k - r.s;
               return (
                 <li key={r.set} role="option" aria-selected={on} onClick={() => setSel(r.set)}
-                  className={cn("flex cursor-pointer items-center gap-2.5 border-b border-line px-4 py-2 transition-colors hover:bg-surface2", on && "bg-kas-soft hover:bg-kas-soft")}>
-                  <span className="w-[64px] shrink-0 space-y-[3px]" aria-hidden>
-                    <span className="block h-[5px] rounded-full bg-surface3"><span className="block h-full rounded-full bg-kas" style={{ width: `${(r.k / r.ub) * 100}%` }} /></span>
-                    <span className="block h-[5px] rounded-full bg-surface3"><span className="block h-full rounded-full" style={{ width: `${(r.s / r.ub) * 100}%`, background: "var(--rival-fill)" }} /></span>
+                  className={cn("flex cursor-pointer items-center gap-2.5 border-b border-line py-1.5 pl-2 pr-1 transition-colors hover:bg-surface2", on && "bg-surface2 shadow-[inset_3px_0_0_var(--kas)]")}>
+                  <span className="w-[56px] shrink-0 space-y-[3px]" aria-hidden>
+                    <span className="block h-[4px] bg-surface3"><span className="block h-full bg-[var(--kas)]" style={{ width: `${(r.k / r.ub) * 100}%` }} /></span>
+                    <span className="block h-[4px] bg-surface3"><span className="block h-full bg-[var(--rival-fill)]" style={{ width: `${(r.s / r.ub) * 100}%` }} /></span>
                   </span>
-                  <span className="min-w-0 flex-1"><span className="mono block truncate text-[12px] font-medium">{r.set.replace("set_", "")}</span><span className="num block whitespace-nowrap text-[10.5px] text-muted">UB {r.ub} · {r.k}/{r.s}</span></span>
-                  <span className="num w-9 text-right text-[12px] font-semibold" style={{ color: d > 0 ? "var(--good)" : d < 0 ? "var(--bad)" : "var(--muted)" }}>{d > 0 ? `+${d}` : d}</span>
+                  <span className="min-w-0 flex-1"><span className="mono block truncate text-[12px] font-medium">{r.set.replace("set_", "")}</span><span className="num block whitespace-nowrap text-[10.5px] text-muted">trần {r.ub} · {r.k}/{r.s}</span></span>
+                  <span className={cn("num w-8 text-right text-[12.5px] font-semibold", d > 0 ? "text-kas" : d < 0 ? "text-bad" : "text-muted")}>{d > 0 ? `+${d}` : d}</span>
                 </li>);
             })}
           </ul>
-        </Card>
+        </div>
+      </section>
 
-        <Card className="col-span-12 lg:col-span-7">
-          <CardHead title="n/UB theo ngân sách thời gian" hint="Trung bình 30 instance; KAS dẫn ở mọi mức ngân sách." source={s.fair_compare?.source}
-            action={<Legend items={[{ color: "var(--kas)", label: "KAS" }, { color: "var(--rival-fill)", label: "sparrow" }]} />} />
-          <div className="h-[260px] px-2 pb-2 pt-4">
-            <ResponsiveContainer>
-              <LineChart data={byT.map((r) => ({ T: `${r.T} s`, kas: r.kas_nub, sp: r.sparrow_nub, w: r.wins, t: r.ties, l: r.losses }))} margin={{ top: 18, right: 28, bottom: 0, left: 0 }}>
-                <CartesianGrid {...GRID} />
-                <XAxis dataKey="T" {...AX} padding={{ left: 24, right: 24 }} />
-                <YAxis {...AX} domain={[0.7, 0.88]} ticks={[0.7, 0.75, 0.8, 0.85]} tickFormatter={(v) => v.toFixed(2).replace(".", ",")} width={44} />
-                <Tooltip cursor={{ stroke: "var(--line-strong)" }} content={({ active, payload, label }) => active && payload?.length ? <TipBox title={`Ngân sách ${label}`} rows={[{ color: "var(--kas)", label: "KAS", value: vd(payload[0].payload.kas, 4) }, { color: "var(--rival-fill)", label: "sparrow", value: vd(payload[0].payload.sp, 4) }]} foot={`KAS thắng ${payload[0].payload.w} · hoà ${payload[0].payload.t} · thua ${payload[0].payload.l}`} /> : null} />
-                <Line dataKey="sp" stroke="var(--rival-fill)" strokeWidth={2.5} dot={{ r: 4, fill: "var(--surface)", strokeWidth: 2 }} isAnimationActive={!reduceMotion}>
-                  <LabelList dataKey="sp" position="bottom" offset={10} formatter={(v: number) => vd(v, 3)} style={{ fill: "var(--rival)", fontSize: 11, fontFamily: "JetBrains Mono Variable" }} />
-                </Line>
-                <Line dataKey="kas" stroke="var(--kas)" strokeWidth={2.5} dot={{ r: 4, fill: "var(--kas)", strokeWidth: 0 }} isAnimationActive={!reduceMotion}>
-                  <LabelList dataKey="kas" position="top" offset={10} formatter={(v: number) => vd(v, 3)} style={{ fill: "var(--kas)", fontSize: 11, fontWeight: 600, fontFamily: "JetBrains Mono Variable" }} />
-                </Line>
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="grid grid-cols-4 gap-2 border-t border-line px-5 py-3">
-            {byT.map((r) => (
-              <div key={r.T} className="text-center"><p className="num text-[11px] text-muted">{r.T} s</p>
-                <p className="mt-1 flex h-1.5 overflow-hidden rounded-full" aria-label={`${r.wins} thắng, ${r.ties} hoà, ${r.losses} thua`}>
-                  <span style={{ width: `${(r.wins / r.paired) * 100}%`, background: "var(--good)" }} /><span style={{ width: `${(r.ties / r.paired) * 100}%`, background: "var(--base-fill)" }} /><span style={{ width: `${(r.losses / r.paired) * 100}%`, background: "var(--bad)" }} /></p>
-                <p className="num mt-1 text-[11px]"><b className="text-good">{r.wins}</b><span className="text-subtle"> / {r.ties} / {r.losses}</span></p></div>))}
-          </div>
-        </Card>
+      <Section title="KAS dẫn ở mọi mức thời gian" lead="Trung bình 30 bộ rập ở mỗi ngân sách; bên phải là từng bộ rập một.">
+        <div className="grid gap-x-14 gap-y-12 lg:grid-cols-2">
+          <Fig title="n/UB theo ngân sách thời gian" note="Khoảng cam là phần KAS hơn sparrow." source={s.fair_compare?.source}><FairLine rows={byT} compact /></Fig>
+          <Fig title={`Lợi thế theo từng bộ rập · ${T} giây`} note="Trục dọc: KAS hơn sparrow bao nhiêu điểm % n/UB. Chấm cam là KAS thắng; bấm để xem sơ đồ." source={p.fair_rows?.source}>
+            <GainScatter rows={rows} cur={cur} onPick={setSel} reduceMotion={reduceMotion} />
+          </Fig>
+        </div>
+        {fT && <NumRow className="mt-12" items={[
+          { v: vd(fT.kas_nub, 3), sig: true, label: "n/UB của KAS", text: `ở ${T} giây, ${fT.paired} bộ rập.` },
+          { v: vd(fT.sparrow_nub, 3), label: "n/UB của sparrow", text: "cùng máy, cùng thời gian, 8 luồng." },
+          { v: <>{fT.wins}<span className="text-muted">/{fT.ties}/{fT.losses}</span></>, label: "Thắng / hoà / thua", text: "tính theo số bộ xếp được trên mỗi bộ rập." },
+          { v: `+${vd(fT.mean_dn, 2)}`, unit: "bộ", sig: true, label: "Chênh trung bình", text: "số bộ quần thêm được trên mỗi tấm vải." },
+        ]} />}
+      </Section>
 
-        <Card className="col-span-12 lg:col-span-5">
-          <CardHead title={`Lợi thế theo từng instance · ${T} s`} hint="Δ n/UB (điểm %) theo UB · bấm một điểm để xem sơ đồ." source={p.fair_rows?.source}
-            action={fT && <Pill tone="good">{fT.wins} thắng · {fT.losses} thua</Pill>} />
-          <GainScatter rows={rows} cur={cur} onPick={setSel} reduceMotion={reduceMotion} />
-        </Card>
+      <div className="pt-16">
+        <Expander id="cmp-methods" title="Mọi phương pháp và bộ dữ liệu: xếp hạng, so sánh cặp, bảng từng bộ rập">
+          <Suspense fallback={<Skeleton className="h-64" />}><CompareMethods q={q} /></Suspense>
+        </Expander>
       </div>
-
-      <Expander id="cmp-methods" className="mt-4" title="Mọi phương pháp và bộ dữ liệu: xếp hạng, so sánh cặp, bảng từng instance">
-        <Suspense fallback={<Skeleton className="h-64" />}><CompareMethods q={q} /></Suspense>
-      </Expander>
     </Page>
   );
 }
@@ -115,26 +110,26 @@ export default function Compare({ q }: { q: URLSearchParams }) {
 function GainScatter({ rows, cur, onPick, reduceMotion }: { rows: FairInst[]; cur?: string; onPick: (s: string) => void; reduceMotion: boolean }) {
   const { s } = useApp();
   const data = rows.map((r) => ({ set: r.set, ub: r.ub, g: ((r.k - r.s) / r.ub) * 100, k: r.k, s: r.s, d: r.k - r.s }));
-  const col = (d: number) => (d > 0 ? "var(--good)" : d < 0 ? "var(--bad)" : "var(--base-fill)");
+  const col = (d: number) => (d > 0 ? "var(--kas)" : d < 0 ? "var(--bad)" : "var(--rival-fill)");
   const ymax = Math.max(10, Math.ceil(Math.max(...data.map((x) => x.g)) / 10) * 10);
   return (
-    <div className="h-[300px] px-2 pb-3 pt-3">
+    <div className="h-[300px]">
       <ResponsiveContainer>
         <ScatterChart margin={{ top: 8, right: 20, bottom: 18, left: 0 }}>
           <CartesianGrid {...GRID} />
-          <XAxis type="number" dataKey="ub" {...AX} domain={[0, "dataMax + 4"]} label={{ value: "UB (số bộ tối đa theo diện tích)", position: "insideBottom", offset: -12, fill: "var(--muted)", fontSize: 11 }} />
+          <XAxis type="number" dataKey="ub" {...AX} domain={[0, "dataMax + 4"]} label={{ value: "trần lý thuyết UB (bộ)", position: "insideBottom", offset: -12, fill: "var(--muted)", fontSize: 11 }} />
           <YAxis type="number" dataKey="g" {...AX} domain={[-3, ymax]} ticks={Array.from({ length: ymax / 10 + 1 }, (_, i) => i * 10)} tickFormatter={(v) => (v > 0 ? `+${v}` : `${v}`)} width={36} />
           <ZAxis range={[70, 70]} />
           <ReferenceLine y={0} stroke="var(--line-strong)" />
           <Tooltip cursor={false} content={({ active, payload }) => {
             if (!active || !payload?.length) return null; const x = payload[0].payload; const th = s.instances[x.set]?.thumb;
-            return <div className="w-[220px] rounded-lg border border-line bg-surface p-2 text-[12px] shadow-lg">
-              {th && <img src={dataUrl(th)} alt="" className="mb-1.5 w-full rounded border border-line bg-[var(--sheet)]" />}
+            return <div className="w-[220px] border border-[var(--ink)] bg-[var(--bg)] p-2 text-[12px]" style={{ boxShadow: "var(--shadow-md)" }}>
+              {th && <img src={dataUrl(th)} alt="" className="mb-1.5 w-full border border-line bg-[var(--sheet)]" />}
               <p className="mono font-medium">{x.set}</p>
-              <p className="num text-muted">UB {x.ub} · KAS <b className="text-kas">{x.k}</b> · sparrow <b style={{ color: "var(--rival)" }}>{x.s}</b></p></div>;
+              <p className="num text-muted">trần {x.ub} · KAS <b className="text-kas">{x.k}</b> · sparrow <b style={{ color: "var(--rival)" }}>{x.s}</b></p></div>;
           }} />
           <Scatter data={data} isAnimationActive={!reduceMotion} onClick={(d: any) => onPick(d.set ?? d.payload?.set)} style={{ cursor: "pointer" }}
-            shape={(props: any) => { const on = props.payload.set === cur; return <circle cx={props.cx} cy={props.cy} r={on ? 7 : 5} fill={col(props.payload.d)} fillOpacity={on ? 1 : 0.75} stroke={on ? "var(--text)" : "var(--surface)"} strokeWidth={on ? 2 : 1.5} />; }} />
+            shape={(props: any) => { const on = props.payload.set === cur; return <circle cx={props.cx} cy={props.cy} r={on ? 7 : 5} fill={col(props.payload.d)} fillOpacity={on ? 1 : 0.75} stroke={on ? "var(--text)" : "var(--bg)"} strokeWidth={on ? 2 : 1.5} />; }} />
         </ScatterChart>
       </ResponsiveContainer>
     </div>
@@ -155,14 +150,14 @@ function FairView({ set, T, mode, kasN, spN }: { set: string; T: number; mode: "
   const ka = fair?.runs[`kas_T${T}`], sp = fair?.runs[`sparrow_T${T}`];
   const da = useMemo(() => (doc && defs && ka && fair?.set === set ? drawableFromDoc(doc, ka.pl, undefined, defs) : null), [doc, defs, ka, fair, set]);
   const db = useMemo(() => (doc && defs && sp && fair?.set === set ? drawableFromDoc(doc, sp.pl, undefined, defs) : null), [doc, defs, sp, fair, set]);
-  if (err) return <p className="p-5 text-[13px] text-muted">Không có sơ đồ cùng ngân sách cho {set} ({err}).</p>;
-  if (!da || !db || doc?.set !== set) return <Skeleton className="mx-5 mb-5 h-[300px]" />;
+  if (err) return <p className="py-5 text-[13px] text-muted">Không có sơ đồ cùng ngân sách cho {set} ({err}).</p>;
+  if (!da || !db || doc?.set !== set) return <Skeleton className="h-[300px]" />;
   return (
     <>
-      <SplitCompare a={da} b={db} store={store} la={`KAS · ${ka!.n ?? kasN} kit`} lb={`sparrow · ${sp!.n ?? spN} kit`} mode={mode} height={318} />
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-2.5 text-[11.5px] text-muted">
-        <span className="num">đuôi vải thừa: KAS {Math.max(0, Math.round(doc.L - da.xmax))} mm · sparrow {Math.max(0, Math.round(doc.L - db.xmax))} mm</span>
-        <a className="inline-flex items-center gap-1 font-medium text-kas hover:underline" href={href("viewer", { ds: "mini_30", set })}>Mở trong trình xem bố cục <ExternalLink className="h-3 w-3" /></a>
+      <SplitCompare a={da} b={db} store={store} la={`KAS · ${ka!.n ?? kasN} bộ`} lb={`sparrow · ${sp!.n ?? spN} bộ`} mode={mode} height={318} />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-[12.5px] text-muted">
+        <span className="num">đuôi vải thừa: KAS {tailMM(doc.L, da.xmax)} mm · sparrow {tailMM(doc.L, db.xmax)} mm · kéo thanh giữa để so sánh</span>
+        <a className="link inline-flex items-center gap-1" href={href("viewer", { ds: "mini_30", set })}>Mở trong trình xem bố cục <ExternalLink className="h-3 w-3" /></a>
       </div>
     </>
   );

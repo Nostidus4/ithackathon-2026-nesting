@@ -19,3 +19,13 @@ export async function open(browser, route, { w = 1440, h = 900, theme = "light",
   return { page, logs };
 }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Full-page screenshot that first grows the viewport to the page height (so ResizeObserver-driven charts re-render before capture). */
+export async function shootFull(page, path, w = 1440) {
+  const h = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewport({ width: w, height: Math.min(h, 16000), deviceScaleFactor: page.viewport()?.deviceScaleFactor ?? 1, isMobile: page.viewport()?.isMobile ?? false, hasTouch: page.viewport()?.hasTouch ?? false });
+  await sleep(900);
+  const h2 = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (Math.abs(h2 - h) > 4) { await page.setViewport({ ...page.viewport(), height: Math.min(h2, 16000) }); await sleep(700); }
+  await page.screenshot({ path });
+}

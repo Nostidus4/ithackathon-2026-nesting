@@ -186,8 +186,8 @@ META = {
     "base_B": ("base", "Module tiling", "primary", "Baseline B: lát một khối (module) lặp lại theo chiều dài vải."),
     "base_C": ("base", "Overlap-min", "primary", "Baseline C: tối thiểu hóa chồng lấn bằng tìm kiếm cục bộ."),
     "shelf": ("base", "Shelf (mốc sàn)", "floor", "Xếp hàng ngang tầm thường, dùng làm mốc sàn."),
-    "circ_shelf": ("base", "Shelf (mốc sàn)", "floor", "Xếp hàng ngang cho kit tròn, mốc sàn."),
-    "circ_hex": ("base", "Hex packing", "primary", "Cận xếp lục giác cho kit toàn hình tròn (chỉ có ở một số instance)."),
+    "circ_shelf": ("base", "Shelf (mốc sàn)", "floor", "Xếp hàng ngang cho bộ tròn, mốc sàn."),
+    "circ_hex": ("base", "Hex packing", "primary", "Cận xếp lục giác cho bộ toàn hình tròn (chỉ có ở một số instance)."),
 }
 KAS_HERO_PREF = ["kas_new_s0", "kas_dev200_new", "kas_q0", "kas_circles", "kas_acc2", "kas_base_s0"]
 HERO_SET = "set_000278"
@@ -457,7 +457,7 @@ def main():
     # circles
     reg("kas_circles", "KAS · circles", "kas", "Rust kas m9_t100 trên benchmark tròn tổng hợp.", source="results/bench/circles/m9_t100")
     reg("circ_shelf", "Shelf (mốc sàn)", "baseline", "Xếp hàng ngang đơn giản, mốc sàn cho benchmark tròn.", source="results/bench/circles/bounds.jsonl")
-    reg("circ_hex", "Hex packing (cận)", "baseline", "Cận dưới xếp lục giác cho kit toàn tròn.", source="results/bench/circles/bounds.jsonl")
+    reg("circ_hex", "Hex packing (cận)", "baseline", "Cận dưới xếp lục giác cho bộ toàn tròn.", source="results/bench/circles/bounds.jsonl")
     cdir = os.path.join(BENCH, "circles")
     bounds = {r["name"]: r for r in jsonl(os.path.join(cdir, "bounds.jsonl"))}
     circ_rows = []

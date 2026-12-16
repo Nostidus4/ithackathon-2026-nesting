@@ -57,7 +57,7 @@ export class Canvas2DRenderer implements LayoutRenderer {
     const cs = getComputedStyle(document.documentElement);
     const g = (n: string) => cs.getPropertyValue(n).trim();
     this.css = { sheet: g("--sheet"), sheetLine: g("--sheet-line"), tail: g("--tail"), line: g("--piece-line"), kas: g("--kas"), muted: g("--muted"),
-      blockA: g("--block-a"), text: g("--text"), surface: g("--surface"), rival: g("--rival-fill") };
+      blockA: g("--block-a"), text: g("--text"), surface: g("--surface"), rival: g("--rival-fill"), bg: g("--bg"), negInk: g("--neg-ink"), negSheet: g("--neg-sheet"), kasSoft: g("--kas-soft") };
     this.cssTheme = theme;
     // hatch pattern for the unused tail
     const pc = document.createElement("canvas"); pc.width = pc.height = 10;
@@ -135,62 +135,66 @@ export class Canvas2DRenderer implements LayoutRenderer {
 
     if (!o.outlineOnly) {
       // fabric
-      ctx.fillStyle = t.sheet; ctx.fillRect(X(0), Y(d.W), d.L * s, d.W * s);
+      ctx.fillStyle = o.negative ? t.negSheet : t.sheet; ctx.fillRect(X(0), Y(d.W), d.L * s, d.W * s);
       // blocks as alternating bands
       if (o.showBlocks && d.blocks && !this.bare) {
         d.blocks.forEach((b, i) => {
           if (i % 2 === 0) { ctx.fillStyle = t.blockA; ctx.fillRect(X(b[0]), Y(d.W), (b[1] - b[0]) * s, d.W * s); }
           const wpx = (b[1] - b[0]) * s;
-          if (wpx > 34) { ctx.fillStyle = t.muted; ctx.font = "500 11px Inter Variable, system-ui"; ctx.textAlign = "center"; ctx.fillText(`khối ${i + 1} · ${b[2]} kit`, X((b[0] + b[1]) / 2), Y(d.W) - 5); }
+          if (wpx > 34) { ctx.fillStyle = t.muted; ctx.font = "500 11px Archivo Variable, system-ui"; ctx.textAlign = "center"; ctx.fillText(`khối ${i + 1} · ${b[2]} bộ`, X((b[0] + b[1]) / 2), Y(d.W) - 5); }
         });
       }
       // unused tail
-      if (d.xmax < d.L) { ctx.fillStyle = this.hatch ?? t.tail; ctx.fillRect(X(d.xmax), Y(d.W), (d.L - d.xmax) * s, d.W * s); }
+      if (d.xmax < d.L && !o.negative) { ctx.fillStyle = this.hatch ?? t.tail; ctx.fillRect(X(d.xmax), Y(d.W), (d.L - d.xmax) * s, d.W * s); }
     }
 
     // pieces
     const vx0 = (0 - ox) / s, vx1 = (this.w - ox) / s, vy1 = (oy - 0) / s, vy0 = (oy - this.h) / s;
     const dimOthers = o.highlightKit != null;
     ctx.lineJoin = "round";
-    const lw = Math.max(0.6, Math.min(1.2, 0.9));
+    const lw = this.bare ? 0.4 : s < 0.15 ? 0.7 : 0.9;
     ctx.lineWidth = lw / s;
-    const strokeOn = !o.fast || s > 0.4;
+    const strokeOn = !o.fast || s > 0.4 || d.items.length < 1500;
     for (let i = 0; i < d.items.length; i++) {
       const it = d.items[i]; const def = d.defs[it.type];
       if (it.x + def.rad < vx0 || it.x - def.rad > vx1 || it.y + def.rad < vy0 || it.y - def.rad > vy1) continue;
       let a = it.a ?? 1;
       if (o.kitAlpha) a *= o.kitAlpha(it.kit);
-      if (dimOthers && it.kit !== o.highlightKit) a *= 0.28;
+      if (dimOthers && it.kit !== o.highlightKit) a *= 0.45;
       if (a <= 0.01) continue;
       const c = Math.cos(it.th), sn = Math.sin(it.th);
       ctx.setTransform(this.dpr * s * c, -this.dpr * s * sn, -this.dpr * s * sn, -this.dpr * s * c, this.dpr * X(it.x), this.dpr * Y(it.y));
       ctx.globalAlpha = a;
       const p = this.path(it.type, s);
       if (o.outlineOnly) { ctx.strokeStyle = o.outlineColor ?? t.rival; ctx.lineWidth = 1.6 / s; ctx.stroke(p); continue; }
-      ctx.fillStyle = o.colorBy === "kit" ? kc[it.kit % kc.length] : tc[it.type];
-      ctx.fill(p);
-      if (strokeOn) { ctx.strokeStyle = t.line; ctx.lineWidth = lw / s; ctx.stroke(p); }
-      if (o.hoverItem === i) { ctx.strokeStyle = t.kas; ctx.lineWidth = 2.5 / s; ctx.globalAlpha = 1; ctx.stroke(p); }
+      const acc = (o.accentKit != null && it.kit === o.accentKit) || (dimOthers && it.kit === o.highlightKit);
+      if (o.negative) { ctx.fillStyle = acc ? t.kas : t.negInk; ctx.fill(p); }
+      else {
+        ctx.fillStyle = acc ? t.kas : o.colorBy === "kit" ? kc[it.kit % kc.length] : tc[it.type];
+        ctx.fill(p);
+        if (strokeOn) { ctx.strokeStyle = t.line; ctx.lineWidth = lw / s; ctx.stroke(p); }
+      }
+      if (o.hoverItem === i) { ctx.strokeStyle = t.text; ctx.lineWidth = 2.5 / s; ctx.globalAlpha = 1; ctx.stroke(p); }
     }
     ctx.globalAlpha = 1;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     if (!o.outlineOnly) {
       // fabric border + xmax line
-      ctx.strokeStyle = t.sheetLine; ctx.lineWidth = 1.5; ctx.strokeRect(X(0), Y(d.W), d.L * s, d.W * s);
-      ctx.strokeStyle = t.kas; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
-      ctx.beginPath(); ctx.moveTo(X(d.xmax), Y(d.W) - 6); ctx.lineTo(X(d.xmax), Y(0) + 6); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = t.sheetLine; ctx.lineWidth = 1; ctx.strokeRect(X(0) - .5, Y(d.W) - .5, d.L * s + 1, d.W * s + 1);
+      ctx.strokeStyle = t.kas; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(X(d.xmax), Y(d.W) - 6); ctx.lineTo(X(d.xmax), Y(0) + 6); ctx.stroke();
       if (!this.bare && this.rulerOn) this.ruler(o, s, ox);
     }
   }
   private ruler(o: RenderOpts, s: number, ox: number) {
     const ctx = this.ctx, t = this.css; const top = this.h - this.RULER_H;
-    ctx.fillStyle = t.surface; ctx.globalAlpha = 0.9; ctx.fillRect(0, top, this.w, this.RULER_H); ctx.globalAlpha = 1;
-    ctx.strokeStyle = t.sheetLine; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, top + 0.5); ctx.lineTo(this.w, top + 0.5); ctx.stroke();
+    ctx.fillStyle = t.bg; ctx.fillRect(0, top, this.w, this.RULER_H);
+    ctx.strokeStyle = t.text; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, top + 0.5); ctx.lineTo(this.w, top + 0.5); ctx.stroke();
     const steps = [10, 20, 50, 100, 200, 500, 1000, 2000]; let step = 1000;
     for (const st of steps) if (st * s >= 56) { step = st; break; }
     const x0 = Math.max(0, Math.floor((0 - ox) / s / step) * step), x1 = Math.min(this.d!.L, (this.w - ox) / s);
-    ctx.fillStyle = t.muted; ctx.font = "11px JetBrains Mono Variable, ui-monospace"; ctx.textAlign = "center"; ctx.strokeStyle = t.muted;
+    ctx.fillStyle = t.text; ctx.font = "11px JetBrains Mono Variable, ui-monospace"; ctx.textAlign = "center"; ctx.strokeStyle = t.text;
     ctx.beginPath();
     for (let x = x0; x <= x1 + 1e-6; x += step) {
       const px = Math.round(ox + x * s) + 0.5;

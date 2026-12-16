@@ -13,7 +13,7 @@ export function EvidenceDrawer({ open, onOpenChange, anchor }: { open: boolean; 
   }, [open, anchor]);
   const replayN = Object.keys(s.replay ?? {}).length;
   const Sec = ({ id, icon, title, children }: { id: string; icon: React.ReactNode; title: string; children: React.ReactNode }) => (
-    <section id={`ev-${id}`} className="scroll-mt-4 border-t border-line pt-5">
+    <section id={`ev-${id}`} className="scroll-mt-4 border-t-2 border-[var(--ink)] pt-4">
       <h3 className="mb-3 flex items-center gap-2 text-[15px] font-semibold">{icon}{title}</h3>
       <div className="space-y-3 text-[13.5px] leading-relaxed text-fg">{children}</div>
     </section>
@@ -22,9 +22,9 @@ export function EvidenceDrawer({ open, onOpenChange, anchor }: { open: boolean; 
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="ov fixed inset-0 z-[60] bg-black/40" />
-        <D.Content aria-describedby={undefined} className="drawer fixed right-0 top-0 z-[70] flex h-dvh w-full max-w-[460px] flex-col border-l border-line bg-surface shadow-2xl">
-          <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-            <D.Title className="text-base font-semibold">Bằng chứng và nguồn dữ liệu</D.Title>
+        <D.Content aria-describedby={undefined} className="drawer fixed right-0 top-0 z-[70] flex h-dvh w-full max-w-[480px] flex-col border-l-2 border-[var(--ink)] bg-[var(--bg)]">
+          <div className="flex items-center justify-between border-b border-[var(--ink)] border-t-[5px] border-t-[var(--ink)] px-5 py-3.5">
+            <D.Title className="serif text-[22px] font-medium">Bằng chứng và nguồn dữ liệu</D.Title>
             <D.Close className="btn btn-ghost btn-icon btn-sm" aria-label="Đóng"><X className="h-4 w-4" /></D.Close>
           </div>
           <div className="scroll-thin flex-1 space-y-5 overflow-y-auto px-5 py-5">
@@ -42,7 +42,7 @@ export function EvidenceDrawer({ open, onOpenChange, anchor }: { open: boolean; 
                     <tbody>{fc.by_T.map((r) => (
                       <tr key={r.T} className="tnum"><td>{r.T}</td><td>{r.paired}/{r.of}{r.complete ? "" : " (dở)"}</td><td>{fmt(r.kas_nub)}</td><td>{fmt(r.sparrow_nub)}</td>
                         <td>{r.wins} / {r.ties} / {r.losses}</td><td>{r.mean_dn >= 0 ? "+" : ""}{fmt(r.mean_dn, 2)}</td></tr>))}</tbody></table></div>
-                  <p className="text-xs text-muted">T = thắng, H = hòa, B = bại của KAS trên các instance đã có cả hai kết quả. Số kit n lấy từ validator Python chính xác; chưa gồm bước postcheck oracle trừ khi ghi chú trên.</p>
+                  <p className="text-xs text-muted">T = thắng, H = hòa, B = bại của KAS trên các instance đã có cả hai kết quả. Số bộ n lấy từ validator Python chính xác; chưa gồm bước postcheck oracle trừ khi ghi chú trên.</p>
                 </>
               ) : <p className="text-muted">Chưa có <code className="mono text-xs">results/bench/compare/runs.jsonl</code>. Trong lúc chờ, mọi con số KAS vs sparrow trong trang đều đi kèm chip "chưa cùng ngân sách".</p>}
             </Sec>
@@ -52,7 +52,7 @@ export function EvidenceDrawer({ open, onOpenChange, anchor }: { open: boolean; 
                 <li><b className="tnum">{st.invalid_total} / {st.runs_total}</b> nghiệm KAS không hợp lệ theo validator của solver (xem <code className="mono text-xs">{st.sources.invalid}</code>). Kiểm tra chính thức vẫn thuộc checker của ban tổ chức.</li>
                 <li>Wall lấy từ đồng hồ trong log của solver (<code className="mono text-xs">done … wall=</code>), không dùng đồng hồ ngoài.{st.sleep_affected_runs > 0 && <> Có <b className="tnum">{st.sleep_affected_runs}</b> lượt chạy dev-200 mà đồng hồ ngoài bị lệch do máy macOS ngủ; wall trong trang đã dùng số của solver, số ngoài vẫn được lưu để đối chiếu.</>}</li>
                 <li>Wall tối đa của KAS trên mini_30: <b className="tnum">{fmt(st.wall_max_mini, 1)} s</b> (ngân sách <code className="mono text-xs">--time 100</code>).</li>
-                <li>n/UB dùng UB = ⌊diện tích tấm / diện tích một kit⌋, là cận trên theo diện tích, không phải tối ưu thật.</li>
+                <li>n/UB dùng UB = ⌊diện tích tấm / diện tích một bộ⌋, là cận trên theo diện tích, không phải tối ưu thật.</li>
               </ul>
             </Sec>
 
@@ -80,7 +80,7 @@ export function EvidenceDrawer({ open, onOpenChange, anchor }: { open: boolean; 
             <Sec id="replay" icon={<Film className="h-4 w-4 text-kas" />} title="Replay của solver">
               {replayN > 0
                 ? <p>Có snapshot thật cho {replayN} instance ({Object.keys(s.replay).join(", ")}): thanh replay trong Bố cục phát lại đúng các bước solver đã ghi.</p>
-                : <p className="text-muted">Chưa có snapshot thật (<code className="mono text-xs">results/bench/snapshots/</code>). Thanh replay hiện chỉ vẽ đường (thời gian, n) từ các dòng commit trong log, và ghi rõ "chưa có snapshot thật". Thứ tự kit hiển thị theo vị trí x, không phải thứ tự solver.</p>}
+                : <p className="text-muted">Chưa có snapshot thật (<code className="mono text-xs">results/bench/snapshots/</code>). Thanh replay hiện chỉ vẽ đường (thời gian, n) từ các dòng commit trong log, và ghi rõ "chưa có snapshot thật". Thứ tự bộ hiển thị theo vị trí x, không phải thứ tự solver.</p>}
             </Sec>
           </div>
         </D.Content>

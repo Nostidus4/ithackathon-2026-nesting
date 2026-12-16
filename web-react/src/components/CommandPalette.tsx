@@ -9,15 +9,15 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { s, theme, toggleTheme, openEvidence } = useApp();
   const run = (f: () => void) => () => { onOpenChange(false); setTimeout(f, 0); };
   const insts = useMemo(() => s.datasets.flatMap((d) => d.instances.map((i) => ({ i, ds: d.key, ub: s.instances[i].UB }))), [s]);
-  const item = "flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg";
+  const item = "flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm text-fg";
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="ov fixed inset-0 z-[90] bg-black/40" />
-        <D.Content aria-describedby={undefined} className="pop fixed left-1/2 top-[12vh] z-[100] w-[min(92vw,560px)] -translate-x-1/2 overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+        <D.Content aria-describedby={undefined} className="pop fixed left-1/2 top-[12vh] z-[100] w-[min(92vw,580px)] -translate-x-1/2 overflow-hidden border-2 border-[var(--ink)] bg-[var(--bg)]" style={{ boxShadow: "var(--shadow-md)" }}>
           <D.Title className="sr-only">Tìm nhanh</D.Title>
           <Command loop label="Tìm nhanh">
-            <Command.Input autoFocus placeholder="Tìm instance (vd. set_000278), phương pháp, trang…" className="h-12 w-full border-b border-line bg-transparent px-4 text-[15px] text-fg outline-none placeholder:text-muted" />
+            <Command.Input autoFocus placeholder="Tìm bộ rập (vd. set_000278), phương pháp, trang…" className="serif h-14 w-full border-b border-[var(--ink)] bg-transparent px-4 text-[19px] text-fg outline-none placeholder:text-muted" />
             <Command.List className="scroll-thin max-h-[52vh] overflow-y-auto p-2">
               <Command.Empty className="px-3 py-6 text-center text-sm text-muted">Không tìm thấy.</Command.Empty>
               <Command.Group heading="Trang">
@@ -37,10 +37,10 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               <Command.Group heading="Phương pháp">
                 {s.methods.filter((m) => m.emphasis !== "secondary" || m.role === "kas").map((m) => (
                   <Command.Item key={m.key} className={item} value={`method ${m.short_label} ${m.key}`} onSelect={run(() => go("compare"))}>
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: m.role === "kas" ? "var(--kas)" : m.role === "rival" ? "var(--rival-fill)" : "var(--base-fill)" }} />{m.short_label}
+                    <span className="h-2.5 w-2.5" style={{ background: m.role === "kas" ? "var(--kas)" : m.role === "rival" ? "var(--rival-fill)" : "var(--base-fill)" }} />{m.short_label}
                     <span className="ml-auto text-xs text-muted">{m.group}</span></Command.Item>))}
               </Command.Group>
-              <Command.Group heading={`Instance (${insts.length})`}>
+              <Command.Group heading={`Bộ rập (${insts.length})`}>
                 {insts.map((x) => (
                   <Command.Item key={x.i} className={item} value={`instance ${x.i} ${x.ds}`} onSelect={run(() => go("viewer", { ds: x.ds, set: x.i }))}>
                     <LayoutTemplate className="h-4 w-4 text-muted" /><span className="mono text-[13px]">{x.i}</span><span className="ml-auto text-xs text-muted">{x.ds.replace("_", "-")} · UB {x.ub}</span>

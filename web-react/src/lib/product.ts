@@ -63,7 +63,18 @@ export function useProduct() {
 }
 
 /** vi-VN number: decimal comma, fixed digits. */
-export const vd = (x: number, d = 1) => (Number.isFinite(x) ? x.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
+/** vi-VN number: decimal comma, thin-space thousands ("6 000"), fixed digits. */
+export const vd = (x: number, d = 1) => (Number.isFinite(x) ? x.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/\./g, "\u202f") : "–");
 export const vp = (x: number, d = 1) => `${vd(100 * x, d)}%`;
 /** money in triệu đồng */
 export const vtr = (dong: number, d = 1) => `${vd(dong / 1e6, d)} triệu`;
+
+/** ROI formulas of experiments/business/cost_model.py (product.business.formula). Returns days of payback (Infinity if never). */
+export function roi(d: Product["business"]["defaults"], o: Partial<{ V: number; P: number; s: number; r: number; cost: number; up: number; cash: number }> = {}) {
+  const V = o.V ?? d.V, P = o.P ?? d.P, s = o.s ?? d.s, r = o.r ?? d.realisation, cost = o.cost ?? d.cost_month, up = o.up ?? d.upfront, cash = o.cash ?? d.cash_cost_month;
+  const sav = V * s * P * r, net = sav - cost, mCash = sav - cash;
+  const payback = mCash > 0 ? up / (mCash / 30) : Infinity;
+  return { V, P, s, r, cost, up, cash, sav, net, payback };
+}
+/** Exact unused tail (mm) of a layout, one decimal: L − xmax. */
+export const tailMM = (L: number, xmax: number) => vd(Math.max(0, L - xmax), 1);

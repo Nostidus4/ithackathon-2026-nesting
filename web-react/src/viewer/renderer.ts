@@ -18,6 +18,10 @@ export interface RenderOpts {
   /** Per-kit alpha multiplier (used by "first n kits" fallback replay). */
   kitAlpha?: (kit: number) => number;
   hoverItem?: number | null;
+  /** One kit filled with the signal colour (e.g. "the 19th kit"). */
+  accentKit?: number | null;
+  /** Negative print: pieces solid ink on white, no outlines (waste becomes the figure). */
+  negative?: boolean;
   /** Skip strokes (cheaper) while the camera is moving. */
   fast?: boolean;
 }

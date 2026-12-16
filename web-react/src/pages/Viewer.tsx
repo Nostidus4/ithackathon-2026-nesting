@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Crosshair, Maximize2, PanelRightClose, PanelRightOpen, ZoomIn, ZoomOut, Keyboard } from "lucide-react";
 import { useApp } from "../lib/app";
 import { setQuery } from "../route";
+import { tailMM, vd } from "../lib/product";
 import { defaultRun, defsFromPieces, drawableFromDoc, drawableFromRun, fmt, loadLayout, loadReplay, num } from "../lib/data";
 import type { Drawable, LayoutDoc, ReplayDoc } from "../types";
 import { LayoutCanvas, type HoverInfo, type LayoutCanvasHandle } from "../viewer/LayoutCanvas";
@@ -117,16 +118,16 @@ export default function Viewer({ q }: { q: URLSearchParams }) {
   const canvasA = (
     <LayoutCanvas ref={hA} drawable={shownA} store={store} theme={theme} colorBy={colorBy} highlightKit={scene ? null : kitA} showBlocks={blocks && !scene}
       kitAlpha={curveAlpha} onHover={setHover} onSelect={setSel} onStepKit={step} reduceMotion={reduceMotion}
-      label={`Bố cục ${A ? lab(A) : ""} trên ${cur}: ${runA?.n ?? 0} kit. Dùng mũi tên để di chuyển, cộng/trừ để thu phóng, F để vừa khung, [ và ] để chọn kit.`} />
+      label={`Bố cục ${A ? lab(A) : ""} trên ${cur}: ${runA?.n ?? 0} bộ. Dùng mũi tên để di chuyển, cộng/trừ để thu phóng, F để vừa khung, [ và ] để chọn bộ.`} />
   );
   const canvasB = (extra?: Partial<React.ComponentProps<typeof LayoutCanvas>>) => (
     <LayoutCanvas drawable={drB} store={store} theme={theme} colorBy={colorBy} showBlocks={blocks} reduceMotion={reduceMotion} label={`Bố cục ${B ? lab(B) : ""}`} {...extra} />
   );
 
   return (
-    <div className="flex h-[calc(100dvh-156px)] flex-col md:h-[calc(100dvh-100px)] lg:h-[calc(100dvh-56px)]">
+    <div className="flex h-[calc(100dvh-163px)] flex-col lg:h-[calc(100dvh-107px)]">
       {/* toolbar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 md:px-4">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ink)] px-3 py-2 md:px-6">
         <Seg label="Bộ dữ liệu" value={ds} onChange={(v) => { setDs(v); setSet(""); }} options={s.datasets.map((d) => ({ v: d.key, l: d.key.replace("_", "-") }))} className="hidden sm:inline-flex" />
         <label className="sr-only" htmlFor="v-inst">Instance</label>
         <select id="v-inst" className="sel h-9 w-[calc(50%-4px)] font-mono text-[13px] sm:w-auto" value={cur} onChange={(e) => setSet(e.target.value)}>
@@ -140,7 +141,7 @@ export default function Viewer({ q }: { q: URLSearchParams }) {
           <option value="none">B: không so sánh</option>{keys.map((k) => <option key={k} value={k}>B: {lab(k)}</option>)}</select>
         {B && <Seg label="Chế độ so sánh" value={eff} onChange={setMode} options={[{ v: "ab", l: "Cạnh nhau" }, { v: "swipe", l: "Vuốt" }, { v: "diff", l: "Chồng viền" }]} />}
         <div className="ml-auto flex items-center gap-2">
-          <Seg label="Tô màu" value={colorBy} onChange={setColorBy} options={[{ v: "kit", l: "Theo kit" }, { v: "type", l: "Theo loại" }]} className="hidden md:inline-flex" />
+          <Seg label="Tô màu" value={colorBy} onChange={setColorBy} options={[{ v: "kit", l: "Theo bộ" }, { v: "type", l: "Theo loại" }]} className="hidden md:inline-flex" />
           {runA?.blocks
             ? <button className="btn btn-sm h-9" aria-pressed={blocks} onClick={() => setBlocks(!blocks)} style={blocks ? { borderColor: "var(--kas)" } : undefined}>Khối</button>
             : <span className="chip hidden lg:inline-flex" title="Chỉ run ACC-2 trên mini_30 có dữ liệu khối">không có dữ liệu khối</span>}
@@ -157,8 +158,8 @@ export default function Viewer({ q }: { q: URLSearchParams }) {
             <div className="grid-bg absolute inset-0">
               {eff === "ab" ? (
                 <div className="grid h-full grid-rows-2 md:grid-cols-2 md:grid-rows-1">
-                  <div className="relative min-h-0 border-b border-line md:border-b-0 md:border-r">{canvasA}<Tag>A · {lab(A!)} · {runA.n} kit</Tag></div>
-                  <div className="relative min-h-0">{canvasB({ interactive: true, highlightKit: null })}<Tag tone="rival">B · {lab(B!)} · {runB?.n} kit</Tag></div>
+                  <div className="relative min-h-0 border-b border-line md:border-b-0 md:border-r">{canvasA}<Tag>A · {lab(A!)} · {runA.n} bộ</Tag></div>
+                  <div className="relative min-h-0">{canvasB({ interactive: true, highlightKit: null })}<Tag tone="rival">B · {lab(B!)} · {runB?.n} bộ</Tag></div>
                 </div>
               ) : (
                 <>
@@ -167,49 +168,49 @@ export default function Viewer({ q }: { q: URLSearchParams }) {
                     <>
                       <div className="pointer-events-none absolute inset-0" style={{ clipPath: `inset(0 0 0 ${swipe}%)`, background: "var(--bg)" }}>
                         <div className="grid-bg h-full w-full">{canvasB({ interactive: false })}</div></div>
-                      <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-kas" style={{ left: `${swipe}%` }} />
+                      <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-[var(--ink)]" style={{ left: `${swipe}%` }} />
                       <input type="range" min={0} max={100} value={swipe} onChange={(e) => setSwipe(+e.target.value)} aria-label="Vị trí vuốt giữa A và B"
-                        className="absolute bottom-10 left-1/2 z-10 w-[min(70%,420px)] -translate-x-1/2 accent-[var(--kas)]" />
+                        className="absolute bottom-10 left-1/2 z-10 w-[min(70%,420px)] -translate-x-1/2 accent-[var(--ink)]" />
                       <Tag>A · {lab(A!)} · {runA.n}</Tag><Tag tone="rival" right>B · {lab(B!)} · {runB?.n}</Tag>
                     </>)}
                   {eff === "diff" && drB && (
-                    <div className="pointer-events-none absolute inset-0">{canvasB({ interactive: false, outlineOnly: true, outlineColor: "#e8812b" })}</div>)}
+                    <div className="pointer-events-none absolute inset-0">{canvasB({ interactive: false, outlineOnly: true, outlineColor: "#ff5a1f" })}</div>)}
                   {eff === "diff" && <Tag>A tô màu · B chỉ viền cam</Tag>}
-                  {eff === "one" && <Tag>{lab(A!)} · {runA.n} / {doc.UB} kit</Tag>}
+                  {eff === "one" && <Tag>{lab(A!)} · {runA.n} / {doc.UB} bộ</Tag>}
                 </>
               )}
             </div>
             {/* floating toolbar */}
             <div className="absolute bottom-11 left-3 flex flex-col gap-2 md:bottom-12">
               <div className="hidden md:block"><Minimap drawable={drA} store={store} theme={theme} main={size} /></div>
-              <div className="flex gap-1 rounded-xl border border-line bg-surface/95 p-1 shadow-md backdrop-blur">
+              <div className="flex gap-0 border border-[var(--ink)] bg-[var(--bg)]">
                 <Tip content="Thu nhỏ (−)"><button className="btn btn-ghost btn-icon btn-sm h-9 w-9" aria-label="Thu nhỏ" onClick={() => hA.current?.zoomBy(1 / 1.5)}><ZoomOut className="h-4 w-4" /></button></Tip>
                 <Tip content="Phóng to (+)"><button className="btn btn-ghost btn-icon btn-sm h-9 w-9" aria-label="Phóng to" onClick={() => hA.current?.zoomBy(1.5)}><ZoomIn className="h-4 w-4" /></button></Tip>
                 <Tip content="Vừa khung (F)"><button className="btn btn-ghost btn-icon btn-sm h-9 w-9" aria-label="Vừa khung" onClick={() => hA.current?.fit()}><Maximize2 className="h-4 w-4" /></button></Tip>
-                {sel != null && <Tip content="Bỏ chọn (Esc)"><button className="btn btn-ghost btn-sm h-9" onClick={() => setSel(null)}><Crosshair className="h-4 w-4" />Kit {sel}</button></Tip>}
+                {sel != null && <Tip content="Bỏ chọn (Esc)"><button className="btn btn-ghost btn-sm h-9" onClick={() => setSel(null)}><Crosshair className="h-4 w-4" />Bộ {sel}</button></Tip>}
               </div>
             </div>
             {hi && hd && hover && !scene && (
-              <div className="pointer-events-none fixed z-30 rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-lg" style={{ left: Math.min(hover.x + 14, window.innerWidth - 230), top: hover.y + 14 }}>
-                <b className="mono">{hd.id}</b> · kit {hi.kit}<br />loại {hi.type} · {Math.round(hd.area).toLocaleString("vi-VN")} mm²<br />
+              <div className="pointer-events-none fixed z-30 border border-[var(--ink)] bg-[var(--bg)] px-3 py-2 text-xs" style={{ left: Math.min(hover.x + 14, window.innerWidth - 230), top: hover.y + 14 }}>
+                <b className="mono">{hd.id}</b> · bộ {hi.kit}<br />loại {hi.type} · {Math.round(hd.area).toLocaleString("vi-VN")} mm²<br />
                 góc {(((hi.th * 180) / Math.PI % 360) + 360) % 360 < 0.01 ? "0" : ((((hi.th * 180) / Math.PI) % 360 + 360) % 360).toFixed(1)}° · tâm ({hi.x.toFixed(0)}, {hi.y.toFixed(0)})
               </div>)}
             {help && (
-              <div className="absolute right-3 top-3 z-20 w-64 rounded-xl border border-line bg-surface p-4 text-[13px] shadow-xl" role="dialog" aria-label="Phím tắt">
+              <div className="absolute right-3 top-3 z-20 w-64 border-2 border-[var(--ink)] bg-[var(--bg)] p-4 text-[13px]" style={{ boxShadow: "var(--shadow-md)" }} role="dialog" aria-label="Phím tắt">
                 <p className="label-xs mb-2">Phím tắt (khi canvas đang focus)</p>
-                <ul className="space-y-1.5"><li><span className="kbd">←↑↓→</span> di chuyển</li><li><span className="kbd">+</span> <span className="kbd">−</span> thu phóng</li><li><span className="kbd">F</span> vừa khung</li><li><span className="kbd">[</span> <span className="kbd">]</span> kit trước/sau</li><li><span className="kbd">Esc</span> bỏ chọn</li><li>Cuộn chuột / chụm hai ngón: thu phóng · nhấp đúp: phóng to</li></ul>
+                <ul className="space-y-1.5"><li><span className="kbd">←↑↓→</span> di chuyển</li><li><span className="kbd">+</span> <span className="kbd">−</span> thu phóng</li><li><span className="kbd">F</span> vừa khung</li><li><span className="kbd">[</span> <span className="kbd">]</span> bộ trước/sau</li><li><span className="kbd">Esc</span> bỏ chọn</li><li>Cuộn chuột / chụm hai ngón: thu phóng · nhấp đúp: phóng to</li></ul>
               </div>)}
           </div>
 
           {panel && (
-            <aside aria-label="Thông tin" className="absolute inset-x-0 bottom-0 z-20 max-h-[55%] overflow-y-auto border-t border-line bg-surface lg:static lg:max-h-none lg:w-[300px] lg:shrink-0 lg:border-l lg:border-t-0">
+            <aside aria-label="Thông tin" className="absolute inset-x-0 bottom-0 z-20 max-h-[55%] overflow-y-auto border-t-2 border-[var(--ink)] bg-[var(--bg)] lg:static lg:max-h-none lg:w-[300px] lg:shrink-0 lg:border-l lg:border-t-0">
               <div className="space-y-5 p-4">
                 <div>
-                  <p className="label-xs mb-1 !text-kas">A · {lab(A!)}</p>
-                  <p className="tnum text-[40px] font-semibold leading-none tracking-tight">{runA.n}<span className="text-lg font-normal text-muted"> / {doc.UB} kit</span></p>
+                  <p className="mb-1 text-[13px] font-semibold text-kas">A · {lab(A!)}</p>
+                  <p className="numeral text-[72px] text-[var(--kas)]">{runA.n}<span className="ml-1 text-[16px] font-normal tracking-normal text-muted"> / {doc.UB} bộ</span></p>
                   <span className={cn("mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium", runA.valid ? "text-good" : "text-bad")}>{runA.valid ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}{runA.valid ? "Hợp lệ (validator của solver)" : "KHÔNG hợp lệ"}</span>
                   <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[13px]">
-                    {[["n/UB", fmt(runA.n / doc.UB)], ["mật độ", fmt(dens)], ["xmax", `${drA.xmax.toFixed(0)} mm`], ["đuôi", `${(doc.L - drA.xmax).toFixed(0)} mm`], ["wall (solver)", runA.wall != null ? `${runA.wall.toFixed(1)} s` : "–"]].map(([k, v]) => (
+                    {[["n/UB", vd(runA.n / doc.UB, 3)], ["mật độ", `${vd(dens * 100, 1)} %`], ["xmax", `${vd(drA.xmax, 1)} mm`], ["đuôi thừa", `${tailMM(doc.L, drA.xmax)} mm`], ["wall (solver)", runA.wall != null ? `${vd(runA.wall, 1)} s` : "–"]].map(([k, v]) => (
                       <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="tnum font-medium">{v}</dd></div>))}
                   </dl>
                   {runA.sleep && <p className="mt-2 text-xs text-warn">Đồng hồ ngoài {runA.wall_ext} s bị lệch do máy ngủ; wall là số của solver.</p>}
@@ -217,18 +218,18 @@ export default function Viewer({ q }: { q: URLSearchParams }) {
                 </div>
                 {B && runB && (
                   <div className="border-t border-line pt-4"><p className="label-xs mb-1" style={{ color: "var(--rival)" }}>B · {lab(B)}</p>
-                    <p className="tnum text-2xl font-semibold">{runB.n} <span className="text-sm font-normal text-muted">kit · A − B = {runA.n - runB.n >= 0 ? "+" : ""}{runA.n - runB.n}</span></p>
-                    <p className="mt-1 text-xs text-muted tnum">xmax B {drB?.xmax.toFixed(0)} mm · đuôi {drB ? (doc.L - drB.xmax).toFixed(0) : "–"} mm</p></div>)}
+                    <p className="tnum text-2xl font-semibold">{runB.n} <span className="text-sm font-normal text-muted">bộ · A − B = {runA.n - runB.n >= 0 ? "+" : ""}{runA.n - runB.n}</span></p>
+                    <p className="mt-1 text-xs text-muted tnum">xmax B {drB ? vd(drB.xmax, 1) : "–"} mm · đuôi thừa {drB ? tailMM(doc.L, drB.xmax) : "–"} mm</p></div>)}
                 <div className="border-t border-line pt-4">
-                  <p className="label-xs mb-1">{kitA != null ? `Kit ${kitA}${hover ? " (đang rê)" : " (đã chọn)"}` : "Kit"}</p>
+                  <p className="mb-1 text-[13px] font-semibold">{kitA != null ? `Bộ ${kitA}${hover ? " (đang rê)" : " (đã chọn)"}` : "Bộ"}</p>
                   {piecesOfSel ? <p className="text-[13px] leading-relaxed" aria-live="polite"><b className="tnum">{piecesOfSel.n}</b> mảnh, <b className="tnum">{piecesOfSel.types}</b> loại; trải từ x = <span className="tnum">{piecesOfSel.x0.toFixed(0)}</span> đến <span className="tnum">{piecesOfSel.x1.toFixed(0)}</span> mm.</p>
-                    : <p className="text-[13px] text-muted">Rê chuột lên một mảnh để làm sáng cả kit, bấm để khóa chọn.</p>}
-                  <ul className="scroll-thin mt-3 grid max-h-44 grid-cols-6 gap-1 overflow-y-auto" aria-label="Danh sách kit theo vị trí">
+                    : <p className="text-[13px] text-muted">Rê chuột lên một mảnh để làm sáng cả bộ, bấm để khóa chọn.</p>}
+                  <ul className="scroll-thin mt-3 grid max-h-44 grid-cols-6 gap-1 overflow-y-auto" aria-label="Danh sách bộ theo vị trí">
                     {kitList.map((k, i) => (
-                      <li key={k.kit}><button className={cn("h-8 w-full rounded-md border text-xs tnum", sel === k.kit ? "border-kas bg-kas-soft text-kas" : "border-line hover:bg-surface2")} onClick={() => flyKit(k.kit)} aria-label={`Kit ${k.kit}, thứ ${i + 1} từ trái`}>{k.kit}</button></li>))}
+                      <li key={k.kit}><button className={cn("h-8 w-full border text-xs tnum", sel === k.kit ? "border-[var(--kas)] bg-[var(--kas)] font-semibold text-white" : "border-line hover:border-[var(--ink)]")} onClick={() => flyKit(k.kit)} aria-label={`Bộ ${k.kit}, thứ ${i + 1} từ trái`}>{k.kit}</button></li>))}
                   </ul>
                 </div>
-                {info && <p className="border-t border-line pt-4 text-xs leading-relaxed text-muted">{info.n_types} loại mảnh, {info.per_kit} mảnh/kit{info.circles ? `, ${info.circles} loại tròn` : ""} · diện tích một kit {num(Math.round(info.A_set))} mm² · UB = {info.UB}.{info.desc ? ` ${info.desc}.` : ""} Bố cục lấy trực tiếp từ file output; kiểm tra chính thức thuộc checker của ban tổ chức.</p>}
+                {info && <p className="border-t border-line pt-4 text-xs leading-relaxed text-muted">{info.n_types} loại mảnh, {info.per_kit} mảnh/bộ{info.circles ? `, ${info.circles} loại tròn` : ""} · diện tích một bộ {num(Math.round(info.A_set))} mm² · UB = {info.UB}.{info.desc ? ` ${info.desc}.` : ""} Bố cục lấy trực tiếp từ file output; kiểm tra chính thức thuộc checker của ban tổ chức.</p>}
               </div>
             </aside>)}
         </div>
@@ -236,11 +237,11 @@ export default function Viewer({ q }: { q: URLSearchParams }) {
 
       {/* replay */}
       {doc && drA && (
-        <div className="border-t border-line bg-surface px-3 py-2.5 md:px-4">
+        <div className="border-t border-[var(--ink)] px-3 py-2.5 md:px-6">
           {replayable ? (
             <ReplayBar axis={axis} commits={(player ? player.doc.snapshots.map((x) => [x.t, x.n]) : commits) as [number, number][]} ub={doc.UB} u={clock.u} setU={setU} playing={clock.playing} toggle={toggleReplay}
               nNow={nReplay} real={!!player} fixture={!!replay?.fixture}
-              extra={player ? (replay?.fixture ? "Dữ liệu thử để kiểm tra giao diện, không phải kết quả solver." : `${player.doc.snapshots.length} snapshot do solver ghi.`) : "Chỉ có (t, n) từ log; kit sáng theo thứ tự vị trí x, không phải thứ tự của solver."} />
+              extra={player ? (replay?.fixture ? "Dữ liệu thử để kiểm tra giao diện, không phải kết quả solver." : `${player.doc.snapshots.length} snapshot do solver ghi.`) : "Chỉ có (t, n) từ log; bộ sáng theo thứ tự vị trí x, không phải thứ tự của solver."} />
           ) : <p className="text-[13px] text-muted">Replay: lần chạy A ({A ? lab(A) : ""}) không có log commit của solver{replay ? "" : " và chưa có snapshot thật"}.</p>}
         </div>
       )}
@@ -249,5 +250,5 @@ export default function Viewer({ q }: { q: URLSearchParams }) {
 }
 
 function Tag({ children, tone, right }: { children: React.ReactNode; tone?: "rival"; right?: boolean }) {
-  return <span className={cn("pointer-events-none absolute top-3 z-10 rounded-lg border border-line bg-surface/95 px-2.5 py-1 text-xs font-medium shadow-sm backdrop-blur", right ? "right-3" : "left-3")} style={tone ? { color: "var(--rival)" } : undefined}>{children}</span>;
+  return <span className={cn("pointer-events-none absolute top-2 z-10 bg-[var(--bg)] px-2 py-0.5 text-[12.5px] font-semibold", right ? "right-2" : "left-2")} style={{ color: tone ? "var(--rival)" : "var(--kas-text)" }}>{children}</span>;
 }

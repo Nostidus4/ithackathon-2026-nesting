@@ -71,7 +71,7 @@ export function stats(m: Method, insts: string[]): Stat {
 }
 export const fmt = (x: number | null | undefined, d = 3) => (x != null && Number.isFinite(x) ? x.toFixed(d) : "–");
 export const pct = (x: number, d = 1) => (Number.isFinite(x) ? (100 * x).toFixed(d) + "%" : "–");
-export const num = (x: number) => x.toLocaleString("vi-VN");
+export const num = (x: number) => x.toLocaleString("vi-VN").replace(/\./g, "\u202f");
 
 // ---------- method presentation: colour by ROLE, not by method ----------
 export const roleVar = (role: string) => (role === "kas" ? "var(--kas)" : role === "rival" ? "var(--rival-fill)" : "var(--base-fill)");
@@ -138,11 +138,12 @@ export function drawableFromSnapshot(doc: ReplayDoc, sn: ReplaySnapshot, defs?: 
   return drawableFromDoc(doc, sn.pl, sn.blocks?.map((b) => [b[0], b[1], b[2]]), defs);
 }
 
-// ---------- kit palette: low-saturation cycle, adjacent kits differ in hue ----------
-const KIT_HUES = [214, 28, 152, 330, 48, 190, 280, 8, 100];
+// ---------- kit palette: monochrome paper tones (the signal orange is reserved for KAS / the accent kit); adjacent kits differ in lightness
+const KIT_L_LIGHT = [96, 82, 90, 76, 93.5, 79, 87, 73, 85], KIT_L_DARK = [22, 31, 26, 35, 20, 29, 24, 33, 27];
 export function kitColors(dark: boolean, n = 9) {
-  return KIT_HUES.slice(0, n).map((h, i) => `hsl(${h} ${dark ? 30 : 34}% ${dark ? 56 + (i % 2) * 5 : 68 - (i % 2) * 5}%)`);
+  return (dark ? KIT_L_DARK : KIT_L_LIGHT).slice(0, n).map((l) => `hsl(40 ${dark ? 5 : 16}% ${l}%)`);
 }
 export function typeColors(dark: boolean, n: number) {
-  return Array.from({ length: n }, (_, t) => `hsl(${(t * 47 + 20) % 360} ${dark ? 40 : 48}% ${dark ? 58 : 62}%)`);
+  return Array.from({ length: n }, (_, t) => { const k = (t * 5) % Math.max(1, n); const f = n > 1 ? k / (n - 1) : 0;
+    return `hsl(${30 + (t % 3) * 8} ${dark ? 6 : 14 + (t % 2) * 6}% ${dark ? 18 + f * 22 : 96 - f * 28}%)`; });
 }

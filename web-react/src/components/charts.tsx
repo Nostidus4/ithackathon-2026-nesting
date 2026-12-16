@@ -35,9 +35,9 @@ export function BarList({ rows, min = 0.7, floorRows = [], onPick, reveal = true
               <Tag type={onPick ? "button" : undefined} onClick={onPick ? () => onPick(r.key) : undefined}
                 className={cn("grid w-full grid-cols-[minmax(88px,150px)_1fr_auto] items-center gap-3 rounded-lg text-left sm:grid-cols-[170px_1fr_auto]", onPick && "hover:bg-surface2", activeKey === r.key && "bg-surface2")}>
                 <span className={cn("truncate text-[13.5px]", r.strong ? "font-semibold" : "text-muted", r.faint && "opacity-80")}>{r.label}</span>
-                <span className="relative h-5 overflow-hidden rounded-md bg-surface2" aria-hidden>
-                  <span className="absolute inset-y-0 left-0 rounded-md"
-                    style={{ width: reveal ? `${w * 100}%` : "0%", background: roleVar(r.role), opacity: r.strong ? 1 : 0.55, transition: `width .8s cubic-bezier(.16,1,.3,1) ${i * 70}ms` }} />
+                <span className="relative h-5 overflow-hidden bg-surface2" aria-hidden>
+                  <span className="absolute inset-y-0 left-0"
+                    style={{ width: reveal ? `${w * 100}%` : "0%", background: roleVar(r.role), opacity: r.strong ? 1 : 0.8, transition: `width .8s cubic-bezier(.16,1,.3,1) ${i * 70}ms` }} />
                 </span>
                 <span className={cn("tnum w-[84px] text-right text-[14px]", r.strong ? "font-semibold" : "text-muted")}>{fmt(r.value)}{r.count != null && <span className="ml-1 text-[11px] font-normal text-muted">({r.count})</span>}</span>
               </Tag>
@@ -65,16 +65,16 @@ export function Dumbbell({ rows, A, B, s, onRow, height }: { rows: DumbRow[]; A:
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`n/UB từng instance: ${A.short_label} so với ${B.short_label}`} style={{ display: "block" }}>
       {ticks.map((t) => (<g key={t}><line x1={X(t)} x2={X(t)} y1={top - 8} y2={H - 22} stroke="var(--line)" /><text x={X(t)} y={top - 14} textAnchor="middle" fontSize={10.5} fill="var(--muted)" className="tnum">{t.toFixed(2)}</text></g>))}
-      {maxv >= 0.995 && <><line x1={X(1)} x2={X(1)} y1={top - 8} y2={H - 22} stroke="var(--good)" strokeDasharray="4 3" /><text x={X(1)} y={H - 8} textAnchor="middle" fontSize={10.5} fill="var(--good)">UB</text></>}
+      {maxv >= 0.995 && <><line x1={X(1)} x2={X(1)} y1={top - 8} y2={H - 22} stroke="var(--text)" strokeDasharray="2 3" /><text x={X(1)} y={H - 8} textAnchor="middle" fontSize={10.5} fill="var(--text)">UB</text></>}
       {rows.map((r, i) => {
-        const y = top + i * rh + rh / 2; const col = r.a > r.b ? "var(--good)" : r.a < r.b ? "var(--bad)" : "var(--muted)";
+        const y = top + i * rh + rh / 2; const col = r.a > r.b ? "var(--kas)" : r.a < r.b ? "var(--bad)" : "var(--muted)";
         return (
           <g key={r.id} style={{ cursor: onRow ? "pointer" : undefined }} onClick={onRow ? () => onRow(r.id) : undefined}>
             <rect x={0} y={y - rh / 2} width={W} height={rh} fill="transparent" />
             <text x={left - 8} y={y + 3.5} textAnchor="end" fontSize={10} fill="var(--text)" className="mono">{r.label}</text>
             <line x1={X(r.a)} x2={X(r.b)} y1={y} y2={y} stroke={col} strokeWidth={2.5} opacity={0.65} />
-            <circle cx={X(r.b)} cy={y} r={4.5} fill={cb} stroke="var(--surface)" strokeWidth={1.5}><title>{`${B.short_label}: n=${r.nb}/${r.ub} (${r.b.toFixed(3)})`}</title></circle>
-            <circle cx={X(r.a)} cy={y} r={5.5} fill={ca} stroke="var(--surface)" strokeWidth={1.5}><title>{`${A.short_label}: n=${r.na}/${r.ub} (${r.a.toFixed(3)})`}</title></circle>
+            <circle cx={X(r.b)} cy={y} r={4.5} fill={cb} stroke="var(--bg)" strokeWidth={1.5}><title>{`${B.short_label}: n=${r.nb}/${r.ub} (${r.b.toFixed(3)})`}</title></circle>
+            <circle cx={X(r.a)} cy={y} r={5.5} fill={ca} stroke="var(--bg)" strokeWidth={1.5}><title>{`${A.short_label}: n=${r.na}/${r.ub} (${r.a.toFixed(3)})`}</title></circle>
           </g>
         );
       })}
@@ -82,5 +82,5 @@ export function Dumbbell({ rows, A, B, s, onRow, height }: { rows: DumbRow[]; A:
   );
 }
 export function Legend({ items }: { items: { color: string; label: string; ring?: boolean }[] }) {
-  return <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">{items.map((i) => <span key={i.label} className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: i.color }} />{i.label}</span>)}</div>;
+  return <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">{items.map((i) => <span key={i.label} className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5" style={{ background: i.color }} />{i.label}</span>)}</div>;
 }

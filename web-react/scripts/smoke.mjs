@@ -1,6 +1,6 @@
 // node scripts/smoke.mjs  -> console errors, horizontal overflow, per route x theme
 import { launch, open, sleep } from "./lib.mjs";
-const routes = ["", "compare", "viewer", "insights", "try?sample=1", "viewer?ds=mini_30&set=set_000278&a=kas_new_s0&b=sparrow_a120&mode=ab"];
+const routes = ["", "compare", "viewer", "insights", "try?sample=1", "forecast", "business", "verify", "viewer?ds=mini_30&set=set_000278&a=kas_new_s0&b=sparrow_a120&mode=ab"];
 const b = await launch(); let bad = 0;
 for (const theme of ["light", "dark"]) for (const [w, h, mobile] of [[1440, 900, false], [390, 844, true]]) for (const r of routes) {
   const { page, logs } = await open(b, r, { w, h, theme, mobile }); await sleep(1200);

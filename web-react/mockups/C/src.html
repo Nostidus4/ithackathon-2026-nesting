@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KAS Spec Sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eeece6; --card:#f7f6f2; --ink:#0e0e0e; --ink2:#3d3d3a; --mute:#7a7871; --hair:#c9c6bc;
+  --sig:#ff5a1f;
+  --sans:"Archivo","Helvetica Neue",Arial,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--ink);overflow-x:hidden}
+body{font:15px/1.4 var(--sans);-webkit-font-smoothing:antialiased}
+.mono{font-family:var(--mono)}
+.g{display:grid;grid-template-columns:repeat(12,1fr);column-gap:20px;padding:0 40px}
+
+/* header */
+.top{border-top:8px solid var(--ink)}
+.head{align-items:end;height:74px;border-bottom:3px solid var(--ink)}
+.wm{grid-column:span 3;font:900 34px/1 var(--sans);font-stretch:70%;letter-spacing:-.01em;padding-bottom:12px;text-transform:uppercase}
+.wm span{color:var(--sig)}
+.nav{grid-column:span 7;display:flex;gap:0;align-self:stretch}
+.nav a{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 12px 10px;border-left:1px solid var(--hair);text-decoration:none;color:var(--ink2);font:500 14px var(--sans)}
+.nav a small{font:500 11px var(--mono);color:var(--mute);margin-bottom:6px}
+.nav a.on{color:var(--ink);background:var(--ink);color:var(--bg)}
+.nav a.on small{color:var(--sig)}
+.meta{grid-column:span 2;text-align:right;font:12px/1.5 var(--mono);color:var(--mute);padding-bottom:12px}
+
+/* hero */
+.hero{padding-top:22px;padding-bottom:22px;align-items:end}
+.big{grid-column:1 / span 6;display:flex;align-items:flex-end;gap:18px}
+.big .n{font:900 236px/.76 var(--sans);font-stretch:62%;letter-spacing:-.035em}
+.big .n i{font-style:normal;color:var(--mute);font-weight:300}
+.big .lab{font:600 22px/1.15 var(--sans);font-stretch:85%;padding-bottom:6px;max-width:12em}
+.big .lab small{display:block;font:400 13px/1.45 var(--mono);color:var(--ink2);margin-top:10px}
+.claims{grid-column:7 / span 3;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end;border-left:3px solid var(--ink);padding-left:16px}
+.claims p{font:500 17px/1.3 var(--sans);font-stretch:90%}
+.claims p + p{margin-top:10px;padding-top:10px;border-top:1px solid var(--hair)}
+.claims b{font-weight:800}
+.claims .s{color:var(--sig)}
+
+/* garment tag */
+.tag{grid-column:10 / span 3;position:relative;background:var(--card);border:1.5px solid var(--ink);padding:30px 16px 12px;font:12px/1.55 var(--mono);box-shadow:4px 4px 0 var(--ink);clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%,0 18px)}
+.tag::before{content:"";position:absolute;top:10px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:1.5px solid var(--ink);background:var(--bg)}
+.tag .row{display:grid;grid-template-columns:1fr auto;border-bottom:1px dashed var(--hair);padding:2px 0}
+.tag .row:last-of-type{border-bottom:0}
+.tag .row span{color:var(--mute)}
+.tag .row b{font-weight:500}
+.tag .hd{font:800 13px var(--sans);font-stretch:80%;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid var(--ink);padding-bottom:4px;margin-bottom:4px;display:flex;justify-content:space-between}
+.tag .hd em{font-style:normal;color:var(--sig)}
+.tag .bc{height:22px;margin-top:8px;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 5px,transparent 5px 8px,var(--ink) 8px 11px,transparent 11px 12px)}
+
+/* marker band */
+.band{padding:0 40px}
+.band .frame{border-top:3px solid var(--ink);border-bottom:1px solid var(--ink);padding:14px 0 0;position:relative}
+.band svg.mk{display:block;width:100%;height:auto}
+svg.mk .sheet{fill:#fff}
+svg.mk .used{fill:none}
+svg.mk .p{fill:var(--ink);stroke:none}
+svg.mk .xmax{stroke:var(--sig);stroke-width:2;vector-effect:non-scaling-stroke}
+.ruler{position:relative;height:30px;margin-top:6px}
+.ruler svg{position:absolute;inset:0;width:100%;height:100%}
+.band .legend{display:flex;gap:28px;justify-content:space-between;font:12px var(--mono);color:var(--ink2);padding:8px 0 10px}
+.band .legend b{color:var(--ink);font-weight:700}
+.sw{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:6px;border:1px solid var(--ink)}
+
+/* spec modules */
+.specs{margin-top:46px}
+.mod{grid-column:span 3;border-top:3px solid var(--ink);padding-top:10px}
+.mod .ix{display:flex;justify-content:space-between;font:500 11.5px var(--mono);color:var(--mute)}
+.mod .v{font:800 92px/.9 var(--sans);font-stretch:62%;letter-spacing:-.03em;margin:14px 0 12px}
+.mod .v small{font-size:.38em;font-weight:500;letter-spacing:0;color:var(--ink2)}
+.mod .v.s{color:var(--sig)}
+.mod h4{font:700 16px/1.2 var(--sans);font-stretch:90%}
+.mod p{font:13px/1.5 var(--mono);color:var(--ink2);margin-top:6px}
+
+/* strip */
+.strip{margin-top:64px;padding-bottom:70px}
+.sec-h{grid-column:1/-1;display:flex;align-items:baseline;gap:16px;border-top:8px solid var(--ink);padding-top:10px;margin-bottom:18px}
+.sec-h b{font:500 12px var(--mono);color:var(--sig)}
+.sec-h h3{font:800 30px/1 var(--sans);font-stretch:75%;text-transform:uppercase;letter-spacing:-.005em}
+.chart{grid-column:span 7}
+.chart svg{display:block;width:100%;height:auto}
+.roi{grid-column:8 / span 5;border:3px solid var(--ink);background:var(--card)}
+.roi table{width:100%;border-collapse:collapse;font:13px var(--mono)}
+.roi td{padding:9px 14px;border-bottom:1px solid var(--hair)}
+.roi td:first-child{color:var(--ink2);font-family:var(--sans);font-size:14px}
+.roi td:last-child{text-align:right;white-space:nowrap}
+.roi input{font:700 14px var(--mono);width:96px;text-align:right;border:0;border-bottom:2px solid var(--ink);background:transparent;padding:2px 0;outline:none}
+.roi input:focus{border-color:var(--sig)}
+.roi .chips{display:flex;gap:0;border-bottom:1px solid var(--ink)}
+.roi .chips button{flex:1;font:500 12px var(--mono);padding:8px 0;border:0;border-right:1px solid var(--ink);background:transparent;cursor:pointer}
+.roi .chips button:last-child{border-right:0}
+.roi .chips button.on{background:var(--ink);color:var(--bg)}
+.roi .res{display:grid;grid-template-columns:auto 1fr;align-items:end;gap:14px;padding:12px 14px 14px;border-top:3px solid var(--ink)}
+.roi .res .v{font:900 120px/.78 var(--sans);font-stretch:62%;color:var(--sig);letter-spacing:-.03em}
+.roi .res p{font:700 18px/1.15 var(--sans);font-stretch:85%;padding-bottom:4px}
+.roi .res p small{display:block;font:400 11.5px/1.5 var(--mono);color:var(--ink2);margin-top:6px}
+.foot{border-top:3px solid var(--ink);font:11.5px var(--mono);color:var(--mute);padding:12px 40px 30px;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="top">
+  <header class="g head">
+    <div class="wm">KAS<span>/</span>AI</div>
+    <nav class="nav"><a class="on" href="#"><small>01</small>Tổng quan</a><a href="#"><small>02</small>Tối ưu sơ đồ</a><a href="#"><small>03</small>Dự báo tiêu hao</a><a href="#"><small>04</small>Doanh nghiệp</a><a href="#"><small>05</small>Kiểm chứng</a></nav>
+    <div class="meta">Phiếu số liệu<br>16.12.2026</div>
+  </header>
+
+  <section class="g hero">
+    <div class="big">
+      <div class="n">19<i>/</i>21</div>
+      <div class="lab">bộ quần trên một tấm vải 6&#8239;000&nbsp;×&nbsp;1&#8239;500&nbsp;mm<small>set_000278 · kas · 97,0 s<br>trần lý thuyết UB = 21</small></div>
+    </div>
+    <div class="claims">
+      <p>sparrow, cùng tấm vải: <b>18 bộ</b>, sau 123,6 s.</p>
+      <p>Vải cho mỗi bộ: <b class="s">−7,7 %</b> so với sparrow; <b>−2,9 %</b> khi buộc canh sợi 0/180°.</p>
+    </div>
+    <div class="tag">
+      <div class="hd"><span>Nhãn sơ đồ</span><em>hợp lệ</em></div>
+      <div class="row"><span>Mã bộ rập</span><b>set_000278</b></div>
+      <div class="row"><span>Chi tiết / bộ</span><b>30 · 13 loại</b></div>
+      <div class="row"><span>Đã xếp</span><b>570 / 570</b></div>
+      <div class="row"><span>n / UB</span><b>0,905</b></div>
+      <div class="row"><span>Mật độ</span><b>86,4 %</b></div>
+      <div class="row"><span>Đuôi thừa</span><b>3,5 mm</b></div>
+      <div class="row"><span>Khe cắt</span><b>0,5 mm</b></div>
+      <div class="bc"></div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="frame">
+      {{LAYOUT kas_new_s0}}
+      <div class="ruler" id="ruler"></div>
+      <div class="legend"><span><i class="sw" style="background:#0e0e0e"></i><b>Đen</b> = vải thành chi tiết, 86,4 %</span><span><i class="sw" style="background:#fff"></i><b>Trắng</b> = vải thừa, 13,6 %</span><span><i class="sw" style="background:#ff5a1f;border-color:#ff5a1f"></i><b>Cam</b> = điểm cắt cuối, 5 996,5 mm</span><span>set_000278 · 19 bộ × 30 chi tiết</span></div>
+    </div>
+  </section>
+
+  <section class="g specs">
+    <div class="mod"><div class="ix"><span>A.1</span><span>fresh-150</span></div><div class="v">0,845</div><h4>n/UB trung bình trên 150 bộ rập mới</h4><p>CI95 [0,841 ; 0,849]<br>eval-200: 0,842</p></div>
+    <div class="mod"><div class="ix"><span>A.2</span><span>vs sparrow · 100 s</span></div><div class="v s">−7,7<small>%</small></div><h4>Vải cho mỗi bộ quần</h4><p>Có canh sợi 0/180°: −2,9 %<br>30 bộ · cùng máy · 8 luồng</p></div>
+    <div class="mod"><div class="ix"><span>B.1</span><span>dự báo 2 bước · 5 s</span></div><div class="v">82<small>%</small></div><h4>Dự báo đúng chính xác số bộ</h4><p>CI95 [76 ; 88] %<br>Sai số lượng vải 1,06 %</p></div>
+    <div class="mod"><div class="ix"><span>C.1</span><span>eval-200 + fresh-150</span></div><div class="v">0<small>/350</small></div><h4>Nghiệm không hợp lệ</h4><p>Wall tối đa 97,7 / 100 s<br>Kiểm chồng lấn + biên vải</p></div>
+  </section>
+
+  <section class="g strip">
+    <div class="sec-h"><b>D.1 / D.2</b><h3>Biểu đồ và máy tính hoàn vốn</h3></div>
+    <div class="chart"><svg id="chart" viewBox="0 0 700 352"></svg></div>
+    <div class="roi">
+      <div class="chips" id="chips"><button data-s="1" class="on">s = 1 %</button><button data-s="2.9">2,9 %</button><button data-s="5.5">5,5 %</button><button data-s="7.7">7,7 %</button></div>
+      <table>
+        <tr><td>Vải cắt mỗi tháng</td><td><input id="V" value="100 000"> m</td></tr>
+        <tr><td>Giá vải</td><td><input id="P" value="40 000"> đ/m</td></tr>
+        <tr><td>Tỷ lệ vải tiết kiệm</td><td><input id="S" value="1,0"> %</td></tr>
+        <tr><td>Tiết kiệm mỗi tháng</td><td id="sav">40 000 000 đ</td></tr>
+        <tr><td>Vốn ban đầu · chi phí tiền mặt</td><td>55 000 000 · 747 514 đ</td></tr>
+      </table>
+      <div class="res"><div class="v" id="pb">42</div><p>ngày hoàn vốn<small>vốn ÷ ((tiết kiệm − chi phí tiền mặt) ÷ 30)</small></p></div>
+    </div>
+  </section>
+</div>
+<footer class="foot"><span>KAS-AI · Phiếu số liệu tổng quan</span><span>summary.json · product.json · 16.12.2026 22:40</span></footer>
+
+<script>
+const D = {{DATA}};
+const NS = "http://www.w3.org/2000/svg";
+const el = (t, a = {}, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+const vi = (x, d = 0) => x.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/\./g, "\u202f");
+
+// mm ruler under the marker
+(function () {
+  const host = document.getElementById("ruler"), w = host.getBoundingClientRect().width, svg = el("svg", { viewBox: `0 0 ${w} 30` }), k = w / 6000;
+  svg.append(el("line", { x1: 0, x2: w, y1: 0.5, y2: 0.5, stroke: "#0e0e0e" }));
+  for (let mm = 0; mm <= 6000; mm += 100) { const x = Math.min(w - .5, Math.max(.5, mm * k)), big = mm % 500 === 0; svg.append(el("line", { x1: x, x2: x, y1: 0, y2: big ? 10 : 5, stroke: "#0e0e0e", "stroke-width": big ? 1.5 : 1 }));
+    if (mm % 1000 === 0) svg.append(el("text", { x: mm === 6000 ? x : mm === 0 ? 0 : x, y: 25, "text-anchor": mm === 6000 ? "end" : mm === 0 ? "start" : "middle", "font-family": "JetBrains Mono", "font-size": 11.5, fill: "#0e0e0e" }, mm === 6000 ? "6 000 mm" : vi(mm))); }
+  const xm = D.hero.xmax * k; svg.append(el("path", { d: `M${xm} 1L${xm - 5} 11L${xm + 5} 11Z`, fill: "#ff5a1f" }));
+  host.append(svg);
+})();
+
+// chart: paired horizontal bars per time budget
+(function () {
+  const svg = document.getElementById("chart"), w = 700, h = 330, l = 92, r = 80, top = 30, rowH = 72, lo = 0.70, hi = 0.87;
+  const x = (v) => l + (v - lo) / (hi - lo) * (w - l - r);
+  svg.append(el("text", { x: 0, y: 14, "font-family": "JetBrains Mono", "font-size": 11.5, fill: "#7a7871" }, "n/UB trung bình · 30 bộ rập · trục bắt đầu từ 0,70"));
+  for (const v of [0.70, 0.75, 0.80, 0.85]) { svg.append(el("line", { x1: x(v), x2: x(v), y1: top, y2: top + rowH * 4, stroke: v === lo ? "#0e0e0e" : "#c9c6bc", "stroke-width": v === lo ? 2 : 1 }));
+    svg.append(el("text", { x: x(v), y: top + rowH * 4 + 18, "text-anchor": "middle", "font-family": "JetBrains Mono", "font-size": 11.5, fill: "#3d3d3a" }, vi(v, 2))); }
+  D.fair.forEach((d, i) => {
+    const y0 = top + i * rowH + 10;
+    svg.append(el("text", { x: 0, y: y0 + 26, "font-family": "Archivo", "font-weight": 800, "font-size": 30, "font-stretch": "62%", fill: "#0e0e0e" }, d.T + " s"));
+    svg.append(el("rect", { x: x(lo), y: y0, width: x(d.kas) - x(lo), height: 22, fill: "#0e0e0e" }));
+    svg.append(el("rect", { x: x(lo), y: y0 + 26, width: x(d.sp) - x(lo), height: 16, fill: "none", stroke: "#0e0e0e", "stroke-width": 1.5 }));
+    svg.append(el("rect", { x: x(d.sp), y: y0 + 26, width: x(d.kas) - x(d.sp), height: 16, fill: "#ff5a1f" }));
+    svg.append(el("text", { x: x(d.kas) + 8, y: y0 + 16, "font-family": "JetBrains Mono", "font-weight": 700, "font-size": 12.5, fill: "#0e0e0e" }, "kas " + vi(d.kas, 3)));
+    svg.append(el("text", { x: x(d.kas) + 8, y: y0 + 39, "font-family": "JetBrains Mono", "font-size": 12, fill: "#3d3d3a" }, `+${vi(d.kas - d.sp, 3)} · ${d.w}/${d.t}/${d.l}`));
+    svg.append(el("text", { x: x(lo) + 6, y: y0 + 38.5, "font-family": "JetBrains Mono", "font-size": 11, fill: "#0e0e0e" }, "sparrow " + vi(d.sp, 3)));
+  });
+})();
+
+// ROI
+const R = D.roi, parse = (v) => +String(v).replace(/\s/g, "").replace(",", ".");
+const V_ = document.getElementById("V"), P_ = document.getElementById("P"), S_ = document.getElementById("S");
+function roi() {
+  const s = parse(S_.value) / 100, sav = parse(V_.value) * s * parse(P_.value) * R.realisation, pb = R.upfront / ((sav - R.cash_cost_month) / 30);
+  document.getElementById("pb").textContent = pb > 0 && isFinite(pb) ? vi(pb, 0) : "—";
+  document.getElementById("sav").textContent = vi(sav, 0) + " đ";
+  document.querySelectorAll("#chips button").forEach((b) => b.classList.toggle("on", Math.abs(+b.dataset.s - s * 100) < 1e-6));
+}
+[V_, P_, S_].forEach((i) => i.addEventListener("input", roi));
+document.querySelectorAll("#chips button").forEach((b) => b.addEventListener("click", () => { S_.value = vi(+b.dataset.s, 1); roi(); }));
+roi();
+</script>
+</body>
+</html>
