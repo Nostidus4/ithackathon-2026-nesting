@@ -1,5 +1,5 @@
 import type { DefGeom, Drawable } from "../types";
-import { kitColors, typeColors } from "../lib/data";
+import { kitPalette, typeColors } from "../lib/data";
 import { MAX_K, MIN_K, type LayoutRenderer, type RenderOpts, type View } from "./renderer";
 
 const LOD_TOL = [0, 2, 5, 12, 30]; // mm
@@ -131,7 +131,7 @@ export class Canvas2DRenderer implements LayoutRenderer {
     const { ox, oy, s } = this.origin(o.view);
     const X = (x: number) => ox + x * s, Y = (y: number) => oy - y * s;
     const dark = o.theme === "dark";
-    const kc = kitColors(dark), tc = typeColors(dark, d.defs.length);
+    const kp = kitPalette(dark, this.bare), tc = typeColors(dark, d.defs.length);
 
     if (!o.outlineOnly) {
       // fabric
@@ -170,7 +170,7 @@ export class Canvas2DRenderer implements LayoutRenderer {
       const acc = (o.accentKit != null && it.kit === o.accentKit) || (dimOthers && it.kit === o.highlightKit);
       if (o.negative) { ctx.fillStyle = acc ? t.kas : t.negInk; ctx.fill(p); }
       else {
-        ctx.fillStyle = acc ? t.kas : o.colorBy === "kit" ? kc[it.kit % kc.length] : tc[it.type];
+        ctx.fillStyle = acc ? t.kas : o.colorBy === "kit" ? kp[it.kit % kp.length][it.type % 3] : tc[it.type];
         ctx.fill(p);
         if (strokeOn) { ctx.strokeStyle = t.line; ctx.lineWidth = lw / s; ctx.stroke(p); }
       }

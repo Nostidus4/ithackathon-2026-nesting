@@ -138,12 +138,33 @@ export function drawableFromSnapshot(doc: ReplayDoc, sn: ReplaySnapshot, defs?: 
   return drawableFromDoc(doc, sn.pl, sn.blocks?.map((b) => [b[0], b[1], b[2]]), defs);
 }
 
-// ---------- kit palette: monochrome paper tones (the signal orange is reserved for KAS / the accent kit); adjacent kits differ in lightness
-const KIT_L_LIGHT = [96, 82, 90, 76, 93.5, 79, 87, 73, 85], KIT_L_DARK = [22, 31, 26, 35, 20, 29, 24, 33, 27];
-export function kitColors(dark: boolean, n = 9) {
-  return (dark ? KIT_L_DARK : KIT_L_LIGHT).slice(0, n).map((l) => `hsl(40 ${dark ? 5 : 16}% ${l}%)`);
+// ---------- kit palette: muted "textile dye" hues (no orange: that is the signal colour). Same kit = same hue;
+// three small lightness steps per piece type keep a kit readable as one garment without looking flat.
+// [hue, saturation %, lightness % light theme, lightness % dark theme]; order alternates warm/cool so neighbours differ.
+const DYES: [number, number, number, number][] = [
+  [222, 34, 60, 46],  // indigo / denim
+  [176, 28, 56, 42],  // teal
+  [345, 30, 70, 48],  // dusty rose
+  [72, 26, 56, 42],   // olive
+  [205, 26, 66, 50],  // slate blue
+  [44, 36, 66, 48],   // ochre
+  [292, 20, 62, 46],  // plum
+  [140, 22, 58, 42],  // sage / moss
+  [24, 24, 52, 40],   // clay brown
+  [196, 30, 48, 38],  // petrol
+  [38, 22, 78, 56],   // sand
+  [258, 22, 66, 50],  // lavender grey
+];
+export function kitPalette(dark: boolean, muted = false): string[][] {
+  return DYES.map(([h, sat, ll, ld]) => {
+    const S = sat * (muted ? 0.7 : 1) * (dark ? 0.9 : 0.88), L = dark ? ld + 2 : ll + 2;
+    return [0, 1, 2].map((v) => `hsl(${h} ${S.toFixed(0)}% ${(L + (v - 1) * (dark ? 3.5 : 4)).toFixed(1)}%)`);
+  });
+}
+export function kitColors(dark: boolean, n = DYES.length) {
+  return kitPalette(dark).slice(0, n).map((x) => x[1]);
 }
 export function typeColors(dark: boolean, n: number) {
-  return Array.from({ length: n }, (_, t) => { const k = (t * 5) % Math.max(1, n); const f = n > 1 ? k / (n - 1) : 0;
-    return `hsl(${30 + (t % 3) * 8} ${dark ? 6 : 14 + (t % 2) * 6}% ${dark ? 18 + f * 22 : 96 - f * 28}%)`; });
+  const P = kitPalette(dark);
+  return Array.from({ length: n }, (_, t) => P[t % P.length][Math.floor(t / P.length) % 3]);
 }
