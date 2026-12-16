@@ -190,7 +190,7 @@ def done_keys(path):
 
 
 def cmd_run(a):
-    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    out = Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True)  # absolute: upstream runs in a temp cwd
     res = out / "results.jsonl"
     done = done_keys(res)
     names = a.instances.split(",")

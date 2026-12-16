@@ -108,7 +108,7 @@ let figCount = 0, tabCount = 0;
 function FIG(key, file, wpx, caption) {
   figCount++; if (figNo(key) !== figCount) throw new Error(`figure order: ${key}`);
   const [w, h] = pngSize(file);
-  wpx = Math.min(wpx, { dashboard: 560, chain: 380, sweep: 290, ab: 440, pipeline: 380, timeline: 330, waterfall: 400, system: 520, loop: 250, compose: 470 }[key] || 480);
+  wpx = Math.min(wpx, { dashboard: 560, chain: 270, sweep: 290, ab: 380, pipeline: 300, timeline: 330, waterfall: 340, system: 520, loop: 250, compose: 470 }[key] || 480);
   const cx = Math.round(wpx * 9525), cy = Math.round(wpx * h / w * 9525);
   const rid = "rId" + (200 + figCount), id = 100 + figCount, name = "fig" + figCount + "_" + file;
   imgs.push({ rid, file, src: figPath(file), target: "media/" + name });
