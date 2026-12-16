@@ -104,12 +104,13 @@ for k, v in bl.items(): print(f"| {k} | {v[0]:.4f} | {v[1]:.1f} / {v[2]:.1f} | {
 # figure
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 if sweep:
-    fig, ax = plt.subplots(figsize=(7.5, 4.8))
+    plt.rcParams.update({"font.size": 10, "axes.labelsize": 10, "xtick.labelsize": 9, "ytick.labelsize": 9, "legend.fontsize": 9})
+    fig, ax = plt.subplots(figsize=(5.6, 3.8))
     Ts = [c["T"] for c in sweep]
     ax.plot(Ts, [c["kas"] for c in sweep], "o-", label="kas (8 luồng)", color="#1b6ca8", lw=2)
     ax.plot(Ts, [c["sp"] for c in sweep], "s--", label="sparrow (8 luồng)", color="#d9822b", lw=2)
     for name, col in (("B module tiling (120 s)", "#6a8f3a"), ("A NFP-BLF+LS (120 s)", "#8e5ea2"), ("C overlap-min (120 s)", "#999999")):
-        ax.axhline(bl[name][0], color=col, ls=":", lw=1.2); ax.text(Ts[0], bl[name][0] + 0.002, name.replace("(120 s)", "(120 s, mốc)"), fontsize=7, color=col)
+        ax.axhline(bl[name][0], color=col, ls=":", lw=1.2); ax.text(Ts[0], bl[name][0] + 0.002, name.replace("(120 s)", "(120 s, mốc)"), fontsize=8.5, color=col)
     ax.set_xlabel("Ngân sách thời gian T (giây, tổng thời gian thực)"); ax.set_ylabel("n/UB trung bình (mini_30)")
-    ax.set_title("Chất lượng theo ngân sách thời gian (cùng máy, cùng T)"); ax.set_xticks(Ts); ax.grid(alpha=.3); ax.legend(loc="lower right")
+    ax.set_xticks(Ts); ax.grid(alpha=.3); ax.legend(loc="lower right")
     fig.tight_layout(); fig.savefig(f"{OUT}/fig_time_sweep.png", dpi=150)

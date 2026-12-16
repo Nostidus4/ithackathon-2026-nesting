@@ -1,7 +1,7 @@
 import { Command } from "cmdk";
 import * as D from "@radix-ui/react-dialog";
 import { useMemo } from "react";
-import { BarChart3, BookOpen, FileSearch, LayoutTemplate, Moon, PlayCircle, Scale, Sun, Upload } from "lucide-react";
+import { BarChart3, BrainCircuit, Briefcase, FileSearch, Home, LayoutTemplate, Moon, Scale, ShieldCheck, Sun, Upload } from "lucide-react";
 import { useApp } from "../lib/app";
 import { go } from "../route";
 
@@ -21,14 +21,16 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             <Command.List className="scroll-thin max-h-[52vh] overflow-y-auto p-2">
               <Command.Empty className="px-3 py-6 text-center text-sm text-muted">Không tìm thấy.</Command.Empty>
               <Command.Group heading="Trang">
-                <Command.Item className={item} value="story câu chuyện tổng quan" onSelect={run(() => go(""))}><BookOpen className="h-4 w-4 text-muted" />Câu chuyện</Command.Item>
+                <Command.Item className={item} value="overview tổng quan kas-ai" onSelect={run(() => go(""))}><Home className="h-4 w-4 text-muted" />Tổng quan KAS-AI</Command.Item>
+                <Command.Item className={item} value="forecast ai dự báo gating conformal" onSelect={run(() => go("forecast"))}><BrainCircuit className="h-4 w-4 text-muted" />AI dự báo</Command.Item>
+                <Command.Item className={item} value="business doanh nghiệp roi hoàn vốn" onSelect={run(() => go("business"))}><Briefcase className="h-4 w-4 text-muted" />Doanh nghiệp (ROI)</Command.Item>
+                <Command.Item className={item} value="verify kiểm chứng hợp lệ fresh150" onSelect={run(() => go("verify"))}><ShieldCheck className="h-4 w-4 text-muted" />Kiểm chứng</Command.Item>
                 <Command.Item className={item} value="compare so sánh xếp hạng" onSelect={run(() => go("compare"))}><Scale className="h-4 w-4 text-muted" />So sánh phương pháp</Command.Item>
                 <Command.Item className={item} value="viewer bố cục trình xem" onSelect={run(() => go("viewer"))}><LayoutTemplate className="h-4 w-4 text-muted" />Bố cục (viewer)</Command.Item>
                 <Command.Item className={item} value="insights phân tích loss" onSelect={run(() => go("insights"))}><BarChart3 className="h-4 w-4 text-muted" />Phân tích</Command.Item>
                 <Command.Item className={item} value="try kiểm tra upload tải lên" onSelect={run(() => go("try"))}><Upload className="h-4 w-4 text-muted" />Tự kiểm tra (upload)</Command.Item>
               </Command.Group>
               <Command.Group heading="Hành động">
-                <Command.Item className={item} value="demo 60 s trình diễn" onSelect={run(() => go("", { demo: "1" }))}><PlayCircle className="h-4 w-4 text-muted" />Chạy demo 60 s</Command.Item>
                 <Command.Item className={item} value="evidence bằng chứng nguồn dữ liệu" onSelect={run(() => openEvidence())}><FileSearch className="h-4 w-4 text-muted" />Mở bằng chứng và nguồn dữ liệu</Command.Item>
                 <Command.Item className={item} value="theme giao diện sáng tối" onSelect={run(toggleTheme)}>{theme === "dark" ? <Sun className="h-4 w-4 text-muted" /> : <Moon className="h-4 w-4 text-muted" />}Đổi giao diện {theme === "dark" ? "sáng" : "tối"}</Command.Item>
               </Command.Group>

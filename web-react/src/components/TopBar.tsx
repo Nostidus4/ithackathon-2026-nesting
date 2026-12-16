@@ -1,15 +1,32 @@
-import { BarChart3, BookOpen, FileSearch, LayoutTemplate, Moon, Scale, Search, Sun, Upload } from "lucide-react";
+import { Briefcase, BrainCircuit, FileSearch, Home, Moon, Search, ShieldCheck, Sun, Workflow } from "lucide-react";
 import { useApp } from "../lib/app";
 import { cn } from "../lib/utils";
 import { Tip } from "./ui/tooltip";
 
+/** Group "optimise" covers the compare / viewer / insights / try routes (sub-nav in OptimiseNav). */
+export const OPT_ROUTES = ["compare", "viewer", "insights", "try"];
 export const PAGES = [
-  { k: "", l: "Câu chuyện", icon: BookOpen },
-  { k: "compare", l: "So sánh", icon: Scale },
-  { k: "viewer", l: "Bố cục", icon: LayoutTemplate },
-  { k: "insights", l: "Phân tích", icon: BarChart3 },
-  { k: "try", l: "Kiểm tra", icon: Upload },
+  { k: "", l: "Tổng quan", icon: Home },
+  { k: "compare", l: "Tối ưu sơ đồ", icon: Workflow },
+  { k: "forecast", l: "AI dự báo", icon: BrainCircuit },
+  { k: "business", l: "Doanh nghiệp", icon: Briefcase },
+  { k: "verify", l: "Kiểm chứng", icon: ShieldCheck },
 ];
+const isActive = (k: string, page: string) => (k === "compare" ? OPT_ROUTES.includes(page) : page === k);
+
+export const OPT_TABS = [
+  { k: "compare", l: "So sánh" }, { k: "viewer", l: "Bố cục" }, { k: "insights", l: "Phân tích" }, { k: "try", l: "Kiểm tra file" },
+];
+export function OptimiseNav({ page }: { page: string }) {
+  return (
+    <nav aria-label="Tối ưu sơ đồ" className="flex h-10 items-center gap-1 overflow-x-auto border-b border-line bg-surface px-4 md:px-6">
+      {OPT_TABS.map((t) => (
+        <a key={t.k} href={`#/${t.k}`} aria-current={page === t.k ? "page" : undefined}
+          className={cn("whitespace-nowrap rounded-lg px-3 py-1 text-[13px] font-medium text-muted hover:text-fg", page === t.k && "bg-surface2 text-fg")}>{t.l}</a>
+      ))}
+    </nav>
+  );
+}
 
 export function TopBar({ page }: { page: string }) {
   const { theme, toggleTheme, openEvidence, openPalette } = useApp();
@@ -20,13 +37,13 @@ export function TopBar({ page }: { page: string }) {
           <span className="grid h-8 w-8 place-items-center rounded-[9px] bg-kas" aria-hidden>
             <svg viewBox="0 0 32 32" className="h-5 w-5"><path d="M6 23l7-14 5 9 3-5 5 10z" fill="var(--bg)" /></svg>
           </span>
-          <span className="text-[15px] font-semibold tracking-tight">KAS</span>
-          <span className="hidden text-[13px] text-muted lg:inline">Kit-Aware Sparrow</span>
+          <span className="text-[15px] font-semibold tracking-tight">KAS-AI</span>
+          <span className="hidden text-[13px] text-muted xl:inline">Lập sơ đồ cắt thông minh</span>
         </a>
         <nav aria-label="Trang chính" className="ml-3 hidden items-center gap-0.5 md:flex">
           {PAGES.map((p) => (
-            <a key={p.k} href={`#/${p.k}`} aria-current={page === p.k ? "page" : undefined}
-              className={cn("rounded-lg px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:text-fg", page === p.k && "bg-surface2 text-fg")}>{p.l}</a>
+            <a key={p.k} href={`#/${p.k}`} aria-current={isActive(p.k, page) ? "page" : undefined}
+              className={cn("rounded-lg px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:text-fg", isActive(p.k, page) && "bg-surface2 text-fg")}>{p.l}</a>
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-1.5">
@@ -42,8 +59,8 @@ export function TopBar({ page }: { page: string }) {
       </header>
       <nav aria-label="Trang chính (di động)" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-[color-mix(in_srgb,var(--surface)_94%,transparent)] pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         {PAGES.map((p) => (
-          <a key={p.k} href={`#/${p.k}`} aria-current={page === p.k ? "page" : undefined}
-            className={cn("flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted", page === p.k && "text-kas")}>
+          <a key={p.k} href={`#/${p.k}`} aria-current={isActive(p.k, page) ? "page" : undefined}
+            className={cn("flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted", isActive(p.k, page) && "text-kas")}>
             <p.icon className="h-5 w-5" aria-hidden />{p.l}
           </a>
         ))}

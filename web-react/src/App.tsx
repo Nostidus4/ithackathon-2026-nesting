@@ -2,19 +2,22 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSummary, } from "./lib/data";
 import { useRoute, go } from "./route";
 import { Ctx, useReducedMotion, useThemeState } from "./lib/app";
-import { TopBar } from "./components/TopBar";
+import { OPT_ROUTES, OptimiseNav, TopBar } from "./components/TopBar";
 import { EvidenceDrawer } from "./components/EvidenceDrawer";
 import { CommandPalette } from "./components/CommandPalette";
 import { TipProvider } from "./components/ui/tooltip";
 import { Callout, Skeleton } from "./components/ui/misc";
 
-const Story = lazy(() => import("./pages/Story"));
+const Overview = lazy(() => import("./pages/Overview"));
+const Forecast = lazy(() => import("./pages/Forecast"));
+const Business = lazy(() => import("./pages/Business"));
+const Verify = lazy(() => import("./pages/Verify"));
 const Compare = lazy(() => import("./pages/Compare"));
 const Viewer = lazy(() => import("./pages/Viewer"));
 const Insights = lazy(() => import("./pages/Insights"));
 const Try = lazy(() => import("./pages/Try"));
 
-const KNOWN = ["", "compare", "viewer", "insights", "try"];
+const KNOWN = ["", "compare", "viewer", "insights", "try", "forecast", "business", "verify"];
 
 function PageSkeleton() {
   return (
@@ -32,7 +35,7 @@ export default function App() {
   const [evidence, setEvidence] = useState<{ open: boolean; anchor?: string }>({ open: false });
   const [palette, setPalette] = useState(false);
 
-  // global shortcuts: Ctrl/Cmd+K, "/" palette, T theme, G then V/C/S/I/T navigation
+  // global shortcuts: Ctrl/Cmd+K, "/" palette, T theme, G then O/C/V/I/F/B/K navigation
   useEffect(() => {
     let g = 0;
     const onKey = (e: KeyboardEvent) => {
@@ -44,7 +47,7 @@ export default function App() {
       if (e.key.toLowerCase() === "t" && !g) { toggleTheme(); return; }
       if (e.key.toLowerCase() === "g") { g = performance.now(); return; }
       if (g && performance.now() - g < 1200) {
-        const m: Record<string, string> = { s: "", c: "compare", v: "viewer", i: "insights", t: "try" };
+        const m: Record<string, string> = { o: "", c: "compare", v: "viewer", i: "insights", t: "try", f: "forecast", b: "business", k: "verify" };
         const k = e.key.toLowerCase(); if (k in m) { go(m[k]); } g = 0;
       }
     };
@@ -59,8 +62,8 @@ export default function App() {
 
   const page = KNOWN.includes(route.page) ? route.page : "404";
   useEffect(() => {
-    const names: Record<string, string> = { "": "Câu chuyện", compare: "So sánh", viewer: "Bố cục", insights: "Phân tích", try: "Kiểm tra", "404": "Không tìm thấy" };
-    document.title = `${names[page]} · KAS`;
+    const names: Record<string, string> = { "": "Tổng quan", compare: "So sánh", viewer: "Bố cục", insights: "Phân tích", try: "Kiểm tra file", forecast: "AI dự báo", business: "Doanh nghiệp", verify: "Kiểm chứng", "404": "Không tìm thấy" };
+    document.title = `${names[page]} · KAS-AI`;
   }, [page]);
 
   return (
@@ -69,9 +72,13 @@ export default function App() {
         <Ctx.Provider value={ctx}>
           <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">Bỏ qua điều hướng</a>
           <TopBar page={page === "404" ? "" : page} />
+          {OPT_ROUTES.includes(page) && <OptimiseNav page={page} />}
           <main id="main" className={page === "viewer" ? "" : "pb-20 md:pb-0"}>
             <Suspense fallback={<PageSkeleton />}>
-              {page === "" && <Story q={route.q} />}
+              {page === "" && <Overview />}
+              {page === "forecast" && <Forecast />}
+              {page === "business" && <Business />}
+              {page === "verify" && <Verify />}
               {page === "compare" && <Compare q={route.q} />}
               {page === "viewer" && <Viewer q={route.q} />}
               {page === "insights" && <Insights />}

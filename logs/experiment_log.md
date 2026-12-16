@@ -52,3 +52,6 @@
 ## 2026-12-16 14:30 — Tập góc xoay (Opus xác minh)
 - 10 mini_30, 100 s: free 238; r4 233 (0/5); r8 232 (0/6); r16 231 (0/7); {0,180} 230 (0/7). Không lỗi code. Xoay liên tục tốt nhất; mất ~3% khi canh sợi là chi phí hình học. Giữ mặc định.
 - Tất cả thí nghiệm đã chạy xong; số liệu chốt.
+
+## 2026-12-16 21:10 — WP1 chuẩn bị (Sonnet)
+- Kiểm run_cfg.sh + binary (sha 715a2c49 khớp); t100_s0 tái dùng kas_m9/mini_new_s0 (602 kit, 0.8510; cùng mã nguồn m9, không sửa .rs giữa 14/12 11:20 và 15/12 21:29). Hàng đợi `experiments/quality/wp1_queue.sh` đã nohup, chờ fresh150 ALLDONE + fresh150_result.json; chưa có số liệu mới. Doc: research/exp_WP1_compute_seed.md.

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 export interface Route { page: string; q: URLSearchParams }
 // Old routes keep working: #/overview -> #/, #/analysis -> #/insights, #/upload -> #/try
-const ALIAS: Record<string, string> = { overview: "", analysis: "insights", upload: "try", story: "" };
+const ALIAS: Record<string, string> = { overview: "", analysis: "insights", upload: "try", story: "", optimise: "compare", ai: "forecast", roi: "business" };
 export function parseHash(): Route {
   const h = window.location.hash.replace(/^#\/?/, "");
   const [p0, qs] = h.split("?");

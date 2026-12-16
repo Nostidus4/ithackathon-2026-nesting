@@ -30,7 +30,7 @@ def main():
         if s["seq"] not in [c["seq"] for c in chosen]: chosen.append(s)
     chosen.sort(key=lambda s: s["seq"])
     cmap = plt.get_cmap("tab20")
-    fig, axs = plt.subplots(len(chosen), 1, figsize=(10, 2.35 * len(chosen) + 0.5), squeeze=False)
+    fig, axs = plt.subplots(len(chosen), 1, figsize=(6.5, 1.5 * len(chosen) + 0.45), squeeze=False)
     for ax, s in zip(axs[:, 0], chosen):
         lay = json.load(open(os.path.join(a.snaps, s["file"])))
         for pl in lay["placements"]:
@@ -41,13 +41,13 @@ def main():
                 ax.add_patch(Circle(pl["center"], pl.get("radius", radius.get(pl["piece_id"], 0)), fc=col, ec="k", lw=0.15))
         ax.plot([0, L, L, 0, 0], [0, 0, W, W, 0], color="#c0392b", lw=1)
         ax.set_xlim(-30, L + 30); ax.set_ylim(-30, W + 30); ax.set_aspect("equal")
-        ax.set_title("t = %.2f s · n = %d/%d  (%s)" % (s["t"], s["n"], ub, s.get("source", "")), fontsize=9, loc="left")
-        ax.set_ylabel("mm", fontsize=7); ax.tick_params(labelsize=6)
-    ttl = "Diễn tiến thật của solver trên %s: mỗi khung = một lần cập nhật layout tốt nhất (màu = bộ/kit)" % idx.get("instance", "")
+        ax.set_title("t = %.2f s · n = %d/%d  (%s)" % (s["t"], s["n"], ub, s.get("source", "")), fontsize=10, loc="left")
+        ax.set_ylabel("mm", fontsize=9); ax.tick_params(labelsize=8)
+    ttl = "Diễn tiến thật của solver trên %s (màu = bộ)" % idx.get("instance", "")
     if a.label: ttl = "[%s] " % a.label + ttl
-    fig.suptitle(ttl, fontsize=9)
-    fig.tight_layout(rect=(0, 0, 1, 0.97))
-    fig.savefig(a.out, dpi=200)
+    fig.suptitle(ttl, fontsize=10)
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    fig.savefig(a.out, dpi=200, bbox_inches="tight", pad_inches=0.05)
     print("wrote", a.out, [(s["seq"], s["t"], s["n"]) for s in chosen], "UB", ub)
 
 if __name__ == "__main__":

@@ -1,0 +1,56 @@
+import { useEffect, useState } from "react";
+import { dataUrl } from "./data";
+
+export interface CI { v: number; lo: number; hi: number }
+export interface Product {
+  generated: string;
+  eval200: { source: string; n_instances: number; sum_n: number; nub: number; nub_ci95: number[]; invalid: number; wall_max: number; time_budget: number; ram_peak_kb: number; ram_samples: number; ram_source: string; log_note: string };
+  forecast: {
+    per_instance: { rows: { set: string; ub: number; actual: number; pred: number; pred_cont: number }[]; model: string; source: string; check: Record<string, number> };
+    eval200: { feat_only: { exact: CI; mape: CI; mae_n: CI; infer_ms: number; feat_ms: number }; const: { exact: CI; mape: CI }; two_stage_2s: { exact: CI; mape: CI }; source: string };
+    cv400: { metrics: Record<string, { exact: number; mape: number; mae_n: number; fab5: number }>; source: string; note: string };
+    purchase: { rows: Record<string, { short: number; overbuy_pct: number; plan_exact: number }>; source: string };
+    gating: { rows: Record<string, { coverage: number; acc: number; splithalf_cov: number; splithalf_acc: number }>; source: string };
+    learning_curve: { curve: Record<string, { n: number; exact: number; exact_lo: number; exact_hi: number; mape: number }[]>; source: string };
+    t_stop: number; t_full: number;
+    fresh150: { status: "ready" | "pending"; note?: string; source?: string; result?: Record<string, any> };
+  };
+  business: {
+    source: string; note_source: string;
+    defaults: { V: number; P: number; s: number; cost_month: number; upfront: number; realisation: number; cash_cost_month: number };
+    cost_parts: Record<string, number>;
+    s_options: { value: number; label: string; vs: string }[];
+    throughput: Record<string, { per_h: number; nub: number }>;
+    marker_cost: { s100: number; s10: number };
+    cloud: { usd_h: number; usd_176h: number; note: string };
+    scenarios: { label: string; sav: number; net: number; roi: number; payback_days: number }[];
+    formula: Record<string, string>;
+    savings_table: { kas: string; vs: string; vs_time: string; kind: string; gain: number; saving: number }[]; savings_source: string;
+  };
+  fair_T100: { T: number; paired: number; kas_nub: number; sparrow_nub: number; wins: number; ties: number; losses: number; wall_max_kas: number | null; wall_max_sparrow: number | null } | null;
+  fair_T10: Product["fair_T100"];
+  export: { files: string[]; roundtrip_mm: number; source: string };
+  validity: {
+    datasets: { key: string; label: string; n: number }[];
+    mini30: { invalid_total: number; runs_total: number; wall_max: number | null };
+    splits: { name: string; role: string }[];
+    dataset_facts: Record<string, string | number>;
+  };
+}
+
+let cache: Promise<Product> | null = null;
+export function useProduct() {
+  const [p, setP] = useState<Product | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    cache ??= fetch(dataUrl("product.json")).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+    cache.then(setP).catch((e) => { cache = null; setErr(String(e)); });
+  }, []);
+  return { p, err };
+}
+
+/** vi-VN number: decimal comma, fixed digits. */
+export const vd = (x: number, d = 1) => (Number.isFinite(x) ? x.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
+export const vp = (x: number, d = 1) => `${vd(100 * x, d)}%`;
+/** money in triệu đồng */
+export const vtr = (dong: number, d = 1) => `${vd(dong / 1e6, d)} triệu`;
