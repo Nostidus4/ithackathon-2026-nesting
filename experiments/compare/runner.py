@@ -23,6 +23,7 @@ KAS = os.environ.get("KAS_BIN", f"{ROOT}/results/bench/compare/bin/kas")
 OUT = os.environ.get("COMPARE_OUT", f"{ROOT}/results/bench/compare")
 RUNS = f"{OUT}/runs.jsonl"
 WORKERS = 8
+SEED0 = int(os.environ.get("SPARROW_SEED", "0"))   # base sparrow seed; retry seed = SEED0+1 (default: 0 then 1, as before)
 SPLIT = json.load(open(f"{ROOT}/results/dataset_analysis/split.json"))
 MINI = SPLIT["mini_30"]
 EA_SETS = list(SPLIT["dev"][:100]) + [s for s in MINI if s not in SPLIT["dev"][:100]]
@@ -61,7 +62,7 @@ def run_sparrow(s, T, out_dir, tmp_root):
     best, best_sol = 0, None
     tried, runs, sp_wall = {}, [], 0.0
     n = max(1, min(UB, int(0.80 * UB)))
-    seed = 0
+    seed = SEED0
     for it in range(3):
         if it == 2:   # last run takes ALL remaining budget (total sparrow wall must stay <= T-0.7 s)
             tt = int(T - 0.5 - sp_wall - 0.25)
@@ -70,7 +71,7 @@ def run_sparrow(s, T, out_dir, tmp_root):
             tt = sl
         if (n in tried or n <= best) and it >= 1:
             # search converged: spend the remaining budget retrying best+1 with another seed
-            n = best + 1; seed = 1
+            n = best + 1; seed = SEED0 + 1
         if n < 1 or n > UB: break
         d = f"{tmp_root}/{s}_n{n}_{it}"; os.makedirs(d, exist_ok=True)
         inp = f"{d}/input.json"
