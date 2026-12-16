@@ -41,7 +41,7 @@ for x, t in zip(xs, times):
 arrow((X0, 71.6), (99.5, 71.6), color=GRAY, lw=1.0)
 stages = [
     ("① Đầu vào\nbộ rập (1 bộ × n)\nJSON theo đề\nCAD: hướng mở rộng", LGRAY, GRAY),
-    ("② AI dự báo nhanh\n21 đặc trưng rập\nđúng số bộ: 71%\nsai số vải: 1.9%\n(eval-200)", LORANGE, ORANGE),
+    ("② AI dự báo nhanh\n21 đặc trưng rập\nđúng số bộ: 75%\nsai số vải: 1.3%\n(kiểm tra mới)", LORANGE, ORANGE),
     ("③ KAS tối ưu\ndự phòng < 1 s\nkhối k bộ (sparrow)\n+ ghép DP\n→ tốt dần (anytime)", LBLUE, BLUE),
     ("④ AI hai bước\nnghiệm tạm + rập\nđủ chắc (57% đơn)\n→ đúng ≈ 91%\n(kiểm tra mới)\nchưa chắc → chờ ⑤", LORANGE, ORANGE),
     ("⑤ Sơ đồ cuối\nít vải hơn 4.7–8.0%\nso với truyền thống\nvalidator: 0 lỗi\n→ JSON / DXF", LGREEN, GREEN),

@@ -6,4 +6,5 @@ h=open('head.js',encoding='utf8').read()
 # figure numbering follows the order in which FIG(...) calls appear in content_b.js
 order=re.findall(r'FIG\("(\w+)"',b)
 h=re.sub(r'const FIG_ORDER = \[.*?\];','const FIG_ORDER = %s;'%str(order).replace("'",'"'),h)
+h=re.sub(r'const TAB_ORDER = \[.*?\];','const TAB_ORDER = %s;'%str(re.findall(r'TAB\("(\w+)"',b)).replace("'",'"'),h)
 open('all.js','w',encoding='utf8').write(h+b+open('tail.js',encoding='utf8').read())

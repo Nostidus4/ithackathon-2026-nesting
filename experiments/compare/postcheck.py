@@ -6,7 +6,7 @@ from nesting.instance import load_instance
 from nesting.validate import validate
 from nesting.oracle import oracle_check_many
 from nesting.oracle_repair import repair
-OUT = f"{ROOT}/results/bench/compare"
+OUT = os.environ.get("COMPARE_OUT", f"{ROOT}/results/bench/compare")
 PC = f"{OUT}/postcheck.jsonl"
 done = set()
 if os.path.exists(PC):

@@ -7,7 +7,7 @@ if (tabCount !== TAB_ORDER.length) console.warn("WARNING table count", tabCount)
 const all = [...c.slice(0, refsAt), ...refsFixed, ...c2];
 const sections = { B0: "" }; let cur = "B0";
 for (const it of all) {
-  if (typeof it === "object" && it.sec) { cur = it.sec; sections[cur] = ""; continue; }
+  if (typeof it === "object" && it.sec) { cur = it.sec; if (!(cur in sections)) sections[cur] = ""; continue; }
   sections[cur] += it;
 }
 fs.writeFileSync(path.join(__dirname, "_work", "btc_parts.json"), JSON.stringify({ sections, imgs }, null, 1));
