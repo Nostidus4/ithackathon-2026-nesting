@@ -48,3 +48,13 @@ kas/target/release/kas --input data/official_repo/train/set_000278.json --output
 kas/target/release/kas validate --instance data/official_repo/train/set_000278.json --output /tmp/out.json --json
 ```
 Dữ liệu đề: `data/official_repo` (clone https://github.com/miqua2308/ITHackathon). Benchmark sparrow: `external/sparrow/data/input` (clone sparrow; xem README gốc của repo để biết cách tạo thư mục `external/`).
+
+## 7. Chuẩn bị máy mới (lần đầu)
+```bash
+git clone https://github.com/Nostidus4/ithackathon-2026-nesting.git && cd ithackathon-2026-nesting   # repo private: cần được cấp quyền
+git clone https://github.com/miqua2308/ITHackathon.git data/official_repo                       # dữ liệu đề (1000 set)
+git clone https://github.com/JeroenGar/sparrow external/sparrow                                  # benchmark ESICUP + sparrow gốc để so sánh
+(cd kas && cargo build --release)   # lần đầu cần mạng để tải crate; về sau có thể thêm --offline
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # nếu có requirements.txt; các script phân tích dùng numpy
+```
+`kas` không phụ thuộc `external/` khi build (fork sparrow nằm trong `kas/crates/sparrow`).
