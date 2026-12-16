@@ -230,7 +230,22 @@ Ghi chú trung thực: ngưỡng được tinh chỉnh để accuracy CV chạm 
 `eval_fresh.py` (đã test `--smoke` trên eval-200, in-sample) báo trên fresh150 kèm CI bootstrap: coverage và accuracy của cả hai ngưỡng, tỉ lệ không thiếu và over-buy của conformal α=5%/10%, cùng toàn bộ kết quả đã định trước.
 
 ## 14. Kết quả trên fresh150 (một lần, sau khi kas chạy xong)
-**CHƯA CÓ**: kas trên fresh150 đang chạy (chưa có dòng ALLDONE khi cập nhật tài liệu). Sau khi ALLDONE, chạy một lần: `PYTHONPATH=src .venv/bin/python experiments/ai_forecast/eval_fresh.py` (ghi `results/bench/ai_forecast/fresh150_result.json`); bản thử `--smoke` chạy được trên eval-200 để kiểm tra đường code (in-sample).
+Nguồn: `results/bench/ai_forecast/fresh150_eval.log`, `fresh150_result.json`; kas: `results/bench/fresh150/s0/summary.jsonl`. Giao thức: 150 bộ lấy từ 600 bộ eval chưa từng chạy (seed lấy mẫu 20261216, danh sách đóng băng trước mọi lượt chạy); mô hình đóng băng (SHA256 v2 e4491ef247f2...) trước khi chạy, đánh giá đúng một lần (t = 5 s). kas trên fresh150 (tập giữ lại thứ ba): n/UB trung bình 0.8451, CI95 [0.841, 0.849], Σn = 2969, 0 nghiệm lỗi trên cả validator chính xác và checker demo, wall tối đa (log solver) 97.4 s (eval-200: 0.8422).
+
+| Phương pháp | exact-n [CI95] | MAPE % vải/kit [CI95] | sai vải ≤ 5% | ±1 kit |
+|---|---|---|---|---|
+| **Hai giai đoạn (đóng băng, t=5 s)** | **82.0% [76.0, 88.0]** | **1.06% [0.66, 1.52]** | 91.3% | 100% |
+| Ridge chỉ đặc trưng | 74.7% [68.0, 81.3] | 1.33% [0.94, 1.75] | 87.3% | 100% |
+| Baseline hằng số 0.84·UB | 66.0% [58.7, 73.3] | 1.91% [1.47, 2.38] | 80.7% | 96.7% |
+| Dùng thẳng n_5s | 36.0% [28.7, 43.3] | 3.72% [3.19, 4.30] | 64.7% | 96.7% |
+
+Hiệu paired (hai giai đoạn trừ): so với baseline hằng số exact-n +16.0 điểm [+8.0, +24.0], MAPE −0.85 [−1.36, −0.30]; so với Ridge chỉ đặc trưng exact-n +7.3 điểm [+0.7, +14.7] (có ý nghĩa), MAPE −0.27 [−0.71, +0.20] (chưa có ý nghĩa); so với dùng thẳng n_5s exact-n +46.0 điểm [+36, +56].
+
+Confidence gating (ngưỡng đóng băng từ trước): ngưỡng 0.774 trả lời ngay 56.7% đơn [49.3, 64.7] với độ chính xác 90.6% [84.0, 96.2]; ngưỡng 0.669 trả lời 76.0% đơn [68.7, 82.7] với 88.6% [82.5, 93.9]; các đơn còn lại chờ kết quả đầy đủ 100 s.
+
+Mua vải an toàn (Q = 1000, đóng băng): conformal α = 5%: 96.0% đơn không thiếu vải [92.7, 98.7], mua dư +0.99% [+0.26, +1.82]; α = 10%: 91.3% không thiếu, dư +0.19%; quy tắc "n − 1": 0% thiếu, dư +7.9%; dự báo điểm: thiếu 9.3%, dư +0.07%. Kế hoạch số tấm (Q = 1000) đúng 82.0% (hai giai đoạn) so với 75.3% (chỉ đặc trưng) và 66.0% (hằng số); tổng sai số tuyệt đối 744 m, 738 m, 1032 m.
+
+Nhận xét trung thực: mục tiêu 80% exact-n đạt trên tập kiểm tra mới (82.0%, CV 79.1%), 90% chưa đạt; so với Ridge chỉ đặc trưng cải thiện exact-n nhỏ nhưng có ý nghĩa ở mức 95%, còn cải thiện sai số vải chưa có ý nghĩa; cỡ mẫu 150 nên CI rộng.
 
 ## 15. Tóm tắt cho proposal (tiếng Việt, cập nhật)
 Chúng tôi huấn luyện bộ dự báo lượng vải từ 400 bộ rập có nhãn (kas, một seed) và đóng băng mô hình trước khi chạm vào tập kiểm tra mới fresh150. Dự báo hai giai đoạn dùng kết quả của kas sau 5 giây đầu của lượt chạy 100 s (n_t) cùng đặc trưng rập (độ lồi, bbox, số đỉnh, UB...), cho exact-n trong CV 79.1% (baseline hằng số 60.9%; Ridge chỉ đặc trưng 69.4%; dùng thẳng n_5s 40.8%) và sai số vải/kit trung bình 1.31% (88.6% bộ rập sai vải ≤ 5%), tức chưa đạt mốc 80% (nằm trong sai số CV) và chưa tới 90%. Đường cong học đã gần phẳng sau ~200 bộ, nên thêm dữ liệu cùng loại ít giúp; nhiễu nhãn giữa hai seed (khoảng 13% bộ rập khác n, mẫu nhỏ) cho thấy trần của bài toán nằm quanh 85-87%. Quy tắc mua vải conformal (α=5%) đạt tỉ lệ thiếu 5.3% với over-buy +1.1%, so với +8.9% của quy tắc "n−1" an toàn tuyệt đối. Kết quả trên fresh150 sẽ được bổ sung sau khi kas chạy xong. Hạn chế: nhãn từ một solver, một seed, một máy; train là bộ công khai và tập hidden có thể khác.

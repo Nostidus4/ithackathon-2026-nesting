@@ -43,7 +43,7 @@ stages = [
     ("① Đầu vào\nbộ rập (1 bộ × n)\nJSON theo đề\nCAD: hướng mở rộng", LGRAY, GRAY),
     ("② AI dự báo nhanh\n21 đặc trưng rập\nđúng số bộ: 71%\nsai số vải: 1.9%\n(eval-200)", LORANGE, ORANGE),
     ("③ KAS tối ưu\ndự phòng < 1 s\nkhối k bộ (sparrow)\n+ ghép DP\n→ tốt dần (anytime)", LBLUE, BLUE),
-    ("④ AI hai bước\nnghiệm tạm + rập\nđủ chắc (58% đơn)\n→ đúng ≈ 90% (CV)\nchưa chắc → chờ ⑤", LORANGE, ORANGE),
+    ("④ AI hai bước\nnghiệm tạm + rập\nđủ chắc (57% đơn)\n→ đúng ≈ 91%\n(kiểm tra mới)\nchưa chắc → chờ ⑤", LORANGE, ORANGE),
     ("⑤ Sơ đồ cuối\nít vải hơn 4.7–8.0%\nso với truyền thống\nvalidator: 0 lỗi\n→ JSON / DXF", LGREEN, GREEN),
 ]
 for x, (t, fc, ec) in zip(xs, stages):
@@ -57,7 +57,7 @@ YB, HB = 27.5, 11.0
 biz = [
     (0, "Thiết kế\ngợi ý rập\n(hướng phát triển)", "white", "--"),
     (1, "Báo giá\ntrong ≈ 1 ms\nchưa cần xếp sơ đồ", LGRAY, "-"),
-    (3, "Mua vải\nđủ vải: 94.7% đơn\nchỉ dư ≈ 1% (CV)", LGRAY, "-"),
+    (3, "Mua vải\nđủ vải: 96% đơn,\ndư ≈ 1%\n(kiểm tra mới)", LGRAY, "-"),
     (4, "Cắt\nsơ đồ hợp lệ\ntiền tiết kiệm: B2.5", LGRAY, "-"),
 ]
 for i, t, fc, ls in biz:
