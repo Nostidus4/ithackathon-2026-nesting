@@ -60,7 +60,7 @@ function runs(text, base = {}) {
 }
 const JC = { both: "both", center: "center", left: "left", right: "right" };
 function para(inner, o = {}) {
-  const sp = `<w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 70}" w:line="${o.line ?? 252}" w:lineRule="auto"/>`;
+  const sp = `<w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 70}" w:line="${o.line ?? 245}" w:lineRule="auto"/>`;
   const ind = o.indent ? `<w:ind${o.indent.left != null ? ` w:left="${o.indent.left}"` : ""}${o.indent.hanging != null ? ` w:hanging="${o.indent.hanging}"` : ""}/>` : "";
   return `<w:p><w:pPr><w:pStyle w:val="Normal"/>${o.keepNext ? "<w:keepNext/>" : ""}${o.num ? `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${o.num}"/></w:numPr>` : ""}${sp}${ind}<w:jc w:val="${o.jc ?? "both"}"/></w:pPr>${inner}</w:p>`;
 }
@@ -102,7 +102,7 @@ let figCount = 0, tabCount = 0;
 function FIG(key, file, wpx, caption) {
   figCount++; if (figNo(key) !== figCount) throw new Error(`figure order: ${key}`);
   const [w, h] = pngSize(file);
-  wpx = Math.min(wpx, { dashboard: 624, chain: 440, sweep: 440, ab: 624, pipeline: 480, timeline: 480, waterfall: 500, ceiling: 280, circles: 420 }[key] || 530);
+  wpx = Math.min(wpx, { dashboard: 520, chain: 440, sweep: 440, ab: 624, pipeline: 480, timeline: 480, waterfall: 500, ceiling: 280, circles: 420 }[key] || 530);
   const cx = Math.round(wpx * 9525), cy = Math.round(wpx * h / w * 9525);
   const rid = "rId" + (200 + figCount), id = 100 + figCount, name = "fig" + figCount + "_" + file;
   imgs.push({ rid, file, src: figPath(file), target: "media/" + name });

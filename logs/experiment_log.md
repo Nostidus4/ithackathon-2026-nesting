@@ -48,3 +48,7 @@
 ## 2026-12-16 13:10 — C2 âm tính; replay thật (Opus xác minh)
 - C2 (phase A 60%, window 2%, seeded tail): 63 near-miss: 1289 vs 1288, 1/62/0; targeted 49/63, chuyển 1. Control 20: 2/16/2. 0 invalid (3 checker). ⇒ trần là chất lượng nén khối.
 - Replay set_000278 (--snapshots): 0.01 s n=4, 0.12 s 16, 1.65 s 18, 57.1 s 19; output valid.
+
+## 2026-12-16 14:30 — Tập góc xoay (Opus xác minh)
+- 10 mini_30, 100 s: free 238; r4 233 (0/5); r8 232 (0/6); r16 231 (0/7); {0,180} 230 (0/7). Không lỗi code. Xoay liên tục tốt nhất; mất ~3% khi canh sợi là chi phí hình học. Giữ mặc định.
+- Tất cả thí nghiệm đã chạy xong; số liệu chốt.
