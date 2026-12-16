@@ -44,3 +44,7 @@
 
 ## 2026-12-16 04:50 — Canh sợi {0°,180°} (Opus chạy analyze.py)
 - mini_30, 100 s, 8 luồng: kas 583 (0.8271) vs sparrow 566 (0.8037) 13/16/1 (−2.9% vải/bộ); NFP-BLF R2 532 (−8.7%), module tiling R2 30 s 537 (−7.9%). Chi phí canh sợi cho kas −3.0% bộ (17/13/0). sparrow tốt lên với {0,180} (555→566). 0 invalid; góc lệch ≤ 5e-8 rad (kas).
+
+## 2026-12-16 13:10 — C2 âm tính; replay thật (Opus xác minh)
+- C2 (phase A 60%, window 2%, seeded tail): 63 near-miss: 1289 vs 1288, 1/62/0; targeted 49/63, chuyển 1. Control 20: 2/16/2. 0 invalid (3 checker). ⇒ trần là chất lượng nén khối.
+- Replay set_000278 (--snapshots): 0.01 s n=4, 0.12 s 16, 1.65 s 18, 57.1 s 19; output valid.

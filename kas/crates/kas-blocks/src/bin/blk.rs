@@ -49,6 +49,8 @@ fn batch(a: &[String]) -> Result<()> {
     let workers: usize = arg(a, "--workers").map(|x| x.parse().unwrap()).unwrap_or(2);
     let jobs: usize = arg(a, "--jobs").map(|x| x.parse().unwrap()).unwrap_or(1);
     let out = PathBuf::from(arg(a, "--out").unwrap());
+    // `--rotations 0,180` / `0,90,180,270` / `free` (default): allowed piece angles in degrees (KAS experiment flag)
+    let rots: Option<Vec<f32>> = arg(a, "--rotations").filter(|x| x != "free").map(|x| x.split(',').map(|v| v.trim().parse::<f64>().unwrap().rem_euclid(360.0) as f32).collect());
     std::fs::create_dir_all(&out)?;
     let mut queue = vec![];
     for s in &sets { for &k in &ks { for &sd in seeds.iter() { queue.push((s.clone(), k, sd)); } } }
@@ -58,13 +60,14 @@ fn batch(a: &[String]) -> Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let (e, c) = (t / 2, t - t / 2); // same split as experiments/h3e/blkrun.py
     let hs: Vec<_> = (0..jobs).map(|_| {
-        let (queue, next, log, out, stop) = (queue.clone(), next.clone(), log.clone(), out.clone(), stop.clone());
+        let (queue, next, log, out, stop, rots) = (queue.clone(), next.clone(), log.clone(), out.clone(), stop.clone(), rots.clone());
         std::thread::spawn(move || -> Result<()> {
             loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
                 let Some((s, k, sd)) = queue.get(i).cloned() else { return Ok(()) };
                 let inst = load_instance(&PathBuf::from(format!("{TRAIN}/{s}.json")))?;
-                let spec = BlockSpec::new(k, sd, workers, Duration::from_secs(e), Duration::from_secs(c));
+                let mut spec = BlockSpec::new(k, sd, workers, Duration::from_secs(e), Duration::from_secs(c));
+                spec.rotations = rots.clone();
                 let t0 = Instant::now();
                 let r = run_block(&inst, &spec, &stop, None, None)?;
                 let wall = t0.elapsed().as_secs_f64();
