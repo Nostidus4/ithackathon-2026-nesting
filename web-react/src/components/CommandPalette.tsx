@@ -22,7 +22,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               <Command.Empty className="px-3 py-6 text-center text-sm text-muted">Không tìm thấy.</Command.Empty>
               <Command.Group heading="Trang">
                 <Command.Item className={item} value="overview tổng quan kas-ai" onSelect={run(() => go(""))}><Home className="h-4 w-4 text-muted" />Tổng quan KAS-AI</Command.Item>
-                <Command.Item className={item} value="forecast ai dự báo gating conformal" onSelect={run(() => go("forecast"))}><BrainCircuit className="h-4 w-4 text-muted" />AI dự báo</Command.Item>
+                <Command.Item className={item} value="forecast dự báo tiêu hao ai gating conformal" onSelect={run(() => go("forecast"))}><BrainCircuit className="h-4 w-4 text-muted" />Dự báo tiêu hao</Command.Item>
                 <Command.Item className={item} value="business doanh nghiệp roi hoàn vốn" onSelect={run(() => go("business"))}><Briefcase className="h-4 w-4 text-muted" />Doanh nghiệp (ROI)</Command.Item>
                 <Command.Item className={item} value="verify kiểm chứng hợp lệ fresh150" onSelect={run(() => go("verify"))}><ShieldCheck className="h-4 w-4 text-muted" />Kiểm chứng</Command.Item>
                 <Command.Item className={item} value="compare so sánh xếp hạng" onSelect={run(() => go("compare"))}><Scale className="h-4 w-4 text-muted" />So sánh phương pháp</Command.Item>

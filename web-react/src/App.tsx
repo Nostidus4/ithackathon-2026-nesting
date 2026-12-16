@@ -62,7 +62,7 @@ export default function App() {
 
   const page = KNOWN.includes(route.page) ? route.page : "404";
   useEffect(() => {
-    const names: Record<string, string> = { "": "Tổng quan", compare: "So sánh", viewer: "Bố cục", insights: "Phân tích", try: "Kiểm tra file", forecast: "AI dự báo", business: "Doanh nghiệp", verify: "Kiểm chứng", "404": "Không tìm thấy" };
+    const names: Record<string, string> = { "": "Tổng quan", compare: "So sánh", viewer: "Bố cục", insights: "Phân tích", try: "Kiểm tra file", forecast: "Dự báo tiêu hao", business: "Doanh nghiệp", verify: "Kiểm chứng", "404": "Không tìm thấy" };
     document.title = `${names[page]} · KAS-AI`;
   }, [page]);
 

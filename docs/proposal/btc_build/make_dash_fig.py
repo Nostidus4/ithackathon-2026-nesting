@@ -11,7 +11,7 @@ hs = [c.height for c in (ov,fc,bz)]
 W = 6.5; sc = W/1104
 fig = plt.figure(figsize=(W, sum(hs)*sc + 0.5), dpi=300)
 tot = fig.get_size_inches()[1]; y = tot
-titles = ["(a) Tổng quan: luồng xử lý nhiều tầng","(b) AI dự báo: kiểm chứng trên 150 instance mới (fresh150)","(c) Doanh nghiệp: máy tính ROI với đầu vào giả định"]
+titles = ["(a) Tổng quan: luồng xử lý nhiều tầng","(b) Dự báo tiêu hao: kiểm chứng trên 150 instance mới (fresh150)","(c) Doanh nghiệp: máy tính ROI với đầu vào giả định"]
 for im,t,h in zip((ov,fc,bz),titles,hs):
     y -= 0.16
     fig.text(0.005, y/tot, t, fontsize=6.5, fontweight="bold", va="bottom")

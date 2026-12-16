@@ -54,7 +54,7 @@ function Cascade({ p }: { p: Product }) {
       <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-stretch">
         <div className="rounded-xl border-2 p-3.5" style={{ borderColor: "var(--rival-fill)" }}>
           <p className="label-xs">t = {f.t_stop} s</p>
-          <p className="mt-1 text-[14px] font-semibold">AI hai bước: nghiệm tạm + đặc trưng rập</p>
+          <p className="mt-1 text-[14px] font-semibold">Dự báo hai bước: nghiệm tạm + đặc trưng rập</p>
           <p className="mt-1 text-[13px] text-muted">Mô hình đưa ra xác suất cho từng số bộ; nếu xác suất lớn nhất vượt ngưỡng thì trả lời ngay.</p>
         </div>
         <div className="hidden items-center text-muted md:flex" aria-hidden>→</div>
@@ -152,7 +152,7 @@ export default function Forecast() {
   const purchaseRows: [string, string, string][] = [["point", "Điểm (làm tròn dự báo)", "Không đệm"], ["conf10", "Conformal α = 10%", "Đệm nhỏ"], ["conf5", "Conformal α = 5%", "Đệm vừa"], ["n-1", "Quy tắc n−1", "Luôn đủ vải"]];
   return (
     <div className="mx-auto max-w-6xl space-y-12 px-4 py-10 md:px-6 md:py-14">
-      <PageHead eyebrow="AI dự báo" title="Dự báo số bộ và lượng vải trước khi xếp sơ đồ"
+      <PageHead eyebrow="Mô hình dự báo tiêu hao vải" title="Dự báo số bộ và lượng vải trước khi xếp sơ đồ"
         lead={<>Mô hình ridge nhỏ trên 21 đặc trưng rập dự báo n/UB trong ≈ 1 ms (tính đặc trưng + mô hình); bước hai dùng nghiệm tạm của KAS sau {f.t_stop} s. Số chính là kiểm chứng một lần trên fresh150; eval-200 và CV lồng là số phụ. Không số nào là số huấn luyện.</>} />
 
       <section aria-labelledby="f-fresh" className="space-y-3"><h2 id="f-fresh" className="label-xs">Kiểm chứng trên 150 instance mới (fresh150)</h2><Fresh p={p} /></section>

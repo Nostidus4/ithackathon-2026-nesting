@@ -8,7 +8,7 @@ export const OPT_ROUTES = ["compare", "viewer", "insights", "try"];
 export const PAGES = [
   { k: "", l: "Tổng quan", icon: Home },
   { k: "compare", l: "Tối ưu sơ đồ", icon: Workflow },
-  { k: "forecast", l: "AI dự báo", icon: BrainCircuit },
+  { k: "forecast", l: "Dự báo tiêu hao", icon: BrainCircuit },
   { k: "business", l: "Doanh nghiệp", icon: Briefcase },
   { k: "verify", l: "Kiểm chứng", icon: ShieldCheck },
 ];

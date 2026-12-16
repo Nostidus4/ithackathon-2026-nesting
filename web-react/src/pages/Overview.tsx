@@ -39,15 +39,15 @@ export default function Overview() {
   return (
     <div className="mx-auto max-w-6xl space-y-12 px-4 py-10 md:px-6 md:py-14">
       <PageHead eyebrow="KAS-AI" title="Hệ thống lập sơ đồ cắt thông minh cho doanh nghiệp may"
-        lead="AI dự báo nhanh số bộ và lượng vải, KAS tối ưu sơ đồ cắt và xuất kết quả đã kiểm tra hợp lệ. Mọi tầng đều có dự phòng: bị ngắt lúc nào cũng có sơ đồ hợp lệ." />
+        lead="Mô hình dự báo tiêu hao vải ước tính nhanh số bộ và lượng vải, KAS tối ưu sơ đồ cắt và xuất kết quả đã kiểm tra hợp lệ. Mọi tầng đều có dự phòng: bị ngắt lúc nào cũng có sơ đồ hợp lệ." />
 
       <section aria-labelledby="pipe">
         <h2 id="pipe" className="label-xs mb-3">Luồng xử lý</h2>
         <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Step n="1" t="Đầu vào" time="t = 0" tone="grey">Bộ rập (1 bộ × n), JSON theo đề. Vải {String(p.validity.dataset_facts.fabric)}.</Step>
-          <Step n="2" t="AI dự báo nhanh" time="≈ 1 ms" tone="orange">21 đặc trưng rập. Đúng số bộ {vp(exactFeat, 0)}, sai số vải {vd(mapeFeat, 2)}% ({fr ? "fresh150" : "eval-200"}). Dùng để báo giá, chưa cần xếp sơ đồ.</Step>
+          <Step n="2" t="Dự báo nhanh" time="≈ 1 ms" tone="orange">21 đặc trưng rập. Đúng số bộ {vp(exactFeat, 0)}, sai số vải {vd(mapeFeat, 2)}% ({fr ? "fresh150" : "eval-200"}). Dùng để báo giá, chưa cần xếp sơ đồ.</Step>
           <Step n="3" t="KAS tối ưu" time={`dự phòng < 1 s → ${e.time_budget} s`} tone="blue">Khối k bộ (sparrow) ghép bằng DP, tốt dần theo thời gian (anytime). Có kết quả hợp lệ ở mọi thời điểm.</Step>
-          <Step n="4" t="AI hai bước" time={`t = ${f.t_stop} s`} tone="orange">Nghiệm tạm + rập: đủ chắc thì trả lời ({vp(g90.coverage)} đơn, đúng {vp(g90.acc)}); chưa chắc thì chờ bước 5.</Step>
+          <Step n="4" t="Dự báo hai bước" time={`t = ${f.t_stop} s`} tone="orange">Nghiệm tạm + rập: đủ chắc thì trả lời ({vp(g90.coverage)} đơn, đúng {vp(g90.acc)}); chưa chắc thì chờ bước 5.</Step>
           <Step n="5" t="Sơ đồ cuối" time={`t ≤ ${e.time_budget} s`} tone="green">n/UB {vd((fk ?? e).nub, 4)}, {(fk ?? e).invalid} lỗi hợp lệ / {(fk ?? e).n_instances}{fk ? " (fresh150)" : ""}. Xuất JSON và DXF (round-trip sai số {(p.export.roundtrip_mm * 1e10).toFixed(0)}×10⁻¹⁰ mm); đọc DXF/CAD đầu vào là hướng mở rộng.</Step>
         </ol>
         <div className="mt-3 rounded-2xl border p-4 text-[13.5px] leading-relaxed" style={{ borderColor: "var(--bad)", background: "color-mix(in srgb, var(--bad) 8%, var(--surface))" }}>
@@ -69,18 +69,18 @@ export default function Overview() {
             sub={<>mini-30, cùng wall {t100.T} s: thắng/hoà/thua {t100.wins}/{t100.ties}/{t100.losses}.{t10 && <> Ở {t10.T} s: {vd(t10.kas_nub, 4)} vs {vd(t10.sparrow_nub, 4)} ({t10.wins}/{t10.ties}/{t10.losses}).</>}</>} />}
           <Kpi label="Tiết kiệm vải so với sparrow" tone="good" value={`−${vd(sp100free * 100, 1)}%`} source={`${p.business.savings_source}; ${p.business.source}`}
             sub={<>Vải/bộ, xoay tự do, cùng 100 s (mini-30). Khi canh sợi 0°/180°: −{vd(sGrain * 100, 1)}%. Thứ yếu, so với truyền thống tự cài (không phải CAD thương mại): {rg(t100s)} ở 100 s, {rg(k10)} cho KAS 10 s so với truyền thống ≤ 120 s.</>} />
-          <Kpi label={fr ? "AI dự báo số bộ (fresh150)" : "AI dự báo số bộ (eval-200)"} value={vp(fr ? fr.two_stage.exact.v : ev.two_stage_2s.exact.v, 1)} tone="rival" source={fr ? `${f.fresh150.source}; CV: ${f.cv400.source}` : ev.source}
+          <Kpi label={fr ? "Dự báo số bộ (fresh150)" : "Dự báo số bộ (eval-200)"} value={vp(fr ? fr.two_stage.exact.v : ev.two_stage_2s.exact.v, 1)} tone="rival" source={fr ? `${f.fresh150.source}; CV: ${f.cv400.source}` : ev.source}
             sub={fr ? <>Đúng số bộ, mô hình hai giai đoạn đóng băng [{vp(fr.two_stage.exact.lo, 0)}; {vp(fr.two_stage.exact.hi, 0)}], sai số vải {vd(fr.two_stage.MAPE.v, 2)}%. Chỉ đặc trưng rập (≈ 1 ms): {vp(fr.feat_only.exact.v, 1)}. CV 400 bộ: {vp(f.cv400.metrics.two_stage.exact, 1)}.</>
               : <>Chỉ đặc trưng rập (≈ 1 ms, tính đặc trưng + mô hình): {vp(ev.feat_only.exact.v, 0)}; sau 2 s kas: {vp(ev.two_stage_2s.exact.v, 0)}.</>} />
           <Kpi label="Trả lời sớm ở 5 s" value={`${vp(g90.coverage)} @ ${vp(g90.acc)}`} tone="rival" source={gSrc}
             sub={<>Tỉ lệ đơn AI tự tin, độ đúng của phần được trả lời. Ngưỡng nới: {vp(g85.coverage)} đơn @ {vp(g85.acc)}.{fr && <> CV 400 bộ: {vp(cvg["0.9"].coverage)} @ {vp(cvg["0.9"].acc)} và {vp(cvg["0.85"].coverage)} @ {vp(cvg["0.85"].acc)}.</>}</>} />
         </div>
-        <p className="mt-3 text-xs text-muted">Mua vải: {buy ? <>fresh150, conformal α=5%: {vp(buy.no_shortfall.v, 1)} đơn không thiếu vải, dư +{vd(buy.overbuy_pct.v, 2)}%; </> : null}CV 400 bộ: quy tắc n−1 thiếu {vp(cvPurchase["n-1"].short, 0)} nhưng dư +{vd(cvPurchase["n-1"].overbuy_pct, 1)}%, conformal α=5% thiếu {vp(cvPurchase.conf5.short)}, dư +{vd(cvPurchase.conf5.overbuy_pct, 2)}% (xem tab AI dự báo).</p>
+        <p className="mt-3 text-xs text-muted">Mua vải: {buy ? <>fresh150, conformal α=5%: {vp(buy.no_shortfall.v, 1)} đơn không thiếu vải, dư +{vd(buy.overbuy_pct.v, 2)}%; </> : null}CV 400 bộ: quy tắc n−1 thiếu {vp(cvPurchase["n-1"].short, 0)} nhưng dư +{vd(cvPurchase["n-1"].overbuy_pct, 1)}%, conformal α=5% thiếu {vp(cvPurchase.conf5.short)}, dư +{vd(cvPurchase.conf5.overbuy_pct, 2)}% (xem tab Dự báo tiêu hao).</p>
       </section>
 
       <section aria-labelledby="go" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <h2 id="go" className="sr-only">Đi tới</h2>
-        {[["compare", "Tối ưu sơ đồ", "So sánh phương pháp, trình xem bố cục, replay."], ["forecast", "AI dự báo", "Dự báo từng instance, dự phòng theo độ tin cậy, mua vải."],
+        {[["compare", "Tối ưu sơ đồ", "So sánh phương pháp, trình xem bố cục, replay."], ["forecast", "Dự báo tiêu hao", "Dự báo từng instance, dự phòng theo độ tin cậy, mua vải."],
           ["business", "Doanh nghiệp", "Máy tính ROI với giả định có thể chỉnh."], ["verify", "Kiểm chứng", "Tính hợp lệ, tập dữ liệu, fresh150."]].map(([k, t, d]) => (
           <a key={k} href={href(k)} className={cn("card group flex items-start justify-between gap-2 p-4 transition-colors hover:bg-surface2")}>
             <span><span className="block text-[15px] font-semibold">{t}</span><span className="mt-1 block text-[13px] text-muted">{d}</span></span>

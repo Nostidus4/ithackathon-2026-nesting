@@ -41,9 +41,9 @@ for x, t in zip(xs, times):
 arrow((X0, 71.6), (99.5, 71.6), color=GRAY, lw=1.0)
 stages = [
     ("① Đầu vào\nbộ rập (1 bộ × n)\nJSON theo đề\nCAD: hướng mở rộng", LGRAY, GRAY),
-    ("② AI dự báo nhanh\n21 đặc trưng rập\nđúng số bộ: 75%\nsai số vải: 1.3%\n(kiểm tra mới)", LORANGE, ORANGE),
+    ("② Dự báo nhanh\n21 đặc trưng rập\nđúng số bộ: 75%\nsai số vải: 1.3%\n(kiểm tra mới)", LORANGE, ORANGE),
     ("③ KAS tối ưu\ndự phòng < 1 s\nkhối k bộ (sparrow)\n+ ghép DP\n→ tốt dần (anytime)", LBLUE, BLUE),
-    ("④ AI hai bước\nnghiệm tạm + rập\nđủ chắc (57% đơn)\n→ đúng ≈ 91%\n(kiểm tra mới)\nchưa chắc → chờ ⑤", LORANGE, ORANGE),
+    ("④ Dự báo hai bước\nnghiệm tạm + rập\nđủ chắc (57% đơn)\n→ đúng ≈ 91%\n(kiểm tra mới)\nchưa chắc → chờ ⑤", LORANGE, ORANGE),
     ("⑤ Sơ đồ cuối\n−7.7% vải/bộ vs\nsparrow cùng 100 s\n(−2.9% canh sợi)\nvalidator: 0 lỗi\n→ JSON / DXF", LGREEN, GREEN),
 ]
 for x, (t, fc, ec) in zip(xs, stages):
@@ -68,12 +68,12 @@ for i, t, fc, ls in biz:
 box(X0, 13.3, 99.0, 11.0,
     "Nguyên tắc dự phòng nhiều tầng\n"
     "Tối ưu: shelf < 1 s → KAS tốt dần → validator chính xác ⇒ bị ngắt lúc nào cũng có sơ đồ hợp lệ\n"
-    "Dự báo: ~1 ms (báo giá) → 5 s nếu AI đủ chắc → không chắc thì chờ kết quả đầy đủ của KAS",
+    "Dự báo: ~1 ms (báo giá) → 5 s nếu mô hình đủ chắc → không chắc thì chờ kết quả đầy đủ",
     LRED, RED)
 
 # ---- row 4: AI loop after deployment (future) ---------------------------------------------------
 box(X0, 1.0, 99.0, 9.6,
-    "⑥ Sau vận hành (hướng phát triển, Phụ lục B.13): vòng lặp AI\n"
+    "⑥ Sau vận hành (hướng phát triển, Phụ lục B.13): vòng lặp học từ dữ liệu vận hành\n"
     "kết quả mỗi đơn → huấn luyện lại dự báo · chọn cấu hình/seed cho KAS (bandit) · gợi ý thiết kế rập",
     "white", GRAY, ls="--")
 
