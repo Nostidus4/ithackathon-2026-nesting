@@ -55,6 +55,6 @@ git clone https://github.com/Nostidus4/ithackathon-2026-nesting.git && cd ithack
 git clone https://github.com/miqua2308/ITHackathon.git data/official_repo                       # dữ liệu đề (1000 set)
 git clone https://github.com/JeroenGar/sparrow external/sparrow                                  # benchmark ESICUP + sparrow gốc để so sánh
 (cd kas && cargo build --release)   # lần đầu cần mạng để tải crate; về sau có thể thêm --offline
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # nếu có requirements.txt; các script phân tích dùng numpy
+python3 -m venv .venv && .venv/bin/pip install numpy matplotlib   # các script phân tích/vẽ hình
 ```
 `kas` không phụ thuộc `external/` khi build (fork sparrow nằm trong `kas/crates/sparrow`).
