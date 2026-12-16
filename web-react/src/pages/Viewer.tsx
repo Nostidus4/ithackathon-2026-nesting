@@ -124,7 +124,7 @@ export default function Viewer({ q }: { q: URLSearchParams }) {
   );
 
   return (
-    <div className="flex h-[calc(100dvh-152px)] flex-col md:h-[calc(100dvh-96px)]">
+    <div className="flex h-[calc(100dvh-156px)] flex-col md:h-[calc(100dvh-100px)] lg:h-[calc(100dvh-56px)]">
       {/* toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 md:px-4">
         <Seg label="Bộ dữ liệu" value={ds} onChange={(v) => { setDs(v); setSet(""); }} options={s.datasets.map((d) => ({ v: d.key, l: d.key.replace("_", "-") }))} className="hidden sm:inline-flex" />

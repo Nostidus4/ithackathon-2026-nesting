@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, FileJson, TriangleAlert, Upload, XCircle } from "lucide-react";
 import { useApp } from "../lib/app";
+import { Page, PageHeader } from "../components/ds";
 import { analyse } from "../lib/analyse";
 import { dataUrl, fmt } from "../lib/data";
 import { LayoutCanvas, type LayoutCanvasHandle } from "../viewer/LayoutCanvas";
@@ -42,7 +43,7 @@ export default function Try() {
     { ok: rep.unknown.length === 0, l: "Mọi piece_id có trong input", d: rep.unknown.length ? "có piece_id lạ" : "khớp", list: rep.unknown },
   ] : [];
   const drop = (which: 0 | 1, label: string) => (
-    <label className="group flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line bg-surface p-6 text-center transition-colors hover:border-kas focus-within:border-kas"
+    <label className="group flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-surface p-6 text-center transition-colors hover:border-kas focus-within:border-kas"
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); readFile(e.dataTransfer.files?.[0], which); }}>
       <FileJson className="h-7 w-7 text-muted group-hover:text-kas" aria-hidden />
       <span className="text-[15px] font-medium">{label}</span>
@@ -51,9 +52,9 @@ export default function Try() {
     </label>
   );
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 md:px-6 md:py-12">
-      <div><p className="label-xs mb-2">Tự kiểm tra</p><h1 className="text-[28px] font-semibold tracking-tight sm:text-[34px]">Tải input và output để xem bố cục</h1></div>
-      <Callout kind="warn"><b>Chỉ là kiểm tra cơ bản trong trình duyệt.</b> Trang đếm số kit, kiểm tra số lượng mảnh từng kit và các đỉnh nằm trong tấm vải. Nó <b>không</b> kiểm tra chồng lấn, khe ≥ 1 mm hay tính cứng thể của mảnh; kết quả hợp lệ chính thức chỉ do <b>checker của ban tổ chức</b> quyết định. Dữ liệu không rời khỏi trình duyệt của bạn.</Callout>
+    <Page className="space-y-5">
+      <PageHeader icon={Upload} title="Kiểm tra file" sub="Tải input và output JSON để xem bố cục ngay trong trình duyệt; dữ liệu không rời máy bạn." />
+      <Callout kind="warn"><b>Kiểm tra cơ bản:</b> số kit, đủ mảnh, nằm trong tấm vải. Chồng lấn, khe ≥ 1 mm do <b>checker của ban tổ chức</b> quyết định.</Callout>
       <div className="grid gap-4 sm:grid-cols-2">{drop(0, "Input JSON (đề bài)")}{drop(1, "Output JSON (nghiệm)")}</div>
       <div className="flex flex-wrap items-center gap-3"><button className="btn btn-primary" onClick={sample}><Upload className="h-4 w-4" />Dùng ví dụ set_000278</button>
         <span className="text-sm text-muted">Nạp sẵn đề bài và nghiệm KAS của set_000278 để xem kết quả mẫu.</span></div>
@@ -67,7 +68,7 @@ export default function Try() {
             <div className="grid-bg h-[300px] sm:h-[380px]"><LayoutCanvas ref={handle} drawable={rep.dr} store={store} theme={theme} colorBy={colorBy} highlightKit={sel} onSelect={setSel} reduceMotion={reduceMotion} label={`Bố cục tải lên: ${rep.nKits} kit`} /></div>
           </section>
           <section aria-label="Kết quả kiểm tra"><h2 className="label-xs mb-3">Danh sách kiểm tra</h2>
-            <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+            <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
               {checks.map((c) => (
                 <li key={c.l} className="flex gap-3 p-4">{c.ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-good" aria-hidden /> : <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-bad" aria-hidden />}
                   <div><p className={cn("font-medium", !c.ok && "text-bad")}>{c.l}<span className="sr-only">{c.ok ? ": đạt" : ": không đạt"}</span></p><p className="text-sm text-muted">{c.d}</p>
@@ -76,6 +77,6 @@ export default function Try() {
             </ul></section>
         </>
       )}
-    </div>
+    </Page>
   );
 }

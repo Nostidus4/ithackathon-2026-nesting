@@ -1,93 +1,97 @@
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowUpRight, BrainCircuit, Briefcase, Cpu, FileCheck2, FileJson2, GitBranch, ShieldCheck, Workflow, Zap } from "lucide-react";
+import { motion } from "framer-motion";
+import { useApp } from "../lib/app";
 import { useProduct, vd, vp } from "../lib/product";
 import { href } from "../route";
-import { Callout, Skeleton } from "../components/ui/misc";
-import { Kpi, PageHead } from "../components/Kpi";
-import { cn } from "../lib/utils";
-
-function Step({ n, t, time, tone, children }: { n: string; t: string; time: string; tone: "grey" | "orange" | "blue" | "green"; children: React.ReactNode }) {
-  const col = { grey: "var(--base-fill)", orange: "var(--rival-fill)", blue: "var(--kas)", green: "var(--good)" }[tone];
-  return (
-    <li className="relative flex flex-col rounded-2xl border-2 bg-surface p-3.5" style={{ borderColor: col }}>
-      <span className="label-xs">{time}</span>
-      <h3 className="mt-1 text-[15px] font-semibold"><span style={{ color: col }}>{n}</span> {t}</h3>
-      <div className="mt-1.5 text-[13px] leading-snug text-muted">{children}</div>
-    </li>
-  );
-}
+import { Card, CardHead, DotMatrix, Legend, MiniBars, MiniHist, Page, PageError, PageHeader, PageLoading, Pill, Spark, Stat, onArrowNav } from "../components/ds";
+import { HeroReplay } from "../components/HeroReplay";
+import { Tip } from "../components/ui/tooltip";
 
 export default function Overview() {
+  const { s, reduceMotion } = useApp();
   const { p, err } = useProduct();
-  if (err) return <div className="mx-auto max-w-xl px-6 py-24"><Callout kind="warn">Không tải được product.json ({err}). Chạy experiments/dashboard/build_data_v3.py rồi mở qua HTTP.</Callout></div>;
-  if (!p) return <div className="mx-auto max-w-6xl space-y-6 px-4 py-12"><Skeleton className="h-12 w-2/3" /><Skeleton className="h-64 w-full" /></div>;
-  const e = p.eval200, f = p.forecast, ev = f.eval200, fk = p.fresh150_kas;
-  const fr = f.fresh150.status === "ready" ? f.fresh150.result ?? null : null; // fresh150 = primary evidence when present
-  const cvg = f.gating.rows;
-  const g90 = fr ? { coverage: fr.gating["0.90"].coverage.v as number, acc: fr.gating["0.90"].accuracy_accepted.v as number } : cvg["0.9"];
-  const g85 = fr ? { coverage: fr.gating["0.85"].coverage.v as number, acc: fr.gating["0.85"].accuracy_accepted.v as number } : cvg["0.85"];
-  const gSrc = fr ? `${f.fresh150.source} (fresh150); CV: ${f.gating.source}` : f.gating.source;
+  if (err) return <PageError msg={err} />;
+  if (!p) return <PageLoading />;
+  const e = p.eval200, f = p.forecast, fk = p.fresh150_kas;
+  const fr = f.fresh150.status === "ready" ? f.fresh150.result ?? null : null;
+  const head = fk ?? e;
   const st = p.business.savings_table;
-  const k10 = st.filter((r) => r.kas === "10 s" && r.kind === "traditional").map((r) => r.saving);
-  const t100s = st.filter((r) => r.kas === "100 s" && r.kind === "traditional").map((r) => r.saving);
-  const sp100free = (st.find((r) => r.kas === "100 s" && r.vs === "sparrow cùng 100 s")?.saving ?? NaN) / 100;
-  const sGrain = p.business.s_options.find((o) => o.vs === "grain")?.value ?? 0.029;
-  const rg = (a: number[]) => `${vd(Math.min(...a), 1)}–${vd(Math.max(...a), 1)}%`;
-  const t100 = p.fair_T100, t10 = p.fair_T10;
-  const exactFeat = fr ? fr.feat_only.exact.v : ev.feat_only.exact.v, mapeFeat = fr ? fr.feat_only.MAPE.v : ev.feat_only.mape.v;
-  const buy = fr?.headline_no_shortfall?.safe_alpha5;
-  const cvPurchase = f.purchase.rows;
+  const sp100 = st.find((r) => r.kas === "100 s" && r.vs === "sparrow cùng 100 s")?.saving ?? NaN;
+  const sGrain = (p.business.s_options.find((o) => o.vs === "grain")?.value ?? NaN) * 100;
+  const byT = s.fair_compare?.by_T ?? [];
+  const exact = fr ? fr.two_stage.exact : f.eval200.two_stage_2s.exact;
+  const g90 = fr ? { c: fr.gating["0.90"].coverage.v as number, a: fr.gating["0.90"].accuracy_accepted.v as number } : { c: f.gating.rows["0.9"].coverage, a: f.gating.rows["0.9"].acc };
+  const runs = e.n_instances + (fk?.n_instances ?? 0), invalid = e.invalid + (fk?.invalid ?? 0);
+  const wallMax = Math.max(e.wall_max, fk?.wall_max ?? 0);
+  const hero = s.story.hero_instance ?? "set_000278", heroKey = s.story.headline.kas_key;
+
+  const steps = [
+    { icon: FileJson2, t: "Đầu vào", time: "t = 0", c: "var(--base-fill)", tip: <>Bộ rập JSON theo đề, vải {String(p.validity.dataset_facts.fabric)}.</> },
+    { icon: Zap, t: "Dự báo nhanh", time: "≈ 1 ms", c: "var(--rival-fill)", tip: <>21 đặc trưng rập → số bộ, lượng vải. Đúng {vp(fr ? fr.feat_only.exact.v : f.eval200.feat_only.exact.v, 0)} số bộ. Dùng để báo giá.</> },
+    { icon: Cpu, t: "KAS tối ưu", time: `< 1 s → ${e.time_budget} s`, c: "var(--kas)", tip: <>Khối k bộ ghép bằng quy hoạch động, tốt dần theo thời gian; luôn có nghiệm hợp lệ.</> },
+    { icon: GitBranch, t: "Dự báo hai bước", time: `t = ${f.t_stop} s`, c: "var(--rival-fill)", tip: <>Đủ chắc thì trả lời sớm ({vp(g90.c)} đơn, đúng {vp(g90.a)}); chưa chắc thì chờ sơ đồ cuối.</> },
+    { icon: FileCheck2, t: "Sơ đồ cuối", time: `≤ ${e.time_budget} s`, c: "var(--good)", tip: <>Validator chính xác, xuất JSON + DXF (round-trip {(p.export.roundtrip_mm * 1e10).toFixed(0)}×10⁻¹⁰ mm).</> },
+  ];
+
   return (
-    <div className="mx-auto max-w-6xl space-y-12 px-4 py-10 md:px-6 md:py-14">
-      <PageHead eyebrow="KAS-AI" title="Hệ thống lập sơ đồ cắt thông minh cho doanh nghiệp may"
-        lead="Mô hình dự báo tiêu hao vải ước tính nhanh số bộ và lượng vải, KAS tối ưu sơ đồ cắt và xuất kết quả đã kiểm tra hợp lệ. Mọi tầng đều có dự phòng: bị ngắt lúc nào cũng có sơ đồ hợp lệ." />
+    <Page>
+      <PageHeader title="Tổng quan" sub="Xếp rập lên tấm vải 6000 × 1500 mm và dự báo lượng vải cần mua — kiểm chứng trên dữ liệu mới."
+        actions={<><Pill tone="good">{invalid} nghiệm lỗi / {runs} lượt</Pill><span className="num text-[11.5px] text-subtle">dữ liệu {p.generated.slice(0, 10)}</span></>} />
 
-      <section aria-labelledby="pipe">
-        <h2 id="pipe" className="label-xs mb-3">Luồng xử lý</h2>
-        <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <Step n="1" t="Đầu vào" time="t = 0" tone="grey">Bộ rập (1 bộ × n), JSON theo đề. Vải {String(p.validity.dataset_facts.fabric)}.</Step>
-          <Step n="2" t="Dự báo nhanh" time="≈ 1 ms" tone="orange">21 đặc trưng rập. Đúng số bộ {vp(exactFeat, 0)}, sai số vải {vd(mapeFeat, 2)}% ({fr ? "fresh150" : "eval-200"}). Dùng để báo giá, chưa cần xếp sơ đồ.</Step>
-          <Step n="3" t="KAS tối ưu" time={`dự phòng < 1 s → ${e.time_budget} s`} tone="blue">Khối k bộ (sparrow) ghép bằng DP, tốt dần theo thời gian (anytime). Có kết quả hợp lệ ở mọi thời điểm.</Step>
-          <Step n="4" t="Dự báo hai bước" time={`t = ${f.t_stop} s`} tone="orange">Nghiệm tạm + rập: đủ chắc thì trả lời ({vp(g90.coverage)} đơn, đúng {vp(g90.acc)}); chưa chắc thì chờ bước 5.</Step>
-          <Step n="5" t="Sơ đồ cuối" time={`t ≤ ${e.time_budget} s`} tone="green">n/UB {vd((fk ?? e).nub, 4)}, {(fk ?? e).invalid} lỗi hợp lệ / {(fk ?? e).n_instances}{fk ? " (fresh150)" : ""}. Xuất JSON và DXF (round-trip sai số {(p.export.roundtrip_mm * 1e10).toFixed(0)}×10⁻¹⁰ mm); đọc DXF/CAD đầu vào là hướng mở rộng.</Step>
+      <Card className="overflow-hidden">
+        <HeroReplay set={hero} runKey={heroKey} height={340} />
+      </Card>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          <Stat key="a" label={fk ? `n/UB · ${fk.n_instances} instance mới` : `n/UB · eval-200`} value={vd(head.nub, 3)} tone="kas"
+            source={`${(fk ?? e).source}; UB = ⌊diện tích tấm / diện tích bộ⌋`}
+            sub={<>CI95 [{vd(head.nub_ci95[0], 3)}; {vd(head.nub_ci95[1], 3)}]{fk && <> · eval-200 {vd(e.nub, 3)}</>}</>}
+            visual={<><MiniHist values={head.nubs} lo={0.7} hi={0.95} bins={25} mark={head.nub} /><div className="num mt-1 flex justify-between text-[10px] text-subtle"><span>0,70</span><span>phân bố từng instance</span><span>0,95</span></div></>} />,
+          <Stat key="b" label="Vải / bộ so với sparrow" value={`−${vd(sp100, 1)}%`} tone="good" source={`${p.business.savings_source}; ${s.fair_compare?.source ?? ""}`}
+            sub={<>cùng 100 s, 8 luồng · canh sợi 0/180°: −{vd(sGrain, 1)}%</>}
+            visual={byT.length > 1 ? <><Spark height={42} series={[{ v: byT.map((r) => r.sparrow_nub), color: "var(--rival-fill)", dashed: true }, { v: byT.map((r) => r.kas_nub), color: "var(--kas)", area: true }]} />
+              <div className="mt-1 flex items-center justify-between"><Legend items={[{ color: "var(--kas)", label: "KAS" }, { color: "var(--rival-fill)", label: "sparrow", dashed: true }]} className="!text-[10.5px]" /><span className="num text-[10px] text-subtle">n/UB · {byT[0].T}→{byT[byT.length - 1].T} s</span></div></> : null} />,
+          <Stat key="c" label={`Dự báo đúng số bộ${fr ? " · fresh150" : ""}`} value={vp(exact.v, 0)} tone="rival" source={fr ? f.fresh150.source ?? "" : f.eval200.source}
+            sub={<>CI95 [{vp(exact.lo, 0)}; {vp(exact.hi, 0)}] · sai số vải {vd(fr ? fr.two_stage.MAPE.v : f.eval200.two_stage_2s.mape.v, 2)}%</>}
+            visual={fr ? <MiniBars max={1} format={(v) => vp(v, 0)} rows={[{ label: "Hằng số", v: fr.const.exact.v, color: "var(--base-fill)" }, { label: "Chỉ rập", v: fr.feat_only.exact.v, color: "var(--rival-fill)" }, { label: "Hai bước", v: fr.two_stage.exact.v, color: "var(--rival)", strong: true }]} /> : null} />,
+          <Stat key="d" label="Nghiệm không hợp lệ" value={String(invalid)} unit={`/ ${runs} lượt`} tone="good" source={`${e.source}${fk ? "; " + fk.source : ""} (rust_validate)`}
+            sub={<>eval-200 + fresh150 · wall tối đa {vd(wallMax, 1)} s / {e.time_budget} s</>}
+            visual={<DotMatrix total={runs} bad={invalid} cols={50} />} />,
+        ].map((el, i) => (
+          <motion.div key={i} className="flex" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 * i, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}>
+            <div className="flex w-full [&>*]:w-full">{el}</div>
+          </motion.div>))}
+      </div>
+
+      <Card className="mt-4">
+        <CardHead title="Luồng xử lý" hint="Mỗi tầng có dự phòng: bị ngắt lúc nào cũng có sơ đồ hợp lệ." action={<Pill tone="kas">anytime</Pill>} />
+        <ol className="relative grid grid-cols-2 gap-y-5 px-5 pb-5 pt-5 sm:grid-cols-5" aria-label="Năm bước xử lý">
+          <span className="absolute left-[10%] right-[10%] top-[42px] hidden h-px sm:block" style={{ background: "linear-gradient(90deg, var(--base-fill), var(--rival-fill), var(--kas), var(--rival-fill), var(--good))" }} aria-hidden />
+          {steps.map((x, i) => (
+            <Tip key={x.t} content={x.tip}>
+              <li tabIndex={0} className="relative flex cursor-default flex-col items-center gap-2 rounded-lg px-1 text-center outline-none">
+                <span className="grid h-11 w-11 place-items-center rounded-full border-2 bg-surface" style={{ borderColor: x.c, color: x.c }}><x.icon className="h-5 w-5" aria-hidden /></span>
+                <span className="text-[13px] font-semibold leading-tight"><span className="num mr-1 text-subtle">{i + 1}</span>{x.t}</span>
+                <span className="num rounded-md bg-surface2 px-1.5 py-0.5 text-[11px] text-muted">{x.time}</span>
+              </li>
+            </Tip>))}
         </ol>
-        <div className="mt-3 rounded-2xl border p-4 text-[13.5px] leading-relaxed" style={{ borderColor: "var(--bad)", background: "color-mix(in srgb, var(--bad) 8%, var(--surface))" }}>
-          <p className="font-semibold">Nguyên tắc dự phòng nhiều tầng</p>
-          <p className="mt-1 text-muted"><b className="text-fg">Tối ưu:</b> shelf &lt; 1 s → KAS tốt dần → validator chính xác ⇒ bị ngắt lúc nào cũng có sơ đồ hợp lệ.
-            {" "}<b className="text-fg">Dự báo:</b> ≈ 1 ms (báo giá) → {f.t_stop} s nếu AI đủ chắc → không chắc thì chờ kết quả đầy đủ của KAS ({f.t_full} s).</p>
-        </div>
-      </section>
+      </Card>
 
-      <section aria-labelledby="kpi">
-        <h2 id="kpi" className="label-xs mb-3">Số liệu đo được</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {fk ? <Kpi label="n/UB trên fresh150 (kiểm chứng mới)" value={vd(fk.nub, 4)} source={`${fk.source}; UB tính từ results/dataset_analysis/pieces.csv`}
-            sub={<>{fk.n_instances} instance chưa từng dùng, kas mặc định, {fk.time_budget} s, Σn = {fk.sum_n}, CI95 [{vd(fk.nub_ci95[0], 3)}; {vd(fk.nub_ci95[1], 3)}]. eval-200: {vd(e.nub, 4)}.</>} />
-            : <Kpi label="n/UB trên eval-200" value={vd(e.nub, 4)} source={`${e.source} + results/bench/ai_forecast/features_all.json`} sub={<>{e.n_instances} instance giữ lại, {e.time_budget} s. CI95 [{vd(e.nub_ci95[0], 3)}; {vd(e.nub_ci95[1], 3)}].</>} />}
-          <Kpi label="Hợp lệ" value={`${e.invalid + (fk?.invalid ?? 0)} lỗi`} tone="good" source={`${e.source}${fk ? "; " + fk.source : ""}; logs/experiment_log.md`}
-            sub={<>/ {e.n_instances + (fk?.n_instances ?? 0)} lượt ({e.n_instances} eval-200{fk ? ` + ${fk.n_instances} fresh150` : ""}, rust_validate). Thời gian tối đa {vd(Math.max(e.wall_max, fk?.wall_max ?? 0), 1)} s, RAM đỉnh {vd(e.ram_peak_kb / 1024, 0)} MB.</>} />
-          {t100 && <Kpi label="So với sparrow, cùng ngân sách" tone="rival" value={`${vd(t100.kas_nub, 4)} vs ${vd(t100.sparrow_nub, 4)}`} source="results/bench/compare/runs.jsonl (qua summary.json: fair_compare)"
-            sub={<>mini-30, cùng wall {t100.T} s: thắng/hoà/thua {t100.wins}/{t100.ties}/{t100.losses}.{t10 && <> Ở {t10.T} s: {vd(t10.kas_nub, 4)} vs {vd(t10.sparrow_nub, 4)} ({t10.wins}/{t10.ties}/{t10.losses}).</>}</>} />}
-          <Kpi label="Tiết kiệm vải so với sparrow" tone="good" value={`−${vd(sp100free * 100, 1)}%`} source={`${p.business.savings_source}; ${p.business.source}`}
-            sub={<>Vải/bộ, xoay tự do, cùng 100 s (mini-30). Khi canh sợi 0°/180°: −{vd(sGrain * 100, 1)}%. Thứ yếu, so với truyền thống tự cài (không phải CAD thương mại): {rg(t100s)} ở 100 s, {rg(k10)} cho KAS 10 s so với truyền thống ≤ 120 s.</>} />
-          <Kpi label={fr ? "Dự báo số bộ (fresh150)" : "Dự báo số bộ (eval-200)"} value={vp(fr ? fr.two_stage.exact.v : ev.two_stage_2s.exact.v, 1)} tone="rival" source={fr ? `${f.fresh150.source}; CV: ${f.cv400.source}` : ev.source}
-            sub={fr ? <>Đúng số bộ, mô hình hai giai đoạn đóng băng [{vp(fr.two_stage.exact.lo, 0)}; {vp(fr.two_stage.exact.hi, 0)}], sai số vải {vd(fr.two_stage.MAPE.v, 2)}%. Chỉ đặc trưng rập (≈ 1 ms): {vp(fr.feat_only.exact.v, 1)}. CV 400 bộ: {vp(f.cv400.metrics.two_stage.exact, 1)}.</>
-              : <>Chỉ đặc trưng rập (≈ 1 ms, tính đặc trưng + mô hình): {vp(ev.feat_only.exact.v, 0)}; sau 2 s kas: {vp(ev.two_stage_2s.exact.v, 0)}.</>} />
-          <Kpi label="Trả lời sớm ở 5 s" value={`${vp(g90.coverage)} @ ${vp(g90.acc)}`} tone="rival" source={gSrc}
-            sub={<>Tỉ lệ đơn AI tự tin, độ đúng của phần được trả lời. Ngưỡng nới: {vp(g85.coverage)} đơn @ {vp(g85.acc)}.{fr && <> CV 400 bộ: {vp(cvg["0.9"].coverage)} @ {vp(cvg["0.9"].acc)} và {vp(cvg["0.85"].coverage)} @ {vp(cvg["0.85"].acc)}.</>}</>} />
-        </div>
-        <p className="mt-3 text-xs text-muted">Mua vải: {buy ? <>fresh150, conformal α=5%: {vp(buy.no_shortfall.v, 1)} đơn không thiếu vải, dư +{vd(buy.overbuy_pct.v, 2)}%; </> : null}CV 400 bộ: quy tắc n−1 thiếu {vp(cvPurchase["n-1"].short, 0)} nhưng dư +{vd(cvPurchase["n-1"].overbuy_pct, 1)}%, conformal α=5% thiếu {vp(cvPurchase.conf5.short)}, dư +{vd(cvPurchase.conf5.overbuy_pct, 2)}% (xem tab Dự báo tiêu hao).</p>
-      </section>
-
-      <section aria-labelledby="go" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <h2 id="go" className="sr-only">Đi tới</h2>
-        {[["compare", "Tối ưu sơ đồ", "So sánh phương pháp, trình xem bố cục, replay."], ["forecast", "Dự báo tiêu hao", "Dự báo từng instance, dự phòng theo độ tin cậy, mua vải."],
-          ["business", "Doanh nghiệp", "Máy tính ROI với giả định có thể chỉnh."], ["verify", "Kiểm chứng", "Tính hợp lệ, tập dữ liệu, fresh150."]].map(([k, t, d]) => (
-          <a key={k} href={href(k)} className={cn("card group flex items-start justify-between gap-2 p-4 transition-colors hover:bg-surface2")}>
-            <span><span className="block text-[15px] font-semibold">{t}</span><span className="mt-1 block text-[13px] text-muted">{d}</span></span>
-            <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted group-hover:text-fg" aria-hidden />
+      <nav aria-label="Đi tới" className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" onKeyDown={onArrowNav}>
+        {[
+          { k: "compare", t: "Tối ưu sơ đồ", d: "KAS vs sparrow, cùng ngân sách", icon: Workflow, c: "var(--kas)" },
+          { k: "forecast", t: "Dự báo tiêu hao", d: "Số bộ, lượng vải, mua an toàn", icon: BrainCircuit, c: "var(--rival-fill)" },
+          { k: "business", t: "Doanh nghiệp", d: "ROI theo số liệu của xưởng", icon: Briefcase, c: "var(--good)" },
+          { k: "verify", t: "Kiểm chứng", d: "Hợp lệ, thời gian, dữ liệu", icon: ShieldCheck, c: "var(--base)" },
+        ].map((x) => (
+          <a key={x.k} href={href(x.k)} className="card card-hover group flex items-center gap-3 p-4">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ background: `color-mix(in srgb, ${x.c} 12%, transparent)`, color: x.c }}><x.icon className="h-[18px] w-[18px]" aria-hidden /></span>
+            <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-semibold">{x.t}</span><span className="block truncate text-[12px] text-muted">{x.d}</span></span>
+            <ArrowUpRight className="h-4 w-4 shrink-0 text-subtle transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-fg" aria-hidden />
           </a>))}
-      </section>
-      <p className="flex items-center gap-1 text-xs text-muted"><ArrowRight className="h-3 w-3" aria-hidden /> Dữ liệu sinh lúc {p.generated} bởi experiments/dashboard/build_data_v3.py.</p>
-    </div>
+      </nav>
+    </Page>
   );
 }

@@ -91,6 +91,7 @@ def eval200(feat):
     return dict(
         source=rel(p), n_instances=len(ratios), sum_n=sum_n, nub=sum(ratios) / len(ratios), nub_ci95=ci_boot(ratios),
         invalid=invalid, wall_max=max(walls), time_budget=100, n_mismatch_vs_features=mism,
+        walls=[round(w, 2) for w in walls], nubs=[round(x, 4) for x in ratios],
         ram_peak_kb=max(ram), ram_samples=len(ram), ram_source="results/bench/ram/rss_samples.tsv",
         log_note="logs/experiment_log.md (2026-12-16 03:10): 0.8422 CI95 [0.838, 0.846], 0 invalid (Python exact + node oracle), wall max 97.13 s")
 
@@ -126,6 +127,7 @@ def fresh150_kas():
         return None
     return dict(source=rel(p), n_instances=len(ratios), of=len(sets), complete=done and len(ratios) == len(sets), sum_n=sn,
                 nub=sum(ratios) / len(ratios), nub_ci95=ci_boot(ratios), invalid=invalid, wall_max=max(walls), time_budget=100,
+                walls=[round(w, 2) for w in walls], nubs=[round(x, 4) for x in ratios],
                 note="invalid = rust_validate; checker Python/node: xem logs/experiment_log.md")
 
 
@@ -242,10 +244,60 @@ def validity():
     return out
 
 
+def fair_rows(mini):
+    """Per-instance kas vs sparrow at equal wall budget T (results/bench/compare/runs.jsonl). mini = set in mini_30."""
+    p = os.path.join(BENCH, "compare", "runs.jsonl")
+    if not os.path.exists(p):
+        return None
+    runs = {}
+    for r in jl(p):
+        if {"solver", "T", "set", "n", "UB"} <= set(r):
+            runs[(r["solver"], int(r["T"]), r["set"])] = r
+    out = []
+    for (sv, T, s), r in sorted(runs.items(), key=lambda kv: (kv[0][1], kv[0][2])):
+        if sv != "kas" or ("sparrow", T, s) not in runs:
+            continue
+        q = runs[("sparrow", T, s)]
+        out.append(dict(set=s, T=T, ub=int(r["UB"]), k=int(r["n"]), s=int(q["n"]), wk=r.get("wall"), ws=q.get("wall"), mini=s in mini))
+    return dict(source=rel(p), rows=out)
+
+
+def fair_layouts(out_dir, mini, Ts=(10, 100)):
+    """Equal-budget layouts (kas vs sparrow) for the mini_30 sets -> <out>/fair/<set>.json. Needs numpy + src/ (build_data_v2 helpers).
+    Sparrow outputs that the post-check repaired (sub-micron moves) are taken from out_repaired/ (the validated file)."""
+    try:
+        sys.path.insert(0, HERE)
+        import build_data_v2 as v2
+    except Exception as e:  # numpy / src missing -> skip, dashboard falls back to the 120 s sparrow run
+        print("fair layouts skipped:", e)
+        return []
+    cmp = os.path.join(BENCH, "compare")
+    os.makedirs(os.path.join(out_dir, "fair"), exist_ok=True)
+    done = []
+    for s in mini:
+        doc = dict(set=s, runs={})
+        for T in Ts:
+            for sv in ("kas", "sparrow"):
+                f = os.path.join(cmp, "out_repaired", sv, "T%d" % T, s + ".json")
+                if not os.path.exists(f):
+                    f = os.path.join(cmp, "out", sv, "T%d" % T, s + ".json")
+                if not os.path.exists(f):
+                    continue
+                inst = v2.get_inst(s, v2.inst_path("mini_30", s))
+                pl, worst, nk = v2.encode_layout(inst, f)
+                doc["runs"]["%s_T%d" % (sv, T)] = dict(n=nk, pl=pl, src=rel(f), fit_residual_mm=round(float(worst), 6))
+        if doc["runs"]:
+            with open(os.path.join(out_dir, "fair", s + ".json"), "w") as fh:
+                json.dump(doc, fh, separators=(",", ":"))
+            done.append(s)
+    return done
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join(ROOT, "web-react", "public", "data"))
     ap.add_argument("--skip-v2", action="store_true", help="only (re)write product.json")
+    ap.add_argument("--skip-fair-layouts", action="store_true", help="do not (re)write <out>/fair/*.json")
     a = ap.parse_args()
     if not a.skip_v2:
         env = dict(os.environ, PYTHONPATH=os.path.join(ROOT, "src"))
@@ -264,6 +316,18 @@ def main():
                       mini30=dict(invalid_total=summ["story"]["invalid_total"], runs_total=summ["story"]["runs_total"], wall_max=summ["story"]["wall_max_mini"]),
                       **validity()),
         gating_headline=gate)
+    mini = next((d["instances"] for d in summ["datasets"] if d["key"] == "mini_30"), [])
+    prod["fair_rows"] = fair_rows(set(mini))
+    prod["dev200_walls"] = None
+    m = next((x for x in summ["methods"] if x["key"] == "kas_dev200_new"), None)
+    if m:  # dev-200: kas (new) per-instance wall / n / validity, already in summary.json (build_data_v2)
+        rs = list(m["results"].values())
+        prod["dev200_walls"] = dict(source=m.get("source", "summary.json methods[kas_dev200_new]"), walls=[r["wall"] or 0 for r in rs],
+                                    nubs=[round(r["n"] / r["ub"], 4) for r in rs], invalid=sum(1 for r in rs if not r["valid"]), n=len(rs))
+    if not a.skip_fair_layouts:
+        prod["fair_layouts"] = fair_layouts(a.out, mini)
+    else:
+        prod["fair_layouts"] = sorted(f[:-5] for f in os.listdir(os.path.join(a.out, "fair"))) if os.path.isdir(os.path.join(a.out, "fair")) else []
     with open(os.path.join(a.out, "product.json"), "w") as fh:
         json.dump(prod, fh, ensure_ascii=False)
     print("product.json: eval200 nub=%.4f (n=%d, invalid=%d, wall_max=%.2f, ram=%d KB, mismatch=%d)" % (

@@ -18,7 +18,7 @@ export function Callout({ kind = "info", children, className }: { kind?: "info" 
 
 export function Seg<T extends string>({ value, options, onChange, label, className }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void; label: string; className?: string }) {
   return (
-    <div className={cn("seg", className)} role="group" aria-label={label}>
+    <div className={cn("seg", className)} role="group" aria-label={label} onKeyDown={onArrowNav}>
       {options.map((o) => <button key={o.v} type="button" aria-pressed={o.v === value} onClick={() => onChange(o.v)}>{o.l}</button>)}
     </div>
   );
@@ -33,3 +33,15 @@ export function SectionHead({ eyebrow, title, lead }: { eyebrow?: string; title:
     </header>
   );
 }
+
+/** Arrow-key roving for a row of buttons/links (role=tablist or group). */
+export function onArrowNav(e: React.KeyboardEvent<HTMLElement>) {
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not([disabled]), a[href]")];
+  const i = items.indexOf(document.activeElement as HTMLElement); if (i < 0) return;
+  e.preventDefault();
+  const j = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+  items[j].focus();
+  if (items[j].tagName === "BUTTON") items[j].click();
+}
+

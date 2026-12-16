@@ -2,9 +2,18 @@ import { useEffect, useState } from "react";
 import { dataUrl } from "./data";
 
 export interface CI { v: number; lo: number; hi: number }
+/** kas vs sparrow at equal wall budget T on one instance (results/bench/compare/runs.jsonl). */
+export interface FairInst { set: string; T: number; ub: number; k: number; s: number; wk: number | null; ws: number | null; mini: boolean }
+export interface FairLayoutDoc { set: string; runs: Record<string, { n: number; pl: number[][]; src: string }> }
+const fairCache = new Map<string, Promise<FairLayoutDoc>>();
+export function loadFairLayout(set: string): Promise<FairLayoutDoc> {
+  let p = fairCache.get(set);
+  if (!p) { p = fetch(dataUrl(`fair/${set}.json`)).then((r) => { if (!r.ok) throw new Error(`fair ${set}: HTTP ${r.status}`); return r.json(); }); p.catch(() => fairCache.delete(set)); fairCache.set(set, p); }
+  return p;
+}
 export interface Product {
   generated: string;
-  eval200: { source: string; n_instances: number; sum_n: number; nub: number; nub_ci95: number[]; invalid: number; wall_max: number; time_budget: number; ram_peak_kb: number; ram_samples: number; ram_source: string; log_note: string };
+  eval200: { source: string; n_instances: number; sum_n: number; nub: number; nub_ci95: number[]; invalid: number; wall_max: number; time_budget: number; ram_peak_kb: number; ram_samples: number; ram_source: string; log_note: string; walls: number[]; nubs: number[] };
   forecast: {
     per_instance: { rows: { set: string; ub: number; actual: number; pred: number; pred_cont: number }[]; model: string; source: string; check: Record<string, number> };
     eval200: { feat_only: { exact: CI; mape: CI; mae_n: CI; infer_ms: number; feat_ms: number }; const: { exact: CI; mape: CI }; two_stage_2s: { exact: CI; mape: CI }; source: string };
@@ -27,10 +36,13 @@ export interface Product {
     formula: Record<string, string>;
     savings_table: { kas: string; vs: string; vs_time: string; kind: string; gain: number; saving: number }[]; savings_source: string;
   };
-  fresh150_kas: { source: string; n_instances: number; of: number; complete: boolean; sum_n: number; nub: number; nub_ci95: number[]; invalid: number; wall_max: number; time_budget: number; note: string } | null;
+  fresh150_kas: { source: string; n_instances: number; of: number; complete: boolean; sum_n: number; nub: number; nub_ci95: number[]; invalid: number; wall_max: number; time_budget: number; note: string; walls: number[]; nubs: number[] } | null;
   fair_T100: { T: number; paired: number; kas_nub: number; sparrow_nub: number; wins: number; ties: number; losses: number; wall_max_kas: number | null; wall_max_sparrow: number | null } | null;
   fair_T10: Product["fair_T100"];
   export: { files: string[]; roundtrip_mm: number; source: string };
+  fair_rows: { source: string; rows: FairInst[] } | null;
+  fair_layouts: string[];
+  dev200_walls: { source: string; walls: number[]; nubs: number[]; invalid: number; n: number } | null;
   validity: {
     datasets: { key: string; label: string; n: number }[];
     mini30: { invalid_total: number; runs_total: number; wall_max: number | null };

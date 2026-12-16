@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSummary, } from "./lib/data";
 import { useRoute, go } from "./route";
 import { Ctx, useReducedMotion, useThemeState } from "./lib/app";
-import { OPT_ROUTES, OptimiseNav, TopBar } from "./components/TopBar";
+import { OPT_ROUTES, OptimiseNav, Sidebar, TopBar } from "./components/TopBar";
 import { EvidenceDrawer } from "./components/EvidenceDrawer";
 import { CommandPalette } from "./components/CommandPalette";
 import { TipProvider } from "./components/ui/tooltip";
@@ -21,8 +21,10 @@ const KNOWN = ["", "compare", "viewer", "insights", "try", "forecast", "business
 
 function PageSkeleton() {
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-12 md:px-6" aria-busy="true" aria-label="Đang tải">
-      <Skeleton className="h-12 w-2/3" /><Skeleton className="h-6 w-1/2" /><Skeleton className="h-[320px] w-full" />
+    <div className="mx-auto max-w-[1280px] space-y-5 px-4 py-8 md:px-8" aria-busy="true" aria-label="Đang tải">
+      <Skeleton className="h-8 w-1/3" /><Skeleton className="h-4 w-1/2" />
+      <Skeleton className="h-[340px] w-full" />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36" />)}</div>
     </div>
   );
 }
@@ -61,17 +63,17 @@ export default function App() {
   }) : null, [summary, theme, toggleTheme, reduceMotion]);
 
   const page = KNOWN.includes(route.page) ? route.page : "404";
-  useEffect(() => {
-    const names: Record<string, string> = { "": "Tổng quan", compare: "So sánh", viewer: "Bố cục", insights: "Phân tích", try: "Kiểm tra file", forecast: "Dự báo tiêu hao", business: "Doanh nghiệp", verify: "Kiểm chứng", "404": "Không tìm thấy" };
-    document.title = `${names[page]} · KAS-AI`;
-  }, [page]);
+  const names: Record<string, string> = { "": "Tổng quan", compare: "So sánh", viewer: "Bố cục", insights: "Phân tích", try: "Kiểm tra file", forecast: "Dự báo tiêu hao", business: "Doanh nghiệp", verify: "Kiểm chứng", "404": "Không tìm thấy" };
+  useEffect(() => { document.title = `${names[page]} · KAS-AI`; }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <TipProvider>
       {ctx ? (
         <Ctx.Provider value={ctx}>
           <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">Bỏ qua điều hướng</a>
-          <TopBar page={page === "404" ? "" : page} />
+          <div className="relative min-h-dvh md:pl-16 lg:pl-[232px]">
+          <Sidebar page={page === "404" ? "" : page} />
+          <TopBar page={page === "404" ? "" : page} title={names[page]} />
           {OPT_ROUTES.includes(page) && <OptimiseNav page={page} />}
           <main id="main" className={page === "viewer" ? "" : "pb-20 md:pb-0"}>
             <Suspense fallback={<PageSkeleton />}>
@@ -86,6 +88,7 @@ export default function App() {
               {page === "404" && <div className="mx-auto max-w-xl px-6 py-24"><Callout kind="warn">Trang không tồn tại. <a className="underline" href="#/">Về trang đầu</a></Callout></div>}
             </Suspense>
           </main>
+          </div>
           <EvidenceDrawer open={evidence.open} anchor={evidence.anchor} onOpenChange={(o) => setEvidence((e) => ({ ...e, open: o }))} />
           <CommandPalette open={palette} onOpenChange={setPalette} />
         </Ctx.Provider>

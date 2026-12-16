@@ -5,7 +5,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        bg: "var(--bg)", surface: "var(--surface)", surface2: "var(--surface-2)", line: "var(--line)",
+        bg: "var(--bg)", surface: "var(--surface)", surface2: "var(--surface-2)", surface3: "var(--surface-3)", line: "var(--line)", "line-strong": "var(--line-strong)", subtle: "var(--subtle)",
+        "good-soft": "var(--good-soft)", "bad-soft": "var(--bad-soft)", "rival-soft": "var(--rival-soft)", "rival-fill": "var(--rival-fill)",
         fg: "var(--text)", muted: "var(--muted)", kas: "var(--kas)", "kas-soft": "var(--kas-soft)",
         rival: "var(--rival)", base: "var(--base)", good: "var(--good)", bad: "var(--bad)", warn: "var(--warn)",
       },
@@ -14,7 +15,7 @@ export default {
         mono: ['"JetBrains Mono Variable"', "ui-monospace", "monospace"],
       },
       fontSize: { "hero": ["clamp(3rem,8vw,4.5rem)", { lineHeight: "1.05", letterSpacing: "-0.03em" }] },
-      borderRadius: { xl: "14px", "2xl": "18px" },
+      borderRadius: { lg: "8px", xl: "12px", "2xl": "16px" },
     },
   },
   plugins: [],

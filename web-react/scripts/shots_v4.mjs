@@ -14,7 +14,7 @@ for (const [name, r] of Object.entries(pages)) {
   const variants = name === "overview" ? [["", "light", 1440, 900, false], ["_dark", "dark", 1440, 900, false], ["_mobile", "light", 390, 844, true]] : [["", "light", 1440, 900, false]];
   for (const [suf, theme, w, h, mobile] of variants) {
     const { page, logs } = await open(b, r, { w, h, theme, mobile, reduce: true });
-    await sleep(1500);
+    await sleep(2200);
     await page.screenshot({ path: `${OUT}dash_v4_${name}${suf}.png`, fullPage: name !== "viewer" });
     if (logs.length) bad.push([name + suf, logs]);
     await page.close();
