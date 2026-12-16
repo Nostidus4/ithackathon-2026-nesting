@@ -14,11 +14,12 @@ export const toneVar = (t: Tone) => ({ kas: "var(--kas)", rival: "var(--rival-fi
 export const toneText = (t: Tone) => ({ kas: "var(--kas-text)", rival: "var(--rival)", good: "var(--kas-text)", bad: "var(--bad)", muted: "var(--muted)" })[t];
 
 /* ---------------------------------------------------------------- page scaffolding */
-export function Page({ children, className, wide }: { children: ReactNode; className?: string; wide?: boolean }) {
+export type Topic = "opt" | "fc" | "biz" | "ver" | "kas";
+export function Page({ children, className, wide, topic }: { children: ReactNode; className?: string; wide?: boolean; topic?: Topic }) {
   const { reduceMotion } = useApp();
   return (
     <motion.div initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}
-      className={cn("mx-auto w-full px-4 pb-28 pt-8 sm:px-6 md:px-10 md:pb-20 md:pt-10", wide ? "max-w-[1440px]" : "max-w-[1240px]", className)}>
+      className={cn("mx-auto w-full px-4 pb-28 pt-8 sm:px-6 md:px-10 md:pb-20 md:pt-10", wide ? "max-w-[1440px]" : "max-w-[1240px]", topic && `topic-${topic}`, className)}>
       {children}
     </motion.div>
   );
@@ -30,7 +31,7 @@ export function Lede({ kicker, title, dek, aside, actions }: { kicker: ReactNode
     <header className={cn("grid items-end gap-x-14 gap-y-6", aside ? "lg:grid-cols-[minmax(0,1fr)_300px]" : "")}>
       <div className="min-w-0">
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2"><p className="kicker">{kicker}</p>{actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}</div>
-        <h1 className="serif max-w-[17em] text-[clamp(32px,4.4vw,56px)] font-medium leading-[1.05] tracking-[-0.022em] [&_em]:italic [&_em]:text-[var(--kas)]" style={{ fontVariationSettings: '"opsz" 72' }}>{title}</h1>
+        <h1 className="serif max-w-[17em] text-[clamp(32px,4.4vw,56px)] font-medium leading-[1.05] tracking-[-0.022em] [&_em]:italic [&_em]:text-[var(--acc,var(--kas))]" style={{ fontVariationSettings: '"opsz" 72' }}>{title}</h1>
         {dek && <p className="serif mt-4 max-w-[38em] text-[clamp(17px,1.6vw,20px)] leading-[1.45] text-muted">{dek}</p>}
       </div>
       {aside && <aside className="border-l-[3px] border-[var(--ink)] pl-5 max-lg:border-l-0 max-lg:border-t-[3px] max-lg:pl-0 max-lg:pt-4">{aside}</aside>}
@@ -39,10 +40,10 @@ export function Lede({ kicker, title, dek, aside, actions }: { kicker: ReactNode
 }
 
 /** Big condensed numeral + small unit + caption. */
-export function BigNum({ value, unit, children, tone, size = 96 }: { value: ReactNode; unit?: ReactNode; children?: ReactNode; tone?: "kas" | "ink"; size?: number }) {
+export function BigNum({ value, unit, children, tone, size = 96 }: { value: ReactNode; unit?: ReactNode; children?: ReactNode; tone?: "kas" | "ink" | "acc" | (string & {}); size?: number }) {
   return (
     <div>
-      <p className="numeral" style={{ fontSize: `clamp(${Math.round(size * 0.62)}px, ${size / 14}vw, ${size}px)`, color: tone === "kas" ? "var(--kas)" : "var(--text)" }}>
+      <p className="numeral" style={{ fontSize: `clamp(${Math.round(size * 0.62)}px, ${size / 14}vw, ${size}px)`, color: tone === "kas" ? "var(--kas)" : tone === "acc" ? "var(--acc, var(--kas))" : tone && tone !== "ink" ? tone : "var(--text)" }}>
         {value}{unit && <span className="ml-1 align-baseline font-medium text-muted" style={{ fontSize: "0.36em", letterSpacing: 0 }}>{unit}</span>}
       </p>
       {children && <p className="mt-3 text-[14px] leading-snug text-muted [&_b]:font-semibold [&_b]:text-fg">{children}</p>}
@@ -51,13 +52,16 @@ export function BigNum({ value, unit, children, tone, size = 96 }: { value: Reac
 }
 
 /** A narrative section: serif heading + lead, then content. */
-export function Section({ title, lead, children, id, className, n }: { title: ReactNode; lead?: ReactNode; children: ReactNode; id?: string; className?: string; n?: string }) {
+export function Section({ title, lead, children, id, className, n, band }: { title: ReactNode; lead?: ReactNode; children: ReactNode; id?: string; className?: string; n?: string; band?: boolean }) {
   return (
-    <section id={id} className={cn("scroll-mt-28 pt-16 md:pt-20", className)}>
+    <section id={id} className={cn("scroll-mt-28", band ? "band relative left-1/2 mt-16 w-[100vw] max-w-[1440px] -translate-x-1/2 px-4 pb-14 pt-12 sm:px-6 md:mt-20 md:px-10" : "pt-16 md:pt-20", className)}>
+      <div className={band ? "mx-auto max-w-[1160px]" : undefined}>
+      <span aria-hidden className="mb-4 block h-[4px] w-12" style={{ background: "var(--acc, var(--ink))" }} />
       <h2 className="serif max-w-[22em] text-[clamp(26px,2.8vw,36px)] font-medium leading-[1.12] tracking-[-0.015em]">
-        {n && <span className="num mr-3 align-middle text-[13px] font-medium tracking-normal text-kas">{n}</span>}{title}</h2>
+        {n && <span className="num mr-3 align-middle text-[13px] font-medium tracking-normal" style={{ color: "var(--acc-text, var(--kas-text))" }}>{n}</span>}{title}</h2>
       {lead && <p className="serif mt-3 max-w-[40em] text-[18px] leading-[1.5] text-muted">{lead}</p>}
       <div className="mt-8">{children}</div>
+      </div>
     </section>
   );
 }
@@ -80,7 +84,7 @@ export function Fig({ title, note, source, children, className, action, id }: { 
   );
 }
 
-export interface NumItem { v: ReactNode; unit?: ReactNode; label: ReactNode; text?: ReactNode; sig?: boolean; source?: string }
+export interface NumItem { v: ReactNode; unit?: ReactNode; label: ReactNode; text?: ReactNode; sig?: boolean; acc?: boolean; c?: string; source?: string }
 /** Ruled row of key numbers: thick rule, condensed numerals, bold label + plain explanation. */
 export function NumRow({ items, className, size = 64 }: { items: NumItem[]; className?: string; size?: number }) {
   const cols = items.length;
@@ -88,7 +92,7 @@ export function NumRow({ items, className, size = 64 }: { items: NumItem[]; clas
     <div className={cn("grid grid-cols-2 border-b border-line border-t-[3px] border-t-[var(--ink)]", cols >= 5 ? "md:grid-cols-5" : cols === 3 ? "md:grid-cols-3" : "md:grid-cols-4", className)}>
       {items.map((x, i) => (
         <div key={i} className={cn("min-w-0 py-5 pr-5", i % 2 === 1 && "max-md:pl-4 max-md:border-l max-md:border-line", i > 0 && "md:border-l md:border-line md:pl-5", i >= 2 && "max-md:border-t max-md:border-line")}>
-          <p className="numeral whitespace-nowrap" style={{ fontSize: `clamp(44px, ${size / 16}vw, ${size}px)`, color: x.sig ? "var(--kas)" : "var(--text)" }}>
+          <p className="numeral whitespace-nowrap" style={{ fontSize: `clamp(44px, ${size / 16}vw, ${size}px)`, color: x.c ?? (x.sig ? "var(--kas)" : x.acc ? "var(--acc, var(--kas))" : "var(--text)") }}>
             {x.v}{x.unit && <span className="ml-1 font-medium text-muted" style={{ fontSize: "0.4em", letterSpacing: 0 }}>{x.unit}</span>}</p>
           <p className="mt-3 text-[13.5px] leading-snug text-muted"><b className="font-semibold text-fg">{x.label}</b>{x.text && <> {x.text}</>}
             {x.source && <SourceTip source={x.source} />}</p>
@@ -98,13 +102,13 @@ export function NumRow({ items, className, size = 64 }: { items: NumItem[]; clas
 }
 
 /** Ruled list of links to the next pages (no cards). */
-export function ReadNext({ items }: { items: { href: string; t: string; d: string }[] }) {
+export function ReadNext({ items }: { items: { href: string; t: string; d: string; c?: string }[] }) {
   return (
     <nav aria-label="Đọc tiếp" className="grid border-t-[3px] border-[var(--ink)] sm:grid-cols-2 lg:grid-cols-4" onKeyDown={onArrowNav}>
       {items.map((x, i) => (
         <a key={x.href} href={x.href} className={cn("group flex items-start gap-3 border-b border-line py-4 pr-4 transition-colors hover:bg-surface2 lg:border-b-0", i > 0 && "lg:border-l lg:pl-4", i % 2 === 1 && "sm:max-lg:border-l sm:max-lg:pl-4")}>
-          <span className="num pt-1 text-[12px] text-kas">0{i + 1}</span>
-          <span className="min-w-0 flex-1"><span className="serif block text-[20px] font-medium leading-tight">{x.t}</span><span className="mt-1 block text-[13px] text-muted">{x.d}</span></span>
+          <span className="num pt-1 text-[12px] font-semibold" style={{ color: x.c ?? "var(--kas-text)" }}>0{i + 1}</span>
+          <span className="min-w-0 flex-1"><span className="serif block text-[20px] font-medium leading-tight" style={{ textDecoration: "underline", textDecorationColor: x.c ?? "var(--kas)", textDecorationThickness: 2, textUnderlineOffset: 5 }}>{x.t}</span><span className="mt-1 block text-[13px] text-muted">{x.d}</span></span>
           <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-kas" aria-hidden />
         </a>))}
     </nav>
@@ -264,7 +268,7 @@ export function Legend({ items, className }: { items: { color: string; label: Re
 export function Expander({ title, children, className, count, id }: { title: ReactNode; children: ReactNode; className?: string; count?: number; id?: string }) {
   return (
     <details id={id} className={cn("xp group scroll-mt-28 border-b border-t border-b-line border-t-[var(--ink)]", className)}>
-      <summary className="flex cursor-pointer select-none items-center gap-3 py-3.5 text-[14.5px] font-semibold transition-colors hover:text-kas">
+      <summary className="flex cursor-pointer select-none items-center gap-3 py-3.5 text-[14.5px] font-semibold transition-colors hover:text-[var(--acc-text,var(--kas-text))]">
         <Plus className="xp-chev h-4 w-4 shrink-0 transition-transform" aria-hidden /><span className="text-muted">Chi tiết ·</span>{title}
         {count != null && <span className="num ml-1 text-[12px] font-normal text-muted">{count}</span>}
       </summary>

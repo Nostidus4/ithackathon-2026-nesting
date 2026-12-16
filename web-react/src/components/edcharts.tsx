@@ -64,10 +64,10 @@ export function RoiSentence({ b, className, compact, value, onChange }: {
   return (
     <div className={className}>
       <p className={cn("serif leading-[1.6]", compact ? "text-[21px]" : "text-[clamp(21px,2.2vw,27px)]")}>
-        Xưởng cắt <input aria-label="Vải cắt mỗi tháng (m)" className="fill-in w-[4.3em]" inputMode="numeric" value={fmtIn(v.V)} onChange={(e) => { const n = parse(e.target.value); if (Number.isFinite(n)) set({ ...v, V: n }); }} /> mét vải mỗi tháng,
-        giá <input aria-label="Giá vải (đồng/m)" className="fill-in w-[3.7em]" inputMode="numeric" value={fmtIn(v.P)} onChange={(e) => { const n = parse(e.target.value); if (Number.isFinite(n)) set({ ...v, P: n }); }} /> đồng một mét.
-        Nếu KAS chỉ tiết kiệm <input aria-label="Tỉ lệ vải tiết kiệm (%)" className="fill-in w-[2em]" inputMode="decimal" value={vd(v.s * 100, v.s * 100 % 1 ? 1 : 0)} onChange={(e) => { const n = parse(e.target.value); if (Number.isFinite(n)) set({ ...v, s: n / 100 }); }} /> % vải,
-        khoản đầu tư {vd(d.upfront / 1e6, 0)} triệu đồng sẽ hoàn vốn sau <b className="font-semibold" style={{ background: "linear-gradient(transparent 60%, var(--kas-soft) 60%)" }} aria-live="polite">{pb}</b>.
+        Xưởng cắt <input style={{ color: "var(--acc-text, var(--kas-text))", borderColor: "var(--acc, var(--kas))" }} aria-label="Vải cắt mỗi tháng (m)" className="fill-in w-[4.3em]" inputMode="numeric" value={fmtIn(v.V)} onChange={(e) => { const n = parse(e.target.value); if (Number.isFinite(n)) set({ ...v, V: n }); }} /> mét vải mỗi tháng,
+        giá <input style={{ color: "var(--acc-text, var(--kas-text))", borderColor: "var(--acc, var(--kas))" }} aria-label="Giá vải (đồng/m)" className="fill-in w-[3.7em]" inputMode="numeric" value={fmtIn(v.P)} onChange={(e) => { const n = parse(e.target.value); if (Number.isFinite(n)) set({ ...v, P: n }); }} /> đồng một mét.
+        Nếu KAS chỉ tiết kiệm <input style={{ color: "var(--acc-text, var(--kas-text))", borderColor: "var(--acc, var(--kas))" }} aria-label="Tỉ lệ vải tiết kiệm (%)" className="fill-in w-[2em]" inputMode="decimal" value={vd(v.s * 100, v.s * 100 % 1 ? 1 : 0)} onChange={(e) => { const n = parse(e.target.value); if (Number.isFinite(n)) set({ ...v, s: n / 100 }); }} /> % vải,
+        khoản đầu tư {vd(d.upfront / 1e6, 0)} triệu đồng sẽ hoàn vốn sau <b className="font-semibold" style={{ background: "linear-gradient(transparent 60%, var(--acc-soft, var(--kas-soft)) 60%)" }} aria-live="polite">{pb}</b>.
       </p>
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Mức tiết kiệm có sẵn">
         {uniq.map((o) => (

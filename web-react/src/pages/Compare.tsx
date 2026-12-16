@@ -35,7 +35,7 @@ export default function Compare({ q }: { q: URLSearchParams }) {
   const openAll = () => { const el = document.getElementById("cmp-methods") as HTMLDetailsElement | null; if (el) { el.open = true; el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); } };
 
   return (
-    <Page wide>
+    <Page wide topic="opt">
       <Lede kicker="Tối ưu sơ đồ · KAS và sparrow, cùng ngân sách"
         title={fT ? <>Cùng {T} giây, KAS thắng <em>{fT.wins} trên {fT.paired}</em> bộ rập{fT.losses ? `, thua ${fT.losses}` : ", không thua bộ nào"}.</> : <>KAS so với sparrow</>}
         dek={fT ? <>n/UB trung bình {vd(fT.kas_nub, 3)} so với {vd(fT.sparrow_nub, 3)}. Mỗi bên 8 luồng, chạy lần lượt trên cùng một máy; {fT.ties} bộ rập hoà.</> : undefined}
@@ -50,7 +50,7 @@ export default function Compare({ q }: { q: URLSearchParams }) {
               <p className="mono text-[13px] text-muted">{cur} · trần {row?.ub} bộ · {T} giây</p>
               {row && <p className="mt-1 flex flex-wrap items-baseline gap-x-5 gap-y-1">
                 <span className="flex items-baseline gap-2"><span className="numeral text-[52px] text-[var(--kas)]">{row.k}</span><span className="text-[14px] font-semibold text-kas">KAS</span></span>
-                <span className="flex items-baseline gap-2"><span className="numeral text-[52px]">{row.s}</span><span className="text-[14px] font-semibold text-muted">sparrow</span></span>
+                <span className="flex items-baseline gap-2"><span className="numeral text-[52px]" style={{ color: "var(--rival-fill)" }}>{row.s}</span><span className="text-[14px] font-semibold" style={{ color: "var(--rival)" }}>sparrow</span></span>
                 <Delta v={row.k - row.s} digits={0} suffix=" bộ" /></p>}
             </div>
             <div className="seg" role="group" aria-label="Kiểu so sánh" onKeyDown={onArrowNav}>
@@ -92,8 +92,8 @@ export default function Compare({ q }: { q: URLSearchParams }) {
         </div>
         {fT && <NumRow className="mt-12" items={[
           { v: vd(fT.kas_nub, 3), sig: true, label: "n/UB của KAS", text: `ở ${T} giây, ${fT.paired} bộ rập.` },
-          { v: vd(fT.sparrow_nub, 3), label: "n/UB của sparrow", text: "cùng máy, cùng thời gian, 8 luồng." },
-          { v: <>{fT.wins}<span className="text-muted">/{fT.ties}/{fT.losses}</span></>, label: "Thắng / hoà / thua", text: "tính theo số bộ xếp được trên mỗi bộ rập." },
+          { v: vd(fT.sparrow_nub, 3), c: "var(--rival-fill)", label: "n/UB của sparrow", text: "cùng máy, cùng thời gian, 8 luồng." },
+          { v: <>{fT.wins}<span className="text-muted">/{fT.ties}/{fT.losses}</span></>, acc: true, label: "Thắng / hoà / thua", text: "tính theo số bộ xếp được trên mỗi bộ rập." },
           { v: `+${vd(fT.mean_dn, 2)}`, unit: "bộ", sig: true, label: "Chênh trung bình", text: "số bộ quần thêm được trên mỗi tấm vải." },
         ]} />}
       </Section>

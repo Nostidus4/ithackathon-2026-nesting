@@ -5,7 +5,7 @@ import { BigNum, DotMatrix, Expander, Fig, Lede, NumRow, Page, PageError, PageLo
 import { NegativeMarker } from "../components/MethodStrips";
 import { Tip } from "../components/ui/tooltip";
 
-const DS_COL = { dev: "var(--base-fill)", eval: "var(--rival-fill)", fresh: "var(--kas)" } as const;
+const DS_COL = { dev: "var(--c-clay)", eval: "var(--c-indigo)", fresh: "var(--c-plum)" } as const;
 const METHOD_LABEL: Record<string, string> = { two_stage: "Hai bước (đóng băng)", feat_only: "Chỉ đặc trưng rập", const: "Hằng số", raw_nt: "n(t) thô" };
 const METRIC: [string, string, (x: number) => string][] = [["exact", "Đúng số bộ", (x) => vp(x)], ["within1", "Sai ≤ 1 bộ", (x) => vp(x)], ["MAPE", "MAPE vải", (x) => `${vd(x, 2)}%`], ["MAEn", "MAE bộ", (x) => vd(x, 2)]];
 
@@ -24,38 +24,38 @@ export default function Verify() {
   const total = sets.reduce((a, x) => a + x.n, 0) + v.mini30.runs_total, totalBad = sets.reduce((a, x) => a + x.bad, 0) + v.mini30.invalid_total;
   const wallMax = Math.max(...sets.map((x) => x.wall));
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-  const rowsM = [...sets.map((x) => ({ name: x.name, role: x.role, n: x.n, bad: x.bad, src: x.src })), { name: "mini-30", role: "mọi phương pháp, kể cả so sánh công bằng", n: v.mini30.runs_total, bad: v.mini30.invalid_total, src: "summary.json (story.invalid_total, runs_total)" }];
+  const rowsM = [...sets.map((x) => ({ name: x.name, role: x.role, n: x.n, bad: x.bad, src: x.src, c: DS_COL[x.k] as string })), { name: "mini-30", role: "mọi phương pháp, kể cả so sánh công bằng", n: v.mini30.runs_total, bad: v.mini30.invalid_total, src: "summary.json (story.invalid_total, runs_total)", c: "var(--c-olive)" }];
 
   return (
-    <Page>
+    <Page topic="ver">
       <Lede kicker="Kiểm chứng"
         title={totalBad ? <><em>{totalBad}</em> sơ đồ sai trong {total.toLocaleString("vi-VN")} lượt chạy.</> : <>Không một sơ đồ sai nào trong <em>{vd(total, 0)} lượt chạy</em>.</>}
         dek={<>Mọi sơ đồ đi qua validator chính xác trước khi được tính: không chồng lấn, không ra ngoài tấm vải, đủ chi tiết cho từng bộ. Số liệu trên trang này đọc lại trực tiếp từ file kết quả.</>}
-        aside={<BigNum value={vd(wallMax, 1)} unit="s" size={104}>lượt chạy chậm nhất, trên ngân sách <b>{e.time_budget} giây</b>. Thời gian đo từ bên ngoài, gồm cả nạp và ghi file.</BigNum>} />
+        aside={<BigNum value={vd(wallMax, 1)} unit="s" tone="acc" size={104}>lượt chạy chậm nhất, trên ngân sách <b>{e.time_budget} giây</b>. Thời gian đo từ bên ngoài, gồm cả nạp và ghi file.</BigNum>} />
 
       <section className="mt-12" aria-label="Mỗi ô là một lượt chạy">
         <p className="ann mb-3 text-[16px] text-muted">Mỗi ô vuông là một lượt chạy; ô lỗi sẽ hiện màu đỏ.</p>
         <ol className="border-t-2 border-[var(--ink)]">
           {rowsM.map((x) => (
             <li key={x.name} className="grid items-center gap-x-6 gap-y-2 border-b border-line py-4 md:grid-cols-[180px_minmax(0,1fr)_120px]">
-              <div><p className="text-[15px] font-bold">{x.name}</p><p className="text-[13px] text-muted">{x.role}</p></div>
-              <DotMatrix total={x.n} bad={x.bad} cols={x.n > 300 ? 98 : 50} size={5} gap={2} />
+              <div><p className="flex items-center gap-2 text-[15px] font-bold"><i className="h-2.5 w-2.5" style={{ background: x.c }} />{x.name}</p><p className="text-[13px] text-muted">{x.role}</p></div>
+              <DotMatrix total={x.n} bad={x.bad} cols={x.n > 300 ? 98 : 50} size={5} gap={2} color={x.c} />
               <p className="flex items-baseline gap-2 md:justify-end"><span className={`numeral text-[48px] ${x.bad ? "text-bad" : ""}`}>{x.bad}</span><span className="text-[13px] text-muted">lỗi / {x.n}</span><SourceTip source={x.src} /></p>
             </li>))}
         </ol>
       </section>
 
       <NumRow className="mt-12" items={[
-        { v: vd(total, 0), label: "Lượt chạy đã kiểm", text: "trên bốn tập dữ liệu." },
+        { v: vd(total, 0), acc: true, label: "Lượt chạy đã kiểm", text: "trên bốn tập dữ liệu." },
         { v: vd(wallMax, 1), unit: "s", label: "Chậm nhất", text: `ngân sách ${e.time_budget} s; dư ít nhất ${vd(e.time_budget - wallMax, 1)} s.` },
         { v: vd(e.ram_peak_kb / 1024, 0), unit: "MB", label: "RAM đỉnh", text: `RSS, ${vd(e.ram_samples, 0)} mẫu.`, source: e.ram_source },
         { v: <>{(p.export.roundtrip_mm * 1e10).toFixed(0)}<span className="text-[0.45em] font-medium text-muted">×10⁻¹⁰</span></>, unit: "mm", sig: true, label: "DXF round-trip", text: "sai số khi xuất rồi đọc lại.", source: p.export.source },
       ]} />
 
-      <Section title="Thời gian và chất lượng ổn định giữa các tập" lead="Không tập nào chạm ngân sách thời gian; phân bố n/UB của dữ liệu mới gần như trùng với tập phát triển.">
+      <Section band title="Thời gian và chất lượng ổn định giữa các tập" lead="Không tập nào chạm ngân sách thời gian; phân bố n/UB của dữ liệu mới gần như trùng với tập phát triển.">
         <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <Fig title="Thời gian chạy so với ngân sách" note="Mỗi chấm là một lượt chạy; vạch đen là lượt chậm nhất của mỗi tập." source={sets.map((x) => x.src).join("; ")}><WallStrip sets={sets} budget={e.time_budget} /></Fig>
-          <Fig title="Phân bố n/UB từng bộ rập" note="KAS mặc định, 100 s, seed 0; cam là dữ liệu mới."><Ridge sets={sets} /></Fig>
+          <Fig title="Phân bố n/UB từng bộ rập" note="KAS mặc định, 100 s, seed 0; tím là dữ liệu mới."><Ridge sets={sets} /></Fig>
         </div>
       </Section>
 
@@ -69,7 +69,7 @@ export default function Verify() {
           <div className="border-t-2 border-[var(--ink)]">
             {([["fair", "So sánh cùng ngân sách"], ["validity", "Độ tin cậy phép đo"], ["provenance", "Truy vết số liệu"], ["data", "Dữ liệu và cảnh báo"], ["replay", "Replay của solver"]] as const).map(([k, l], i) => (
               <button key={k} onClick={() => openEvidence(k)} className="group flex w-full items-center gap-3 border-b border-line py-3 text-left transition-colors hover:bg-surface2">
-                <span className="num text-[12px] text-kas">0{i + 1}</span><span className="serif flex-1 text-[19px]">{l}</span><ArrowRight className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden /></button>))}
+                <span className="num text-[12px] font-semibold" style={{ color: "var(--acc)" }}>0{i + 1}</span><span className="serif flex-1 text-[19px]">{l}</span><ArrowRight className="h-4 w-4 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden /></button>))}
           </div>
         </div>
       </Section>
@@ -107,15 +107,15 @@ function WallStrip({ sets, budget }: { sets: DS[]; budget: number }) {
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Thời gian chạy từng lượt, mọi lượt dưới ngân sách ${budget} s`}>
-        <defs><marker id="ar" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L6 3L0 6z" fill="var(--kas)" /></marker></defs>
+        <defs><marker id="ar" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L6 3L0 6z" fill="var(--c-plum)" /></marker></defs>
         <rect x={X(budget)} y={top - 6} width={W - right - X(budget)} height={sets.length * rowH + 6} fill="var(--surface-2)" />
         {ticks.map((t) => <g key={t}><line x1={X(t)} x2={X(t)} y1={top - 6} y2={top + sets.length * rowH} stroke="var(--line)" />
           <text x={X(t)} y={H - 10} textAnchor="middle" fontSize={11} fill="var(--muted)" fontFamily="JetBrains Mono Variable">{t} s</text></g>)}
         <line x1={X(budget)} x2={X(budget)} y1={top - 6} y2={top + sets.length * rowH} stroke="var(--text)" strokeWidth={1.5} />
         <text x={X(budget) + 6} y={top + 8} fontSize={12} fill="var(--text)" fontWeight={700}>ngân sách</text>
         {(() => { const mx = Math.max(...sets.flatMap((s) => s.walls)); const y = top + sets.length * rowH - 4; return <g>
-          <line x1={X(mx)} x2={X(budget)} y1={y} y2={y} stroke="var(--kas)" strokeWidth={1.5} markerEnd="url(#ar)" markerStart="url(#ar)" />
-          <text x={(X(mx) + X(budget)) / 2} y={y - 6} textAnchor="middle" fontSize={15} fill="var(--kas-text)" fontStyle="italic" fontFamily="Newsreader Variable">dư ≥ {vd(budget - mx, 1)} s</text></g>; })()}
+          <line x1={X(mx)} x2={X(budget)} y1={y} y2={y} stroke="var(--c-plum)" strokeWidth={1.5} markerEnd="url(#ar)" markerStart="url(#ar)" />
+          <text x={(X(mx) + X(budget)) / 2} y={y - 6} textAnchor="middle" fontSize={15} fill="var(--c-plum)" fontStyle="italic" fontFamily="Newsreader Variable">dư ≥ {vd(budget - mx, 1)} s</text></g>; })()}
         {sets.map((s, r) => {
           const y0 = top + r * rowH, mx = Math.max(...s.walls);
           return (
@@ -164,14 +164,14 @@ const roleShort = (r: string) => {
 function Splits({ p }: { p: NonNullable<ReturnType<typeof useProduct>["p"]> }) {
   const v = p.validity;
   const nOf: Record<string, number | undefined> = { mini_30: v.datasets.find((d) => d.key === "mini_30")?.n, "dev-200": p.dev200_walls?.n ?? 200, "eval-200": p.eval200.n_instances, fresh150: p.fresh150_kas?.n_instances };
-  const col: Record<string, string> = { mini_30: "var(--ink)", "dev-200": "var(--ink)", "eval-200": "var(--ink)", fresh150: "var(--kas)" };
+  const col: Record<string, string> = { mini_30: "var(--c-olive)", "dev-200": "var(--c-clay)", "eval-200": "var(--c-indigo)", fresh150: "var(--c-plum)" };
   return (
     <div>
       <ol className="grid grid-cols-2 gap-x-5 gap-y-6 xl:grid-cols-4">
         {v.splits.map((x, i) => (
           <li key={x.name} className="relative flex flex-col pt-2" style={{ borderTop: `3px solid ${col[x.name] ?? "var(--ink)"}` }}>
-            <span className="flex items-center justify-between"><span className="flex items-center gap-1 text-[12.5px] font-semibold">{x.name.replace("_", "-")}{x.name === "fresh150" && <Lock className="h-3 w-3 text-kas" />}</span><span className="num text-[11px] text-subtle">{i + 1}</span></span>
-            <span className="numeral mt-2 text-[48px]" style={{ color: x.name === "fresh150" ? "var(--kas)" : "var(--text)" }}>{nOf[x.name] ?? "–"}</span>
+            <span className="flex items-center justify-between"><span className="flex items-center gap-1 text-[12.5px] font-semibold">{x.name.replace("_", "-")}{x.name === "fresh150" && <Lock className="h-3 w-3" style={{ color: "var(--c-plum)" }} />}</span><span className="num text-[11px] text-subtle">{i + 1}</span></span>
+            <span className="numeral mt-2 text-[48px]" style={{ color: col[x.name] ?? "var(--text)" }}>{nOf[x.name] ?? "–"}</span>
             <span className="mt-2 text-[13px] leading-snug text-muted" title={x.role}>{roleShort(x.role)}</span>
           </li>))}
       </ol>

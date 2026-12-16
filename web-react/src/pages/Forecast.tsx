@@ -7,7 +7,7 @@ import { BigNum, Expander, Fig, Lede, NumRow, Page, PageError, PageLoading, Sect
 import { AX, GRID, TipBox } from "../components/chart";
 import { Tip } from "../components/ui/tooltip";
 
-const HL = "var(--kas)", INK = "var(--rival-fill)", GOOD = HL, BLUE = HL, GREY = "var(--base-fill)";
+const HL = "var(--c-teal)", INK = "var(--rival-fill)", GOOD = HL, BLUE = HL, GREY = "var(--base-fill)";
 const MODELS: [string, string][] = [["const", "Hằng số"], ["raw_nt", "n(t) thô"], ["feat_only", "Chỉ đặc trưng rập"], ["two_stage", "Hai bước (t = 5 s)"]];
 
 export default function Forecast() {
@@ -24,15 +24,15 @@ export default function Forecast() {
   const anim = !reduceMotion;
   const nFresh = p.fresh150_kas?.n_instances ?? 150;
   return (
-    <Page>
+    <Page topic="fc">
       <Lede kicker="Dự báo tiêu hao vải"
         title={<>Trước khi xếp sơ đồ, mô hình đoán đúng số bộ quần <em>{vd(ex.v * 100, 0)} %</em> số lần.</>}
         dek={<>Chấm một lần trên {fr ? `${nFresh} bộ rập mới bằng mô hình đã đóng băng` : "eval-200"}, chỉ sau {f.t_stop} giây chạy. {fr && <>Sai lệch không quá một bộ ở {vp(fr.two_stage.within1.v, 0)} trường hợp. </>}Khoảng tin cậy 95 %: {vd(ex.lo * 100, 0)} đến {vd(ex.hi * 100, 0)} %.</>}
         actions={fr && <Tip content={<>SHA-256 của mô hình đóng băng: <span className="mono text-[11px]">{String(fr.meta.sha256_v2)}</span></>}><span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted"><Lock className="h-3.5 w-3.5" />đóng băng · <span className="mono">{String(fr.meta.sha256_v2).slice(0, 8)}</span></span></Tip>}
-        aside={<BigNum value={vd(mape, 2)} unit="%" tone="kas" size={104}>sai số lượng vải trung bình (MAPE). Chỉ dùng đặc trưng rập, ≈ 1 ms: <b>{vd(fr ? fr.feat_only.MAPE.v : ev.feat_only.mape.v, 2)} %</b>.</BigNum>} />
+        aside={<BigNum value={vd(mape, 2)} unit="%" tone="acc" size={104}>sai số lượng vải trung bình (MAPE). Chỉ dùng đặc trưng rập, ≈ 1 ms: <b>{vd(fr ? fr.feat_only.MAPE.v : ev.feat_only.mape.v, 2)} %</b>.</BigNum>} />
 
       <section className="mt-12 grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <Fig title="Dự báo so với thực tế" note={`${f.per_instance.rows.length} bộ rập eval-200, dự báo trước khi chạy KAS. Chấm cam: đoán đúng số bộ; chấm xám: lệch.`} source={f.per_instance.source}>
+        <Fig title="Dự báo so với thực tế" note={`${f.per_instance.rows.length} bộ rập eval-200, dự báo trước khi chạy KAS. Chấm xanh: đoán đúng số bộ; chấm xám: lệch.`} source={f.per_instance.source}>
           <PredScatter rows={f.per_instance.rows} anim={anim} />
         </Fig>
         <Fig title="Sai lệch số bộ" note="dự báo trừ thực tế, cùng 200 bộ rập" source={f.per_instance.source}>
@@ -41,22 +41,22 @@ export default function Forecast() {
       </section>
 
       {fr && <NumRow className="mt-12" items={[
-        { v: vd(ex.v * 100, 0), unit: "%", sig: true, label: "Đúng số bộ", text: <>trên {nFresh} bộ rập mới; hằng số chỉ đạt {vp(fr.const.exact.v, 0)}.</>, source: f.fresh150.source },
-        { v: vd(mape, 2), unit: "%", label: "Sai số lượng vải", text: <>MAPE; chỉ đặc trưng rập: {vd(fr.feat_only.MAPE.v, 2)} %.</> },
+        { v: vd(ex.v * 100, 0), unit: "%", acc: true, label: "Đúng số bộ", text: <>trên {nFresh} bộ rập mới; hằng số chỉ đạt {vp(fr.const.exact.v, 0)}.</>, source: f.fresh150.source },
+        { v: vd(mape, 2), unit: "%", c: "var(--c-indigo)", label: "Sai số lượng vải", text: <>MAPE; chỉ đặc trưng rập: {vd(fr.feat_only.MAPE.v, 2)} %.</> },
         ...(g90 ? [{ v: vd(g90.coverage.v * 100, 0), unit: "%", label: `Trả lời sớm ở ${f.t_stop} s`, text: <>số đơn, đúng {vp(g90.accuracy_accepted.v, 1)}; còn lại chờ sơ đồ {f.t_full} s.</> }] : []),
-        ...(safe ? [{ v: vd(safe.no_shortfall.v * 100, 0), unit: "%", sig: true, label: "Mua vải không thiếu", text: <>với α = 5 %, chỉ mua dư +{vd(safe.overbuy_pct.v, 2)} %.</> }] : []),
+        ...(safe ? [{ v: vd(safe.no_shortfall.v * 100, 0), unit: "%", c: "var(--c-green)", label: "Mua vải không thiếu", text: <>với α = 5 %, chỉ mua dư +{vd(safe.overbuy_pct.v, 2)} %.</> }] : []),
       ]} />}
 
       {fr && <Section title="Chỉ trả lời khi đủ chắc" lead={`Ở giây thứ ${f.t_stop}, mô hình tự đánh giá độ chắc. Nâng ngưỡng thì ít đơn được trả lời sớm hơn nhưng đúng hơn; với mua vải, mỗi quy tắc là một điểm trên đường đánh đổi thiếu và dư.`}>
         <div className="grid gap-x-14 gap-y-12 lg:grid-cols-2">
-          <Fig title="Độ phủ và độ chính xác" note={`Cam: ${nFresh} bộ rập mới; xám đứt: kiểm định chéo 400 bộ.`} source={`${f.fresh150.source}; CV: ${f.gating.source}`}><GateCurve p={p} anim={anim} /></Fig>
+          <Fig title="Độ phủ và độ chính xác" note={`Xanh: ${nFresh} bộ rập mới; xám đứt: kiểm định chéo 400 bộ.`} source={`${f.fresh150.source}; CV: ${f.gating.source}`}><GateCurve p={p} anim={anim} /></Fig>
           <Fig title="Mua vải: thiếu hay dư" note="Conformal α chọn điểm trên đường đánh đổi; Q = 1 000 bộ." source={f.fresh150.source}><BuyTrade p={p} anim={anim} /></Fig>
         </div>
       </Section>}
 
       <Section title="Càng nhiều bộ rập huấn luyện, càng đúng" lead="Đường học theo kiểm định chéo lồng, và so sánh các mô hình trên dữ liệu mới.">
         <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-          <Fig title="Đúng số bộ theo số bộ huấn luyện" note="Cam: hai bước (dải là khoảng tin cậy); xám: chỉ đặc trưng rập." source={f.learning_curve.source}><Learning p={p} anim={anim} /></Fig>
+          <Fig title="Đúng số bộ theo số bộ huấn luyện" note="Xanh: hai bước (dải là khoảng tin cậy); xám: chỉ đặc trưng rập." source={f.learning_curve.source}><Learning p={p} anim={anim} /></Fig>
           {fr && <Fig title={`So sánh mô hình · ${nFresh} bộ rập mới`} note="Đúng số bộ, CI95 bootstrap" source={f.fresh150.source}>
             <CIBars rows={MODELS.filter(([k]) => fr[k]).map(([k, l]) => ({ label: l, ...fr[k].exact as { v: number; lo: number; hi: number }, strong: k === "two_stage" }))} />
           </Fig>}
@@ -144,7 +144,7 @@ function GateCurve({ p, anim }: { p: Product; anim: boolean }) {
           <Line data={cvs} dataKey="a" stroke={GREY} strokeDasharray="5 4" strokeWidth={1.5} dot={{ r: 3, fill: GREY, strokeWidth: 0 }} isAnimationActive={anim} />
           <Line data={fresh} dataKey="a" stroke={GOOD} strokeWidth={2.5} dot={{ r: 5, fill: GOOD, stroke: "var(--surface)", strokeWidth: 2 }} isAnimationActive={anim}>
             <ErrorBar dataKey="e" width={5} stroke={GOOD} strokeOpacity={0.5} direction="y" />
-            <LabelList dataKey="lab" position="top" offset={12} style={{ fill: "var(--good)", fontSize: 11, fontWeight: 500 }} />
+            <LabelList dataKey="lab" position="top" offset={12} style={{ fill: "var(--c-teal-text)", fontSize: 11.5, fontWeight: 600 }} />
           </Line>
         </ComposedChart>
       </ResponsiveContainer>
@@ -157,7 +157,7 @@ const LBL: Record<string, { dx: number; dy: number; a: "start" | "middle" | "end
 };
 function BuyTrade({ p, anim }: { p: Product; anim: boolean }) {
   const pq = p.forecast.fresh150.result!.purchase_Q1000;
-  const meta: Record<string, [string, string]> = { point: ["Điểm (không đệm)", GREY], safe_alpha10: ["Conformal α = 10%", BLUE], safe_alpha5: ["Conformal α = 5%", "var(--kas-strong)"], "n-1": ["Quy tắc n−1", GREY] };
+  const meta: Record<string, [string, string]> = { point: ["Điểm (không đệm)", GREY], safe_alpha10: ["Conformal α = 10%", BLUE], safe_alpha5: ["Conformal α = 5%", "var(--c-teal-text)"], "n-1": ["Quy tắc n−1", GREY] };
   const data = ["point", "safe_alpha10", "safe_alpha5", "n-1"].filter((k) => pq[k]).map((k) => ({ k, lab: meta[k][0], col: meta[k][1], x: pq[k].shortfall.v * 100, y: Math.max(0.03, pq[k].overbuy_pct.v), yv: pq[k].overbuy_pct.v }));
   return (
     <div className="h-[290px]">

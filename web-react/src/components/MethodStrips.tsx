@@ -8,6 +8,7 @@ import { ViewStore } from "../viewer/viewStore";
 import { Skeleton } from "./ui/misc";
 import { cn } from "../lib/utils";
 
+const COL: Record<string, string> = { shelf: "var(--c-clay)", base_C: "var(--c-olive)", base_A: "var(--c-indigo)", base_B: "var(--c-teal)", sparrow_a120: "var(--rival-fill)", kas_new_s0: "var(--kas)" };
 const NAME: Record<string, string> = { shelf: "Xếp kệ", base_C: "Tối thiểu chồng lấn", base_A: "NFP-BLF + tìm kiếm", base_B: "Ghép module", sparrow_a120: "sparrow", kas_new_s0: "KAS" };
 
 export function MethodStrips({ set, keys, kasKey, negative = false }: { set: string; keys: string[]; kasKey: string; negative?: boolean }) {
@@ -26,14 +27,14 @@ export function MethodStrips({ set, keys, kasKey, negative = false }: { set: str
         return (
           <li key={k} className="grid grid-cols-[minmax(0,1fr)_56px] items-center gap-x-3 gap-y-2 border-b border-line py-3 sm:grid-cols-[minmax(96px,150px)_minmax(0,1fr)_56px] sm:gap-5">
             <div className="text-[13.5px] leading-snug">
-              <b className={cn("block font-semibold", kas && "text-kas")}>{NAME[k] ?? m?.short_label ?? k}</b>
+              <b className="flex items-center gap-2 font-semibold"><i className="h-2.5 w-2.5 shrink-0" style={{ background: COL[k] ?? "var(--text)" }} />{NAME[k] ?? m?.short_label ?? k}</b>
               <span className="text-muted">{run.wall ? `${vd0(run.wall)} giây` : "tức thì"}</span>
             </div>
             <div className="relative order-last col-span-2 aspect-[4.02/1] min-w-0 sm:order-none sm:col-span-1">
               <LayoutCanvas drawable={dr} store={stores[i]} theme={theme} colorBy="kit" bare interactive={false} reduceMotion={reduceMotion}
                 accentKit={kas ? Math.max(...dr.items.map((x) => x.kit)) : null} negative={negative} label={`${NAME[k] ?? k}: ${run.n} bộ`} />
             </div>
-            <p className={cn("numeral text-right text-[44px]", kas && "text-[var(--kas)]")}>{run.n}<span className="block pt-1 text-[12px] font-normal tracking-normal text-muted" style={{ fontStretch: "100%" }}>bộ</span></p>
+            <p className="numeral text-right text-[44px]" style={{ color: kas ? "var(--kas)" : COL[k] ?? "var(--text)" }}>{run.n}<span className="block pt-1 text-[12px] font-normal tracking-normal text-muted" style={{ fontStretch: "100%" }}>bộ</span></p>
           </li>);
       })}
     </ol>

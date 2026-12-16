@@ -52,7 +52,7 @@ export default function Try() {
     </label>
   );
   return (
-    <Page className="space-y-6">
+    <Page className="space-y-6" topic="opt">
       <div className="mb-8"><Lede kicker="Tối ưu sơ đồ · kiểm tra file" title={<>Thả đề bài và nghiệm vào đây, xem sơ đồ <em>ngay trong trình duyệt</em>.</>} dek="Tải input và output JSON; dữ liệu không rời máy bạn." /></div>
       <Callout kind="warn"><b>Kiểm tra cơ bản:</b> số bộ, đủ mảnh, nằm trong tấm vải. Chồng lấn, khe ≥ 1 mm do <b>checker của ban tổ chức</b> quyết định.</Callout>
       <div className="grid gap-4 sm:grid-cols-2">{drop(0, "Input JSON (đề bài)")}{drop(1, "Output JSON (nghiệm)")}</div>

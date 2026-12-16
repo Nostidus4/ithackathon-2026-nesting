@@ -14,6 +14,8 @@ export const PAGES = [
   { k: "verify", l: "Kiểm chứng", icon: ShieldCheck },
 ];
 const isActive = (k: string, page: string) => (k === "compare" ? OPT_ROUTES.includes(page) : page === k);
+/** Topic colour of each section of the app (KAS signal orange for the overview). */
+export const TOPIC_COL: Record<string, string> = { "": "var(--kas)", compare: "var(--c-indigo)", forecast: "var(--c-teal)", business: "var(--c-ochre)", verify: "var(--c-plum)" };
 
 export const OPT_TABS = [
   { k: "compare", l: "So sánh" }, { k: "viewer", l: "Bố cục" }, { k: "insights", l: "Phân tích" }, { k: "try", l: "Kiểm tra file" },
@@ -40,7 +42,7 @@ export function OptimiseNav({ page }: { page: string }) {
           <a key={t.k} href={`#/${t.k}`} role="tab" aria-selected={page === t.k} aria-current={page === t.k ? "page" : undefined}
             className={cn("relative flex items-center gap-1.5 whitespace-nowrap text-[13.5px] font-medium text-muted hover:text-fg", page === t.k && "text-fg")}>
             <span className="num text-[11px] text-subtle">0{i + 1}</span>{t.l}
-            {page === t.k && <span className="absolute inset-x-0 bottom-0 h-[3px] bg-[var(--kas)]" aria-hidden />}
+            {page === t.k && <span className="absolute inset-x-0 bottom-0 h-[3px] bg-[var(--c-indigo)]" aria-hidden />}
           </a>))}
       </div>
     </nav>
@@ -60,7 +62,7 @@ export function TopBar({ page }: { page: string; title: string }) {
               return (
                 <a key={p.k} href={`#/${p.k}`} aria-current={act ? "page" : undefined}
                   className={cn("relative flex items-center whitespace-nowrap text-[14px] font-medium text-muted transition-colors hover:text-fg", act && "text-fg")}>
-                  {p.l}{act && <span className="absolute inset-x-0 bottom-[-1px] h-[3px] bg-[var(--kas)]" aria-hidden />}
+                  {p.l}{act && <span className="absolute inset-x-0 bottom-[-1px] h-[3px]" style={{ background: TOPIC_COL[p.k] }} aria-hidden />}
                 </a>);
             })}
           </nav>
@@ -83,7 +85,7 @@ export function TopBar({ page }: { page: string; title: string }) {
           return (
             <a key={p.k} href={`#/${p.k}`} aria-current={act ? "page" : undefined}
               className={cn("relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-muted", act && "text-fg")}>
-              {act && <span className="absolute inset-x-3 top-0 h-[3px] bg-[var(--kas)]" aria-hidden />}
+              {act && <span className="absolute inset-x-3 top-0 h-[3px]" style={{ background: TOPIC_COL[p.k] }} aria-hidden />}
               <p.icon className="h-5 w-5" aria-hidden />{p.l}
             </a>);
         })}

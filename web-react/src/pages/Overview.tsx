@@ -31,11 +31,11 @@ export default function Overview() {
   const strips = ["shelf", "base_C", "base_A", rivalKey, kasKey];
 
   const steps = [
-    { t: "Đầu vào", time: "t = 0", d: <>Bộ rập JSON theo đề, vải {String(p.validity.dataset_facts.fabric)}.</> },
-    { t: "Dự báo nhanh", time: "≈ 1 ms", d: <>21 đặc trưng rập cho ra số bộ và lượng vải; đúng {vp(fr ? fr.feat_only.exact.v : f.eval200.feat_only.exact.v, 0)} số bộ. Dùng để báo giá.</> },
-    { t: "KAS tối ưu", time: `< 1 s → ${e.time_budget} s`, d: <>Khối k bộ ghép bằng quy hoạch động, tốt dần theo thời gian; bị ngắt lúc nào cũng có nghiệm hợp lệ.</>, kas: true },
-    { t: "Dự báo hai bước", time: `t = ${f.t_stop} s`, d: <>Đủ chắc thì trả lời sớm ({vp(g90.c, 0)} đơn, đúng {vp(g90.a, 0)}); chưa chắc thì chờ sơ đồ cuối.</> },
-    { t: "Sơ đồ cuối", time: `≤ ${e.time_budget} s`, d: <>Validator chính xác, xuất JSON và DXF (sai số round-trip {(p.export.roundtrip_mm * 1e10).toFixed(0)}×10⁻¹⁰ mm).</> },
+    { c: "var(--ink)", t: "Đầu vào", time: "t = 0", d: <>Bộ rập JSON theo đề, vải {String(p.validity.dataset_facts.fabric)}.</> },
+    { c: "var(--c-teal)", t: "Dự báo nhanh", time: "≈ 1 ms", d: <>21 đặc trưng rập cho ra số bộ và lượng vải; đúng {vp(fr ? fr.feat_only.exact.v : f.eval200.feat_only.exact.v, 0)} số bộ. Dùng để báo giá.</> },
+    { c: "var(--kas)", t: "KAS tối ưu", time: `< 1 s → ${e.time_budget} s`, d: <>Khối k bộ ghép bằng quy hoạch động, tốt dần theo thời gian; bị ngắt lúc nào cũng có nghiệm hợp lệ.</>, kas: true },
+    { c: "var(--c-teal)", t: "Dự báo hai bước", time: `t = ${f.t_stop} s`, d: <>Đủ chắc thì trả lời sớm ({vp(g90.c, 0)} đơn, đúng {vp(g90.a, 0)}); chưa chắc thì chờ sơ đồ cuối.</> },
+    { c: "var(--c-plum)", t: "Sơ đồ cuối", time: `≤ ${e.time_budget} s`, d: <>Validator chính xác, xuất JSON và DXF (sai số round-trip {(p.export.roundtrip_mm * 1e10).toFixed(0)}×10⁻¹⁰ mm).</> },
   ];
 
   return (
@@ -63,13 +63,13 @@ export default function Overview() {
         </div>
       </Section>
 
-      <Section title="Không phải một ví dụ may mắn" lead="Các con số dưới đây đo trên những bộ rập không dùng trong quá trình phát triển thuật toán.">
+      <Section band title="Không phải một ví dụ may mắn" lead="Các con số dưới đây đo trên những bộ rập không dùng trong quá trình phát triển thuật toán.">
         <NumRow items={[
-          { v: vd(head.nub, 3), label: "n/UB trung bình", text: <>trên {fk ? `${fk.n_instances} bộ rập mới` : "eval-200"}. CI95 {vd(head.nub_ci95[0], 3)} đến {vd(head.nub_ci95[1], 3)}.</>, source: (fk ?? e).source },
+          { v: vd(head.nub, 3), c: "var(--c-indigo)", label: "n/UB trung bình", text: <>trên {fk ? `${fk.n_instances} bộ rập mới` : "eval-200"}. CI95 {vd(head.nub_ci95[0], 3)} đến {vd(head.nub_ci95[1], 3)}.</>, source: (fk ?? e).source },
           { v: `−${vd(sp100, 1)}`, unit: "%", sig: true, label: "Vải cho mỗi bộ", text: <>so với sparrow cùng 100 giây; −{vd(sGrain, 1)} % khi có ràng buộc canh sợi.</>, source: p.business.savings_source },
-          { v: vd(exact.v * 100, 0), unit: "%", label: "Dự báo đúng số bộ", text: <>chỉ sau {f.t_stop} giây, trước khi chạy xong. Sai số vải {vd(mape, 2)} %.</>, source: f.fresh150.source ?? f.eval200.source },
-          { v: invalid, unit: `/ ${runs}`, label: "Sơ đồ không hợp lệ.", text: <>Mọi lượt chạy đều được kiểm lại chồng lấn và biên vải; chậm nhất {vd(wallMax, 1)} s.</>, source: `${e.source}${fk ? "; " + fk.source : ""}` },
-          { v: Number.isFinite(r0.payback) ? vd(r0.payback, 0) : "—", unit: "ngày", sig: true, label: "Hoàn vốn", text: <>ở giả định thận trọng: chỉ tiết kiệm {vd(r0.s * 100, 0)} % vải.</>, source: p.business.formula.payback },
+          { v: vd(exact.v * 100, 0), unit: "%", c: "var(--c-teal)", label: "Dự báo đúng số bộ", text: <>chỉ sau {f.t_stop} giây, trước khi chạy xong. Sai số vải {vd(mape, 2)} %.</>, source: f.fresh150.source ?? f.eval200.source },
+          { v: invalid, unit: `/ ${runs}`, c: "var(--c-plum)", label: "Sơ đồ không hợp lệ.", text: <>Mọi lượt chạy đều được kiểm lại chồng lấn và biên vải; chậm nhất {vd(wallMax, 1)} s.</>, source: `${e.source}${fk ? "; " + fk.source : ""}` },
+          { v: Number.isFinite(r0.payback) ? vd(r0.payback, 0) : "—", unit: "ngày", c: "var(--c-ochre)", label: "Hoàn vốn", text: <>ở giả định thận trọng: chỉ tiết kiệm {vd(r0.s * 100, 0)} % vải.</>, source: p.business.formula.payback },
         ]} />
       </Section>
 
@@ -86,9 +86,9 @@ export default function Overview() {
       <Section title="Năm bước, lúc nào cũng có sơ đồ hợp lệ" lead="Mỗi tầng có dự phòng: bị ngắt ở bất kỳ thời điểm nào, hệ thống vẫn trả về một sơ đồ dùng được.">
         <ol className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-5">
           {steps.map((x, i) => (
-            <li key={x.t} className="border-t-[3px] pt-3" style={{ borderColor: x.kas ? "var(--kas)" : "var(--ink)" }}>
+            <li key={x.t} className="border-t-[4px] pt-3" style={{ borderColor: x.c }}>
               <p className="flex items-baseline justify-between gap-2"><span className="num text-[12px] text-muted">0{i + 1}</span><span className="num text-[12px] text-muted">{x.time}</span></p>
-              <p className={`serif mt-1 text-[22px] font-medium leading-tight ${x.kas ? "text-kas" : ""}`}>{x.t}</p>
+              <p className="serif mt-1 text-[22px] font-medium leading-tight">{x.t}</p>
               <p className="mt-2 text-[13.5px] leading-snug text-muted">{x.d}</p>
             </li>))}
         </ol>
@@ -96,10 +96,10 @@ export default function Overview() {
 
       <div className="pt-16 md:pt-20">
         <ReadNext items={[
-          { href: href("compare"), t: "Tối ưu sơ đồ", d: "KAS và sparrow, cùng ngân sách, từng bộ rập" },
-          { href: href("forecast"), t: "Dự báo tiêu hao", d: "Số bộ, lượng vải, mua an toàn" },
-          { href: href("business"), t: "Doanh nghiệp", d: "Hoàn vốn theo số liệu của xưởng" },
-          { href: href("verify"), t: "Kiểm chứng", d: "Hợp lệ, thời gian, dữ liệu" },
+          { href: href("compare"), t: "Tối ưu sơ đồ", d: "KAS và sparrow, cùng ngân sách, từng bộ rập", c: "var(--c-indigo)" },
+          { href: href("forecast"), t: "Dự báo tiêu hao", d: "Số bộ, lượng vải, mua an toàn", c: "var(--c-teal)" },
+          { href: href("business"), t: "Doanh nghiệp", d: "Hoàn vốn theo số liệu của xưởng", c: "var(--c-ochre)" },
+          { href: href("verify"), t: "Kiểm chứng", d: "Hợp lệ, thời gian, dữ liệu", c: "var(--c-plum)" },
         ]} />
       </div>
     </Page>

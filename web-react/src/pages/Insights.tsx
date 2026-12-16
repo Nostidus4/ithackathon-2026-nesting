@@ -35,7 +35,7 @@ export default function Insights() {
   const { s } = useApp();
   const A = s.analysis, L = A.loss, comp = A.composition;
   return (
-    <Page>
+    <Page topic="opt">
       <div className="mb-12"><Lede kicker="Tối ưu sơ đồ · phân tích" title={<>Phần vải còn trống nằm <em>giữa và trong</em> các chi tiết, không phải ở khe cắt.</>} dek="Bốn kết luận, mỗi kết luận một hình và số liệu gốc." /></div>
       <div>
         {comp && <Loss s={s} />}
