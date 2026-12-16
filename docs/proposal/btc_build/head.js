@@ -22,6 +22,7 @@ const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&
  ["vovk2005", "Vovk, Vladimir, Gammerman, Alex, Shafer, Glenn (2005). Algorithmic Learning in a Random World. Springer. DOI: 10.1007/b106715"],
  ["angelopoulos2021", "Angelopoulos, Anastasios N., Bates, Stephen (2021). A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification. arXiv:2107.07511. https://arxiv.org/abs/2107.07511"],
  ["hutter2014", "Hutter, Frank, Xu, Lin, Hoos, Holger H., Leyton-Brown, Kevin (2014). Algorithm runtime prediction: Methods & evaluation. Artificial Intelligence, 206, 79–111. arXiv:1211.0906"],
+ ["costa2009", "Costa, M. Teresa, Gomes, A. Miguel, Oliveira, José F. (2009). Heuristic approaches to large-scale periodic packing of irregular shapes on a rectangular sheet. European Journal of Operational Research, 192(1), 29–40. DOI: 10.1016/j.ejor.2007.09.012"],
  ["russell2021aima", "Russell, Stuart, Norvig, Peter (2021). Artificial Intelligence: A Modern Approach, 4th ed. (US). Pearson. https://aima.cs.berkeley.edu/ (Chương 4, mục 4.1 Local Search and Optimization Problems)"],
 ].forEach(([key, text]) => N.references.push({ key, text }));
 const refIndex = {}; N.references.forEach((r, i) => (refIndex[r.key] = i + 1));
@@ -107,7 +108,7 @@ let figCount = 0, tabCount = 0;
 function FIG(key, file, wpx, caption) {
   figCount++; if (figNo(key) !== figCount) throw new Error(`figure order: ${key}`);
   const [w, h] = pngSize(file);
-  wpx = Math.min(wpx, { dashboard: 624, chain: 380, sweep: 330, ab: 500, pipeline: 380, timeline: 330, waterfall: 400, system: 520, loop: 250, compose: 470 }[key] || 480);
+  wpx = Math.min(wpx, { dashboard: 624, chain: 380, sweep: 290, ab: 440, pipeline: 380, timeline: 330, waterfall: 400, system: 520, loop: 250, compose: 470 }[key] || 480);
   const cx = Math.round(wpx * 9525), cy = Math.round(wpx * h / w * 9525);
   const rid = "rId" + (200 + figCount), id = 100 + figCount, name = "fig" + figCount + "_" + file;
   imgs.push({ rid, file, src: figPath(file), target: "media/" + name });

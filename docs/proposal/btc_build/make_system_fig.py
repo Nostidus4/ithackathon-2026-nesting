@@ -44,7 +44,7 @@ stages = [
     ("② AI dự báo nhanh\n21 đặc trưng rập\nđúng số bộ: 75%\nsai số vải: 1.3%\n(kiểm tra mới)", LORANGE, ORANGE),
     ("③ KAS tối ưu\ndự phòng < 1 s\nkhối k bộ (sparrow)\n+ ghép DP\n→ tốt dần (anytime)", LBLUE, BLUE),
     ("④ AI hai bước\nnghiệm tạm + rập\nđủ chắc (57% đơn)\n→ đúng ≈ 91%\n(kiểm tra mới)\nchưa chắc → chờ ⑤", LORANGE, ORANGE),
-    ("⑤ Sơ đồ cuối\nít vải hơn 4.7–8.0%\nso với truyền thống\nvalidator: 0 lỗi\n→ JSON / DXF", LGREEN, GREEN),
+    ("⑤ Sơ đồ cuối\n−7.7% vải/bộ vs\nsparrow cùng 100 s\n(−2.9% canh sợi)\nvalidator: 0 lỗi\n→ JSON / DXF", LGREEN, GREEN),
 ]
 for x, (t, fc, ec) in zip(xs, stages):
     box(x, YS, W, HS, t, fc, ec)
@@ -73,7 +73,7 @@ box(X0, 13.3, 99.0, 11.0,
 
 # ---- row 4: AI loop after deployment (future) ---------------------------------------------------
 box(X0, 1.0, 99.0, 9.6,
-    "⑥ Sau vận hành (hướng phát triển, B2.9): vòng lặp AI\n"
+    "⑥ Sau vận hành (hướng phát triển, Phụ lục B.13): vòng lặp AI\n"
     "kết quả mỗi đơn → huấn luyện lại dự báo · chọn cấu hình/seed cho KAS (bandit) · gợi ý thiết kế rập",
     "white", GRAY, ls="--")
 

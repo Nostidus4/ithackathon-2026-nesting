@@ -59,3 +59,6 @@
 ## 2026-12-16 21:30 — fresh150 (third held-out set) — kas + frozen AI forecaster
 - kas (frozen binary results/bench/compare/bin/kas, --time 100, 8 threads, seed 0) on 150 never-run eval instances (results/dataset_analysis/fresh150.json, seed 20261216): mean n/UB 0.8451 (bootstrap 95% CI [0.8408, 0.8494]), Σn 2969, 0 invalid (rust validate), demo checker (node oracle, src/nesting/oracle.py) 150/150 valid, max wall 97.42 s (summary) / 97.12 s (solver log).
 - Frozen AI model v2 (sha e4491ef2…), one-shot eval (results/bench/ai_forecast/fresh150_eval.log): two-stage exact 82.0% [76.0, 88.0]; features-only 74.7%; const 66.0%; raw n_5s 36.0%; gating 56.7% @ 90.6%, 76.0% @ 88.6%; conformal α=5% 96.0% no-shortfall, +0.99% over-buy.
+
+## 2026-12-16 — DP ablation offline (Sonnet)
+- mini_30, thư viện khối lưu sẵn (Q4 +all_rot, 14 mục/instance), 1 luồng, không chạy solver: Σn naive 1-kit 581, naive best-block 597, alt rot180 599, greedy 595, DP 606 (khớp q4/dp.json 30/30). DP hơn naive +9 kit (W/T/L 8/22/0, ΔUB-ratio +0.0091 CI [+0.0038,+0.0151]); phần lớn lợi thế đến từ khối nén k>=2 và chọn khối, không phải DP. Doc: research/exp_DP_ablation.md; code experiments/dp_ablation/.
