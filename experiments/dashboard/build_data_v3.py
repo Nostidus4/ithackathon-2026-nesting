@@ -95,6 +95,40 @@ def eval200(feat):
         log_note="logs/experiment_log.md (2026-12-16 03:10): 0.8422 CI95 [0.838, 0.846], 0 invalid (Python exact + node oracle), wall max 97.13 s")
 
 
+def fresh150_kas():
+    """kas default, 100 s, seed 0 on the 150 fresh sets. UB = floor(L*W / sum(qty*area)) from results/dataset_analysis/pieces.csv
+    (verified identical to features_all UB on all 200 eval sets)."""
+    import csv, collections
+    p = os.path.join(BENCH, "fresh150", "s0", "summary.jsonl")
+    if not os.path.exists(p):
+        return None
+    A = collections.defaultdict(float)
+    for r in csv.DictReader(open(os.path.join(ROOT, "results", "dataset_analysis", "pieces.csv"))):
+        A[r["set"]] += float(r["area"]) * int(r["qty"])
+    sets = J(os.path.join(ROOT, "results", "dataset_analysis", "fresh150.json"))["sets"]
+    rows = {}
+    done = False
+    for r in jl(p):
+        if r.get("set") == "ALLDONE" or "set" not in r:
+            continue
+        rows[r["set"]] = r
+    done = any(l.strip() == "ALLDONE" for l in open(p, errors="ignore"))
+    ratios, invalid, walls, sn = [], 0, [], 0
+    for k in sets:
+        r = rows.get(k)
+        rv = (r or {}).get("rust_validate") or {}
+        if not r or rv.get("n") is None or k not in A:
+            continue
+        ub = math.floor(6000 * 1500 / A[k])
+        ratios.append(rv["n"] / ub); sn += rv["n"]; walls.append(r.get("wall") or 0)
+        invalid += (not rv.get("valid"))
+    if not ratios:
+        return None
+    return dict(source=rel(p), n_instances=len(ratios), of=len(sets), complete=done and len(ratios) == len(sets), sum_n=sn,
+                nub=sum(ratios) / len(ratios), nub_ci95=ci_boot(ratios), invalid=invalid, wall_max=max(walls), time_budget=100,
+                note="invalid = rust_validate; checker Python/node: xem logs/experiment_log.md")
+
+
 def forecast(feat):
     cvf = J(os.path.join(AIF, "cv_final.json"))
     gat = J(os.path.join(AIF, "gating_cv.json"))
@@ -149,7 +183,9 @@ def forecast(feat):
     return out
 
 
-S_LABELS = {  # source: docs/business/build.js, muc 3 (tinh huong do mini_30)
+S_LABELS = {
+    "0.01": "Giả định thận trọng (mặc định của máy tính ROI)",
+    "0.02": "Giả định thận trọng",  # source: docs/business/build.js, muc 3 (tinh huong do mini_30)
     "0.029": "Có ràng buộc canh sợi 0/180, so với sparrow cùng 100 s",
     "0.047": "KAS 10 s so với cài đặt truyền thống (đến 120 s), cận dưới",
     "0.055": "KAS 100 s so với sparrow cùng 100 s",
@@ -158,7 +194,7 @@ S_LABELS = {  # source: docs/business/build.js, muc 3 (tinh huong do mini_30)
 }
 
 
-S_VS = {"0.029": "grain", "0.047": "traditional", "0.055": "sparrow", "0.063": "traditional", "0.077": "traditional"}
+S_VS = {"0.01": "assumption", "0.02": "assumption", "0.029": "grain", "0.047": "traditional", "0.055": "sparrow", "0.063": "traditional", "0.077": "traditional"}
 
 
 SAVINGS_TABLE = [  # source: docs/proposal/btc_build/content_b.js lines ~80-92 (tab:save), mini_30, one seed; pieces/sheet gain and fabric/kit saving
@@ -179,10 +215,10 @@ EXPORT_INFO = dict(files=["results/bench/export/set_000278.dxf", "results/bench/
 def business():
     p = os.path.join(ROOT, "experiments", "business", "cost_model_out.json")
     c = J(p)
-    from_sav = sorted(c["sav"]["30000"].keys(), key=float)
+    from_sav = sorted(set(c["sav"]["30000"].keys()) | {"0.01", "0.02"}, key=float)
     return dict(
         source=rel(p), note_source="docs/business/summary_for_proposal.md",
-        defaults=dict(V=50000, P=40000, s=0.055, cost_month=round(c["cost_m"]), upfront=c["upfront"], realisation=1.0,
+        defaults=dict(V=100000, P=40000, s=0.01, cost_month=round(c["cost_m"]), upfront=c["upfront"], realisation=1.0,
                       cash_cost_month=round(c["elec_hi"] + c["staff_m"])),
         cost_parts=dict(hw=round(c["hw_m"]), elec_lo=round(c["elec_lo"]), elec_hi=round(c["elec_hi"]), staff=c["staff_m"], setup=round(c["setup_m"])),
         s_options=[dict(value=float(k), label=S_LABELS.get(k, ""), vs=S_VS.get(k, "")) for k in from_sav],
@@ -222,7 +258,7 @@ def main():
     fair = {r["T"]: r for r in (summ.get("fair_compare") or {}).get("by_T", [])}
     prod = dict(
         generated=__import__("time").strftime("%Y-%m-%d %H:%M:%S"),
-        eval200=ev, forecast=fc, business=dict(business(), savings_table=SAVINGS_TABLE, savings_source=SAVINGS_SOURCE), export=EXPORT_INFO,
+        eval200=ev, fresh150_kas=fresh150_kas(), forecast=fc, business=dict(business(), savings_table=SAVINGS_TABLE, savings_source=SAVINGS_SOURCE), export=EXPORT_INFO,
         fair_T100=fair.get(100), fair_T10=fair.get(10),
         validity=dict(eval200=ev, datasets=[dict(key=d["key"], label=d["label"], n=len(d["instances"])) for d in summ["datasets"]],
                       mini30=dict(invalid_total=summ["story"]["invalid_total"], runs_total=summ["story"]["runs_total"], wall_max=summ["story"]["wall_max_mini"]),

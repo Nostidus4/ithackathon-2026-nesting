@@ -12,7 +12,7 @@ export default function Verify() {
   if (!p) return <div className="mx-auto max-w-6xl space-y-6 px-4 py-12"><Skeleton className="h-12 w-2/3" /><Skeleton className="h-64 w-full" /></div>;
   const e = p.eval200, v = p.validity, f = p.forecast.fresh150;
   const res = f.result ?? {};
-  const methods = Object.keys(res).filter((k) => res[k] && typeof res[k] === "object" && "exact" in res[k]);
+  const methods = ["two_stage", "feat_only", "const", "raw_nt"].filter((k) => res[k] && "exact" in res[k]);
   return (
     <div className="mx-auto max-w-6xl space-y-12 px-4 py-10 md:px-6 md:py-14">
       <PageHead eyebrow="Kiểm chứng" title="Tính hợp lệ, tập dữ liệu và kiểm chứng cuối"
@@ -24,6 +24,7 @@ export default function Verify() {
           <table className="tbl"><thead><tr><th>Tập</th><th className="text-right">Số lượt</th><th className="text-right">Không hợp lệ</th><th className="text-right">Thời gian tối đa</th><th>Ghi chú</th></tr></thead>
             <tbody>
               <tr><td>eval-200 (kas, {e.time_budget} s, seed 0)</td><td className="tnum text-right">{e.n_instances}</td><td className="tnum text-right font-semibold" style={{ color: e.invalid === 0 ? "var(--good)" : "var(--bad)" }}>{e.invalid}</td><td className="tnum text-right">{vd(e.wall_max, 2)} s</td><td className="!whitespace-normal text-muted">rust_validate; log: Python exact + node oracle đều 0 lỗi</td></tr>
+              {p.fresh150_kas && <tr><td>fresh150 (kas, {p.fresh150_kas.time_budget} s, seed 0)</td><td className="tnum text-right">{p.fresh150_kas.n_instances}</td><td className="tnum text-right font-semibold" style={{ color: p.fresh150_kas.invalid === 0 ? "var(--good)" : "var(--bad)" }}>{p.fresh150_kas.invalid}</td><td className="tnum text-right">{vd(p.fresh150_kas.wall_max, 2)} s</td><td className="!whitespace-normal text-muted">rust_validate; n/UB {vd(p.fresh150_kas.nub, 4)}, Σn = {p.fresh150_kas.sum_n}</td></tr>}
               <tr><td>mini-30 (mọi lượt kas và đối chứng)</td><td className="tnum text-right">{v.mini30.runs_total}</td><td className="tnum text-right font-semibold" style={{ color: v.mini30.invalid_total === 0 ? "var(--good)" : "var(--bad)" }}>{v.mini30.invalid_total}</td><td className="tnum text-right">{v.mini30.wall_max != null ? `${vd(v.mini30.wall_max, 2)} s` : "–"}</td><td className="!whitespace-normal text-muted">summary.json (story)</td></tr>
               <tr><td>RAM đỉnh (RSS, {e.ram_samples.toLocaleString("vi-VN")} mẫu)</td><td /><td /><td className="tnum text-right">{vd(e.ram_peak_kb / 1024, 0)} MB</td><td className="!whitespace-normal text-muted">{e.ram_source}</td></tr>
             </tbody></table>
@@ -51,7 +52,7 @@ export default function Verify() {
         <h2 id="v-fresh" className="label-xs">fresh150: kiểm chứng cuối trên 150 instance mới</h2>
         {f.status === "ready" && methods.length ? (
           <div className="card overflow-x-auto p-4 md:p-5">
-            <p className="mb-3 flex items-center gap-2 text-[14px] font-semibold" style={{ color: "var(--good)" }}><CheckCircle2 className="h-4 w-4" aria-hidden />Đã có kết quả (mô hình đóng băng, chạy một lần)</p>
+            <p className="mb-3 flex items-center gap-2 text-[14px] font-semibold" style={{ color: "var(--good)" }}><CheckCircle2 className="h-4 w-4" aria-hidden />Đã có kết quả (mô hình đóng băng, chạy một lần){p.fresh150_kas ? `; kas trên cùng ${p.fresh150_kas.n_instances} instance: n/UB ${vd(p.fresh150_kas.nub, 4)}, ${p.fresh150_kas.invalid} lỗi hợp lệ` : ""}</p>
             <table className="tbl"><thead><tr><th>Mô hình</th>{METRIC.map(([k, l]) => (methods.some((m) => res[m][k]) ? <th key={k} className="text-right">{l}</th> : null))}</tr></thead>
               <tbody>{methods.map((m) => <tr key={m}><td>{METHOD_LABEL[m] ?? m}</td>{METRIC.map(([k, , fm]) => (methods.some((x) => res[x][k]) ? <td key={k} className="tnum text-right">{res[m][k] ? <>{fm(res[m][k].v)}{res[m][k].lo != null && <span className="ml-1 text-[11px] text-muted">[{fm(res[m][k].lo)}; {fm(res[m][k].hi)}]</span>}</> : "–"}</td> : null))}</tr>)}</tbody></table>
             <Src>{f.source}</Src>

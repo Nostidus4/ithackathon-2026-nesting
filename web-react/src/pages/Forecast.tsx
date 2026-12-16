@@ -46,7 +46,7 @@ function Cascade({ p }: { p: Product }) {
   return (
     <div className="card p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[15px] font-semibold">Dự phòng theo độ tin cậy: trả lời ở {f.t_stop} s hay chờ {f.t_full} s</h3>
+        <h3 className="text-[15px] font-semibold">Dự phòng theo độ tin cậy: trả lời ở {f.t_stop} s hay chờ {f.t_full} s (CV 400 bộ; fresh150 ở trên)</h3>
         <div className="seg" role="group" aria-label="Mức độ chính xác mục tiêu">
           {keys.map((x) => <button key={x} type="button" aria-pressed={x === k} onClick={() => setK(x)}>Mục tiêu {vp(+x, 0)}</button>)}
         </div>
@@ -115,6 +115,32 @@ function Curve({ p }: { p: Product }) {
   );
 }
 
+
+function Fresh({ p }: { p: Product }) {
+  const f = p.forecast, fr = f.fresh150.result, fk = p.fresh150_kas;
+  if (f.fresh150.status !== "ready" || !fr) return <Callout>Kiểm chứng cuối trên 150 instance mới (fresh150): <b>đang chạy, sẽ cập nhật</b>. Xem tab <a className="underline" href={href("verify")}>Kiểm chứng</a>.</Callout>;
+  const ci = (m: any, fm: (x: number) => string) => <>{fm(m.v)} <span className="text-[11px] text-muted">[{fm(m.lo)}; {fm(m.hi)}]</span></>;
+  const rows: [string, string][] = [["two_stage", "Hai giai đoạn (đóng băng, t = 5 s)"], ["feat_only", "Chỉ đặc trưng rập"], ["const", "Hằng số"], ["raw_nt", "n(t) thô, không học"]];
+  const buy: [string, string][] = [["point", "Điểm"], ["safe_alpha10", "Conformal α = 10%"], ["safe_alpha5", "Conformal α = 5%"], ["n-1", "Quy tắc n−1"]];
+  const hn = fr.headline_no_shortfall;
+  return (
+    <div className="card space-y-5 p-4 md:p-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Kpi label="Đúng số bộ (fresh150)" value={vp(fr.two_stage.exact.v, 1)} tone="good" source={f.fresh150.source ?? ""} sub={<>Hai giai đoạn, {fr.meta.n} instance chưa từng dùng [{vp(fr.two_stage.exact.lo, 0)}; {vp(fr.two_stage.exact.hi, 0)}]. Sai số vải {vd(fr.two_stage.MAPE.v, 2)}%.</>} />
+        <Kpi label="Trả lời sớm ở 5 s" tone="rival" value={`${vp(fr.gating["0.90"].coverage.v)} @ ${vp(fr.gating["0.90"].accuracy_accepted.v)}`} source={f.fresh150.source ?? ""} sub={<>Ngưỡng nới: {vp(fr.gating["0.85"].coverage.v)} đơn @ {vp(fr.gating["0.85"].accuracy_accepted.v)}.</>} />
+        <Kpi label="Không thiếu vải (conformal α=5%)" tone="good" value={vp(hn.safe_alpha5.no_shortfall.v, 1)} source={f.fresh150.source ?? ""} sub={<>Dư +{vd(hn.safe_alpha5.overbuy_pct.v, 2)}% [{vd(hn.safe_alpha5.overbuy_pct.lo, 2)}; {vd(hn.safe_alpha5.overbuy_pct.hi, 2)}]. α=10%: {vp(hn.safe_alpha10.no_shortfall.v, 1)}, dư +{vd(hn.safe_alpha10.overbuy_pct.v, 2)}%.</>} />
+      </div>
+      <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>Mô hình (fresh150)</th><th className="text-right">Đúng số bộ</th><th className="text-right">Sai số vải (MAPE)</th><th className="text-right">Sai số bộ (MAE)</th></tr></thead>
+        <tbody>{rows.filter(([k]) => fr[k]).map(([k, l]) => <tr key={k} className={k === "two_stage" ? "font-semibold" : ""}><td>{l}</td><td className="tnum text-right">{ci(fr[k].exact, (x) => vp(x))}</td><td className="tnum text-right">{ci(fr[k].MAPE, (x) => `${vd(x, 2)}%`)}</td><td className="tnum text-right">{ci(fr[k].MAEn, (x) => vd(x, 2))}</td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>Mua vải (fresh150, Q=1000)</th><th className="text-right">Đơn thiếu vải</th><th className="text-right">Vải dư</th></tr></thead>
+        <tbody>{buy.filter(([k]) => fr.purchase_Q1000?.[k]).map(([k, l]) => <tr key={k}><td>{l}</td><td className="tnum text-right">{ci(fr.purchase_Q1000[k].shortfall, (x) => vp(x))}</td><td className="tnum text-right">{ci(fr.purchase_Q1000[k].overbuy_pct, (x) => `${x >= 0 ? "+" : ""}${vd(x, 2)}%`)}</td></tr>)}</tbody></table></div>
+      {fk && <p className="text-[13px] text-muted">kas trên cùng 150 instance: n/UB {vd(fk.nub, 4)}, Σn = {fk.sum_n}, {fk.invalid} lỗi hợp lệ.</p>}
+      <p className="text-[12.5px] text-muted">Mô hình đóng băng trước khi chạy (SHA-256 v2: <span className="mono">{String(fr.meta.sha256_v2).slice(0, 12)}…</span>), đánh giá một lần; các số CV 400 bộ và eval-200 bên dưới là thứ yếu.</p>
+      <Src>{f.fresh150.source}</Src>
+    </div>
+  );
+}
+
 export default function Forecast() {
   const { p, err } = useProduct();
   const [q, setQ] = useState("");
@@ -127,10 +153,12 @@ export default function Forecast() {
   return (
     <div className="mx-auto max-w-6xl space-y-12 px-4 py-10 md:px-6 md:py-14">
       <PageHead eyebrow="AI dự báo" title="Dự báo số bộ và lượng vải trước khi xếp sơ đồ"
-        lead={<>Mô hình ridge nhỏ trên 21 đặc trưng rập dự báo n/UB trong ≈ 1 ms (tính đặc trưng + mô hình); bước hai dùng nghiệm tạm của KAS sau {f.t_stop} s. Mọi số dưới đây đo trên dữ liệu giữ lại hoặc CV lồng, không phải số huấn luyện.</>} />
+        lead={<>Mô hình ridge nhỏ trên 21 đặc trưng rập dự báo n/UB trong ≈ 1 ms (tính đặc trưng + mô hình); bước hai dùng nghiệm tạm của KAS sau {f.t_stop} s. Số chính là kiểm chứng một lần trên fresh150; eval-200 và CV lồng là số phụ. Không số nào là số huấn luyện.</>} />
+
+      <section aria-labelledby="f-fresh" className="space-y-3"><h2 id="f-fresh" className="label-xs">Kiểm chứng trên 150 instance mới (fresh150)</h2><Fresh p={p} /></section>
 
       <section aria-labelledby="f-kpi" className="space-y-3">
-        <h2 id="f-kpi" className="label-xs">Độ chính xác (eval-200, bootstrap 95%)</h2>
+        <h2 id="f-kpi" className="label-xs">Độ chính xác trên eval-200 (thứ yếu, bootstrap 95%)</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <Kpi label="Hằng số (không dùng AI)" tone="rival" value={vp(ev.const.exact.v, 1)} source={ev.source} sub={<>Đúng số bộ. Sai số vải {vd(ev.const.mape.v, 2)}% [{vd(ev.const.mape.lo, 2)}; {vd(ev.const.mape.hi, 2)}].</>} />
           <Kpi label="Chỉ đặc trưng rập (~1 ms)" value={vp(ev.feat_only.exact.v, 1)} source={ev.source} sub={<>Đúng số bộ [{vp(ev.feat_only.exact.lo, 1)}; {vp(ev.feat_only.exact.hi, 1)}]. Sai số vải {vd(ev.feat_only.mape.v, 2)}%.</>} />
@@ -183,7 +211,6 @@ export default function Forecast() {
 
       <section aria-labelledby="f-lc" className="space-y-3"><h2 id="f-lc" className="label-xs">Cần bao nhiêu dữ liệu</h2><Curve p={p} /></section>
 
-      {f.fresh150.status === "pending" && <Callout>Kiểm chứng cuối trên 150 instance mới (fresh150): <b>đang chạy, sẽ cập nhật</b>. Xem tab <a className="underline" href={href("verify")}>Kiểm chứng</a>.</Callout>}
     </div>
   );
 }

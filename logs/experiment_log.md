@@ -55,3 +55,7 @@
 
 ## 2026-12-16 21:10 — WP1 chuẩn bị (Sonnet)
 - Kiểm run_cfg.sh + binary (sha 715a2c49 khớp); t100_s0 tái dùng kas_m9/mini_new_s0 (602 kit, 0.8510; cùng mã nguồn m9, không sửa .rs giữa 14/12 11:20 và 15/12 21:29). Hàng đợi `experiments/quality/wp1_queue.sh` đã nohup, chờ fresh150 ALLDONE + fresh150_result.json; chưa có số liệu mới. Doc: research/exp_WP1_compute_seed.md.
+
+## 2026-12-16 21:30 — fresh150 (third held-out set) — kas + frozen AI forecaster
+- kas (frozen binary results/bench/compare/bin/kas, --time 100, 8 threads, seed 0) on 150 never-run eval instances (results/dataset_analysis/fresh150.json, seed 20261216): mean n/UB 0.8451 (bootstrap 95% CI [0.8408, 0.8494]), Σn 2969, 0 invalid (rust validate), demo checker (node oracle, src/nesting/oracle.py) 150/150 valid, max wall 97.42 s (summary) / 97.12 s (solver log).
+- Frozen AI model v2 (sha e4491ef2…), one-shot eval (results/bench/ai_forecast/fresh150_eval.log): two-stage exact 82.0% [76.0, 88.0]; features-only 74.7%; const 66.0%; raw n_5s 36.0%; gating 56.7% @ 90.6%, 76.0% @ 88.6%; conformal α=5% 96.0% no-shortfall, +0.99% over-buy.

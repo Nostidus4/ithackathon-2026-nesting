@@ -27,6 +27,7 @@ export interface Product {
     formula: Record<string, string>;
     savings_table: { kas: string; vs: string; vs_time: string; kind: string; gain: number; saving: number }[]; savings_source: string;
   };
+  fresh150_kas: { source: string; n_instances: number; of: number; complete: boolean; sum_n: number; nub: number; nub_ci95: number[]; invalid: number; wall_max: number; time_budget: number; note: string } | null;
   fair_T100: { T: number; paired: number; kas_nub: number; sparrow_nub: number; wins: number; ties: number; losses: number; wall_max_kas: number | null; wall_max_sparrow: number | null } | null;
   fair_T10: Product["fair_T100"];
   export: { files: string[]; roundtrip_mm: number; source: string };

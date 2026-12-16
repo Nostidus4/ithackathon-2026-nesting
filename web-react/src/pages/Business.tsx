@@ -30,7 +30,7 @@ export default function Business() {
   if (err) return <div className="mx-auto max-w-xl px-6 py-24"><Callout kind="warn">Không tải được product.json ({err}).</Callout></div>;
   if (!p || !d || !calc) return <div className="mx-auto max-w-6xl space-y-6 px-4 py-12"><Skeleton className="h-12 w-2/3" /><Skeleton className="h-64 w-full" /></div>;
   const b = p.business, cp = b.cost_parts;
-  const vsName: Record<string, string> = { traditional: "so với truyền thống", sparrow: "so với sparrow cùng 100 s", grain: "có ràng buộc canh sợi" };
+  const vsName: Record<string, string> = { traditional: "so với truyền thống", sparrow: "so với sparrow cùng 100 s", grain: "có ràng buộc canh sợi", assumption: "giả định thận trọng" };
   const out = (x: number, f: (n: number) => string) => (Number.isFinite(x) ? f(x) : "không hoàn vốn");
   return (
     <div className="mx-auto max-w-6xl space-y-12 px-4 py-10 md:px-6 md:py-14">
@@ -44,7 +44,7 @@ export default function Business() {
           <Field id="V" label="Sản lượng vải V" unit="m / tháng" value={val("V", d.V)} onChange={set("V")} step={1000} />
           <Field id="P" label="Đơn giá vải P" unit="đ / m" value={val("P", d.P)} onChange={set("P")} step={1000} />
           <label htmlFor="s" className="block">
-            <span className="flex items-center justify-between text-[13px] font-medium">Tỉ lệ tiết kiệm vải s (đã đo)<span className="chip">đo</span></span>
+            <span className="flex items-center justify-between text-[13px] font-medium">Tỉ lệ tiết kiệm vải s<span className="chip">đo / giả định</span></span>
             <select id="s" className="sel mt-1.5 w-full" value={val("s", d.s)} onChange={(e) => set("s")(+e.target.value)}>
               {b.s_options.map((o) => <option key={o.value} value={o.value}>{vd(o.value * 100, 1)}% · {vsName[o.vs] ?? o.vs}</option>)}
             </select>
