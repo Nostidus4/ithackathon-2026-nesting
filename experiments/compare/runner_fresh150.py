@@ -14,6 +14,7 @@ FRESH = json.load(open(f"{ROOT}/results/dataset_analysis/fresh150.json"))["sets"
 
 def R_throttled():
     import subprocess, re
+    if os.environ.get("ALLOW_BATTERY") == "1": return False  # user-approved battery run; rows tagged power="battery"
     batt = "Battery Power" in subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
     lpm = re.search(r"lowpowermode\s+1", subprocess.run(["pmset", "-g"], capture_output=True, text=True).stdout)
     return batt and bool(lpm)
