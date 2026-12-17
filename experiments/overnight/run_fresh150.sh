@@ -6,6 +6,7 @@ mkdir -p $OUT
 for s in $(python3 -c "import json;print(' '.join(json.load(open('$R/results/dataset_analysis/fresh150.json'))['sets']))"); do
   [ -f $OUT/$s.json ] && continue
   while pgrep -x kas >/dev/null || pgrep -x sparrow >/dev/null; do sleep 30; done
+  while pmset -g batt | grep -q "Battery Power"; do sleep 30; done   # wait for AC power: battery mode throttles CPU and biases results
   up=$(uptime | sed 's/.*load averages*: //')
   t0=$(python3 -c "import time;print(time.time())")
   $BIN --input $R/data/official_repo/train/$s.json --output $OUT/$s.json --time 100 --seed $SEED 2> $OUT/$s.log

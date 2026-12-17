@@ -37,6 +37,8 @@ def main():
     for s in sets:
         if ("sparrow", T, s) in dk: continue
         if cnt >= limit: return
+        while "Battery Power" in __import__("subprocess").run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout:
+            __import__("time").sleep(30)  # wait for AC power: battery mode throttles CPU and biases results
         r = R.run_sparrow(s, T, f"{R.OUT}/out/sparrow/T{T}", f"{R.OUT}/tmp")
         with open(R.RUNS, "a") as f: f.write(json.dumps(r) + "\n")
         print(json.dumps({k: v for k, v in r.items() if k != "runs"}), flush=True); cnt += 1
