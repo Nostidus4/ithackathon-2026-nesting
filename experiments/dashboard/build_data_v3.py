@@ -209,6 +209,10 @@ SAVINGS_TABLE = [  # source: docs/proposal/btc_build/content_b.js lines ~80-92 (
     dict(kas="100 s", vs="sparrow cùng 100 s", vs_time="100 s", kind="sparrow", gain=8.3, saving=7.7),
     dict(kas="100 s", vs="sparrow tốt nhất mọi ngân sách (~200 s)", vs_time="—", kind="sparrow", gain=5.8, saving=5.5),
 ]
+HEADLINE_FRESH150 = dict(  # kas vs sparrow, 100 s, fresh150, seeds 0+1, 8 threads, same machine; robust variant: 147 instances (3 where sparrow seed 0 failed, n=0, excluded); numbers from the orchestrator
+    vs="sparrow cùng 100 s", n_instances=147, n_excluded=3, seeds=2, delta_nub=0.044, wtl=[114, 33, 0], gain=6.1, saving=5.8,
+    kas_runs=300, kas_invalid=0, kas_wall_max=97.4, grain_saving=2.9,
+    source="results/bench/fresh150/{s0,s1}; 147/150 bộ rập (bỏ 3 bộ sparrow thất bại); đối chiếu bản đề xuất")
 SAVINGS_SOURCE = "docs/proposal/btc_build/content_b.js (bảng tab:save)"
 EXPORT_INFO = dict(files=["results/bench/export/set_000278.dxf", "results/bench/export/set_000400.dxf", "results/bench/export/c10_large_circles.dxf"],
                    roundtrip_mm=5e-10, source="experiments/export/to_dxf.py; số round-trip do điều phối viên báo (3 layout)")
@@ -310,7 +314,7 @@ def main():
     fair = {r["T"]: r for r in (summ.get("fair_compare") or {}).get("by_T", [])}
     prod = dict(
         generated=__import__("time").strftime("%Y-%m-%d %H:%M:%S"),
-        eval200=ev, fresh150_kas=fresh150_kas(), forecast=fc, business=dict(business(), savings_table=SAVINGS_TABLE, savings_source=SAVINGS_SOURCE), export=EXPORT_INFO,
+        eval200=ev, fresh150_kas=fresh150_kas(), forecast=fc, business=dict(business(), savings_table=SAVINGS_TABLE, headline=HEADLINE_FRESH150, savings_source=SAVINGS_SOURCE), export=EXPORT_INFO,
         fair_T100=fair.get(100), fair_T10=fair.get(10),
         validity=dict(eval200=ev, datasets=[dict(key=d["key"], label=d["label"], n=len(d["instances"])) for d in summ["datasets"]],
                       mini30=dict(invalid_total=summ["story"]["invalid_total"], runs_total=summ["story"]["runs_total"], wall_max=summ["story"]["wall_max_mini"]),

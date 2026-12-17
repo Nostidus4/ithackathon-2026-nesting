@@ -34,6 +34,7 @@ export interface Product {
     cloud: { usd_h: number; usd_176h: number; note: string };
     scenarios: { label: string; sav: number; net: number; roi: number; payback_days: number }[];
     formula: Record<string, string>;
+    headline?: { vs: string; n_instances: number; n_excluded?: number; seeds: number; gain: number; saving: number; kas_runs: number; kas_invalid: number; kas_wall_max: number; source: string };
     savings_table: { kas: string; vs: string; vs_time: string; kind: string; gain: number; saving: number }[]; savings_source: string;
   };
   fresh150_kas: { source: string; n_instances: number; of: number; complete: boolean; sum_n: number; nub: number; nub_ci95: number[]; invalid: number; wall_max: number; time_budget: number; note: string; walls: number[]; nubs: number[] } | null;

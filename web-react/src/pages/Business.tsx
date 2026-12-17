@@ -42,7 +42,7 @@ export default function Business() {
   if (!p || !d || !c) return <PageLoading />;
   const b = p.business;
   const r0 = roi(d);
-  const sp100 = b.savings_table.find((r) => r.kas === "100 s" && r.vs === "sparrow cùng 100 s")?.saving ?? NaN;
+  const sp100 = b.headline?.saving ?? b.savings_table.find((r) => r.kas === "100 s" && r.vs === "sparrow cùng 100 s")?.saving ?? NaN;
   const sGrain = (b.s_options.find((o) => o.vs === "grain")?.value ?? NaN) * 100;
   const pbMonths = c.payback / 30;
   const pbText = Number.isFinite(c.payback) ? (c.payback < 100 ? `${vd(c.payback, 0)} ngày` : `${vd(pbMonths, 1)} tháng`) : "không hoàn vốn";
@@ -51,7 +51,7 @@ export default function Business() {
     <Page topic="biz">
       <Lede kicker="Doanh nghiệp · hiệu quả kinh tế"
         title={<>Chỉ cần tiết kiệm {vd(r0.s * 100, 0)} % vải, xưởng hoàn vốn sau <em>{vd(r0.payback, 0)} ngày</em>.</>}
-        dek={<>Đó là giả định thận trọng. Mức đo được cao hơn nhiều: −{vd(sp100, 1)} % vải mỗi bộ so với sparrow cùng 100 giây, −{vd(sGrain, 1)} % khi buộc canh sợi. Mọi đầu vào khác là giả định minh hoạ; hãy thay bằng số liệu của xưởng bạn.</>}
+        dek={<>Đó là giả định thận trọng. Mức đo được cao hơn nhiều: −{vd(sp100, 1)} % vải mỗi bộ so với sparrow cùng 100 giây (fresh150, hai seed, 147 bộ rập mà sparrow chạy được), −{vd(sGrain, 1)} % khi buộc canh sợi. Mọi đầu vào khác là giả định minh hoạ; hãy thay bằng số liệu của xưởng bạn.</>}
         actions={<button className="btn btn-sm" onClick={() => setSt({})}><RotateCcw className="h-3.5 w-3.5" />Về mặc định</button>} />
 
       <section className="mt-12 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]" aria-live="polite">

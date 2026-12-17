@@ -44,7 +44,7 @@ stages = [
     ("② Dự báo nhanh\n21 đặc trưng rập\nđúng số bộ: 75%\nsai số vải: 1.3%\n(kiểm tra mới)", LORANGE, ORANGE),
     ("③ KAS tối ưu\ndự phòng < 1 s\nkhối k bộ (sparrow)\n+ ghép DP\n→ tốt dần (anytime)", LBLUE, BLUE),
     ("④ Dự báo hai bước\nnghiệm tạm + rập\nđủ chắc (57% đơn)\n→ đúng ≈ 91%\n(kiểm tra mới)\nchưa chắc → chờ ⑤", LORANGE, ORANGE),
-    ("⑤ Sơ đồ cuối\n−6.4% vải/bộ vs\nsparrow (2 seed)\n−2.9% canh sợi\nvalidator: 0 lỗi\n→ JSON / DXF", LGREEN, GREEN),
+    ("⑤ Sơ đồ cuối\n−5.8% vải/bộ vs\nsparrow (2 seed)\n−2.9% canh sợi\nvalidator: 0 lỗi\n→ JSON / DXF", LGREEN, GREEN),
 ]
 for x, (t, fc, ec) in zip(xs, stages):
     box(x, YS, W, HS, t, fc, ec)
