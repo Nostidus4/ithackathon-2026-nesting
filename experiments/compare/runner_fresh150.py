@@ -12,6 +12,13 @@ KASDIR = os.environ.get("KAS_FRESH_DIR", "results/bench/fresh150/s0")   # where 
 FRESH = json.load(open(f"{ROOT}/results/dataset_analysis/fresh150.json"))["sets"]
 
 
+def R_throttled():
+    import subprocess, re
+    batt = "Battery Power" in subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
+    lpm = re.search(r"lowpowermode\s+1", subprocess.run(["pmset", "-g"], capture_output=True, text=True).stdout)
+    return batt and bool(lpm)
+
+
 def main():
     mode = sys.argv[1]
     os.makedirs(R.OUT, exist_ok=True)
@@ -37,8 +44,8 @@ def main():
     for s in sets:
         if ("sparrow", T, s) in dk: continue
         if cnt >= limit: return
-        while "Battery Power" in __import__("subprocess").run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout:
-            __import__("time").sleep(30)  # wait for AC power: battery mode throttles CPU and biases results
+        while R_throttled():
+            __import__("time").sleep(30)  # wait while on battery with Low Power Mode: it throttles CPU and biases results
         r = R.run_sparrow(s, T, f"{R.OUT}/out/sparrow/T{T}", f"{R.OUT}/tmp")
         with open(R.RUNS, "a") as f: f.write(json.dumps(r) + "\n")
         print(json.dumps({k: v for k, v in r.items() if k != "runs"}), flush=True); cnt += 1
