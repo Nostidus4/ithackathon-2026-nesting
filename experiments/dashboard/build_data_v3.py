@@ -209,10 +209,10 @@ SAVINGS_TABLE = [  # source: docs/proposal/btc_build/content_b.js lines ~80-92 (
     dict(kas="100 s", vs="sparrow cùng 100 s", vs_time="100 s", kind="sparrow", gain=8.3, saving=7.7),
     dict(kas="100 s", vs="sparrow tốt nhất mọi ngân sách (~200 s)", vs_time="—", kind="sparrow", gain=5.8, saving=5.5),
 ]
-HEADLINE_FRESH150 = dict(  # kas vs sparrow, 100 s, fresh150, seeds 0+1, 8 threads, same machine; robust variant: 147 instances (3 where sparrow seed 0 failed, n=0, excluded); numbers from the orchestrator
-    vs="sparrow cùng 100 s", n_instances=147, n_excluded=3, seeds=2, delta_nub=0.044, wtl=[114, 33, 0], gain=6.1, saving=5.8,
+HEADLINE_FRESH150 = dict(  # kas 2-seed mean vs sparrow's better seed per instance (conservative), 100 s, fresh150 (150 instances), 8 threads, same machine; numbers from the orchestrator
+    vs="sparrow cùng 100 s (seed tốt hơn của sparrow)", n_instances=150, n_excluded=0, seeds=2, delta_nub=0.036, delta_ci=[0.031, 0.041], wtl=[105, 45, 0], gain=5.0, saving=4.8,
     kas_runs=300, kas_invalid=0, kas_wall_max=97.4, grain_saving=2.9,
-    source="results/bench/fresh150/{s0,s1}; 147/150 bộ rập (bỏ 3 bộ sparrow thất bại); đối chiếu bản đề xuất")
+    source="results/bench/fresh150/{s0,s1}; 150 bộ rập mới, kas trung bình hai seed so với seed tốt hơn của sparrow; đối chiếu bản đề xuất")
 SAVINGS_SOURCE = "docs/proposal/btc_build/content_b.js (bảng tab:save)"
 EXPORT_INFO = dict(files=["results/bench/export/set_000278.dxf", "results/bench/export/set_000400.dxf", "results/bench/export/c10_large_circles.dxf"],
                    roundtrip_mm=5e-10, source="experiments/export/to_dxf.py; số round-trip do điều phối viên báo (3 layout)")

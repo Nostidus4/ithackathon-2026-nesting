@@ -44,7 +44,7 @@ export default function Overview() {
       <Lede kicker={<>Sơ đồ cắt · quần tây, khổ vải {vd(s.fabric.W, 0)} mm</>}
         title={<>Trên cùng một tấm vải, KAS xếp được <em>{nK} bộ quần</em>. Kết quả tốt nhất của sparrow: {nS}.</>}
         dek={<>Trên {head === fk ? `${fk!.n_instances} bộ rập mới` : `${e.n_instances} bộ rập eval-200`}, KAS đạt trung bình {vd(head.nub * 100, 1)} % số bộ tối đa theo lý thuyết, và trong {runs} lượt chạy chưa lần nào cho ra một sơ đồ sai.</>}
-        aside={<BigNum value={`−${vd(sp100, 1)}`} unit="%" tone="kas" size={104}>vải cho mỗi bộ quần so với sparrow, cùng 100 giây, trung bình hai seed trên {hl?.n_instances ?? 147} bộ rập mới (bỏ {hl?.n_excluded ?? 3} bộ sparrow thất bại). Buộc canh sợi 0/180°: <b>−{vd(sGrain, 1)} %</b>.</BigNum>} />
+        aside={<BigNum value={`−${vd(sp100, 1)}`} unit="%" tone="kas" size={104}>vải cho mỗi bộ quần so với sparrow (lấy seed tốt hơn của sparrow cho từng bộ rập), cùng 100 giây, {hl?.n_instances ?? 150} bộ rập mới. Buộc canh sợi 0/180°: <b>−{vd(sGrain, 1)} %</b>.</BigNum>} />
 
       <div className="relative left-1/2 mt-8 w-[100vw] max-w-[1440px] -translate-x-1/2 px-1 sm:px-4 md:px-8">
         <HeroReplay set={hero} runKey={kasKey} height={380} />
@@ -67,7 +67,7 @@ export default function Overview() {
       <Section band title="Không phải một ví dụ may mắn" lead="Các con số dưới đây đo trên những bộ rập không dùng trong quá trình phát triển thuật toán.">
         <NumRow items={[
           { v: vd(head.nub, 3), c: "var(--c-indigo)", label: "n/UB trung bình", text: <>trên {fk ? `${fk.n_instances} bộ rập mới` : "eval-200"}. CI95 {vd(head.nub_ci95[0], 3)} đến {vd(head.nub_ci95[1], 3)}.</>, source: (fk ?? e).source },
-          { v: `−${vd(sp100, 1)}`, unit: "%", sig: true, label: "Vải cho mỗi bộ", text: <>so với sparrow, cùng 100 giây, trung bình hai seed trên {hl?.n_instances ?? 150} bộ rập mới (bỏ {hl?.n_excluded ?? 3} bộ sparrow thất bại). Buộc canh sợi 0/180°: −{vd(sGrain, 1)} %.</>, source: hl?.source ?? p.business.savings_source },
+          { v: `−${vd(sp100, 1)}`, unit: "%", sig: true, label: "Vải cho mỗi bộ", text: <>so với sparrow (lấy seed tốt hơn của sparrow cho từng bộ rập), cùng 100 giây, {hl?.n_instances ?? 150} bộ rập mới. Buộc canh sợi 0/180°: −{vd(sGrain, 1)} %.</>, source: hl?.source ?? p.business.savings_source },
           { v: vd(exact.v * 100, 0), unit: "%", c: "var(--c-teal)", label: "Dự báo đúng số bộ", text: <>chỉ sau {f.t_stop} giây, trước khi chạy xong. Sai số vải {vd(mape, 2)} %.</>, source: f.fresh150.source ?? f.eval200.source },
           { v: invalid, unit: `/ ${runs}`, c: "var(--c-plum)", label: "Sơ đồ không hợp lệ.", text: <>Mọi lượt chạy đều được kiểm lại chồng lấn và biên vải; chậm nhất {vd(wallMax, 1)} s.</>, source: `${e.source}${fk ? "; " + fk.source : ""}` },
           { v: Number.isFinite(r0.payback) ? vd(r0.payback, 0) : "—", unit: "ngày", c: "var(--c-ochre)", label: "Hoàn vốn", text: <>ở giả định thận trọng: chỉ tiết kiệm {vd(r0.s * 100, 0)} % vải.</>, source: p.business.formula.payback },
