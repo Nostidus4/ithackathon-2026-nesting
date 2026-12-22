@@ -66,3 +66,7 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## 2026-12-22 — V3-D3 wall cost + periodic kill test (issue #7)
+- Step A (8 set dev50, blk k=1/2/4, T=30/60/120 s, 2 seed): median b 5.5 mm, median gain_periodic -0.1% (set rộng ~0, set hẹp UB>=36 3-5% nhưng nhiễu; k=4 xấu hơn k=2 ở 6/8 set).
+- Step B (P1 kill test, 16 set-k, equal compute, máy tải 9-20): median P/w early 1.0063, warm 1.0012 (ngưỡng GO 0.985) -> KILL. Chi tiết: research/exp_V3_D3_periodic.md; data results/bench/v3_d3/.

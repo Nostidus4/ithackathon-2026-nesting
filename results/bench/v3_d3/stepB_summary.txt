@@ -1,0 +1,38 @@
+set_000583 1 early w_in=678.4 P=668.7 P/w_plain=0.9979 (mean-w 0.9914) valid=True acc=5/6
+set_000583 1 warm w_in=670.1 P=664.6 P/w_plain=0.9918 (mean-w 0.9853) valid=True acc=5/6
+set_000287 1 early w_in=523.3 P=523.9 P/w_plain=1.0083 (mean-w 1.0055) valid=True acc=0/7
+set_000287 1 warm w_in=519.6 P=520.1 P/w_plain=1.0010 (mean-w 0.9982) valid=True acc=0/7
+set_000408 1 early w_in=352.0 P=351.4 P/w_plain=0.9933 (mean-w 0.9842) valid=True acc=2/7
+set_000408 1 warm w_in=353.8 P=354.8 P/w_plain=1.0028 (mean-w 0.9936) valid=True acc=1/6
+set_000021 1 early w_in=304.7 P=304.9 P/w_plain=1.0063 (mean-w 0.9949) valid=True acc=0/7
+set_000021 1 warm w_in=303.0 P=298.0 P/w_plain=0.9833 (mean-w 0.9722) valid=True acc=5/7
+set_000084 1 early w_in=350.4 P=351.4 P/w_plain=1.0213 (mean-w 1.0201) valid=True acc=0/6
+set_000084 1 warm w_in=344.0 P=345.0 P/w_plain=1.0029 (mean-w 1.0017) valid=True acc=0/6
+set_000196 1 early w_in=192.8 P=193.5 P/w_plain=1.0063 (mean-w 1.0052) valid=True acc=0/7
+set_000196 1 warm w_in=192.3 P=193.2 P/w_plain=1.0047 (mean-w 1.0035) valid=True acc=0/7
+set_000801 1 early w_in=186.2 P=186.8 P/w_plain=1.0071 (mean-w 1.0039) valid=True acc=0/6
+set_000801 1 warm w_in=185.5 P=186.5 P/w_plain=1.0053 (mean-w 1.0021) valid=True acc=0/5
+set_000295 1 early w_in=217.8 P=218.6 P/w_plain=1.0038 (mean-w 1.0035) valid=True acc=0/7
+set_000295 1 warm w_in=217.7 P=218.6 P/w_plain=1.0038 (mean-w 1.0035) valid=True acc=0/7
+set_000583 2 early w_in=1374.7 P=1375.1 P/w_plain=1.0133 (mean-w 1.0081) valid=True acc=0/7
+set_000583 2 warm w_in=1357.0 P=1351.5 P/w_plain=0.9960 (mean-w 0.9908) valid=True acc=2/6
+set_000287 2 early w_in=1030.4 P=1023.7 P/w_plain=1.0118 (mean-w 1.0019) valid=True acc=7/9
+set_000287 2 warm w_in=1011.7 P=1007.1 P/w_plain=0.9954 (mean-w 0.9857) valid=True acc=6/9
+set_000408 2 early w_in=713.1 P=711.8 P/w_plain=1.0103 (mean-w 1.0091) valid=True acc=2/8
+set_000408 2 warm w_in=704.6 P=704.9 P/w_plain=1.0005 (mean-w 0.9993) valid=True acc=1/8
+set_000021 2 early w_in=599.6 P=594.4 P/w_plain=1.0062 (mean-w 0.9964) valid=True acc=2/9
+set_000021 2 warm w_in=590.7 P=589.4 P/w_plain=0.9979 (mean-w 0.9882) valid=True acc=4/8
+set_000084 2 early w_in=689.0 P=690.0 P/w_plain=1.0015 (mean-w 1.0007) valid=True acc=2/8
+set_000084 2 warm w_in=688.9 P=689.9 P/w_plain=1.0015 (mean-w 1.0006) valid=True acc=2/7
+set_000196 2 early w_in=333.8 P=334.7 P/w_plain=1.0055 (mean-w 1.0005) valid=True acc=0/9
+set_000196 2 warm w_in=332.8 P=333.6 P/w_plain=1.0024 (mean-w 0.9974) valid=True acc=0/8
+set_000801 2 early w_in=362.2 P=362.4 P/w_plain=1.0019 (mean-w 0.9991) valid=True acc=2/7
+set_000801 2 warm w_in=361.7 P=360.6 P/w_plain=0.9968 (mean-w 0.9940) valid=True acc=2/7
+set_000295 2 early w_in=373.6 P=374.3 P/w_plain=1.0130 (mean-w 1.0110) valid=True acc=0/8
+set_000295 2 warm w_in=369.5 P=370.5 P/w_plain=1.0027 (mean-w 1.0007) valid=True acc=0/9
+k=1 early n=8 median P/w=1.0063 mean=1.0056
+k=1 warm n=8 median P/w=1.0029 mean=0.9994
+k=2 early n=8 median P/w=1.0082 mean=1.0079
+k=2 warm n=8 median P/w=0.9992 mean=0.9991
+ALL early n=16 median 1.0063
+ALL warm n=16 median 1.0012
