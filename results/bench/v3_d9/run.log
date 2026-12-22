@@ -1,0 +1,32 @@
+14:24:58 start default
+14:49:00 done default
+14:49:00 start ef0.2
+15:13:01 done ef0.2
+15:13:01 start ef0.35
+15:37:03 done ef0.35
+15:37:03 start ef0.7
+16:01:04 done ef0.7
+16:01:04 start k4_T240
+18:05:35 resumed chain
+skip default
+skip ef0.2
+skip ef0.35
+skip ef0.7
+skip k4_T240
+18:05:35 start k3_T180
+18:41:36 done k3_T180
+18:41:36 start k4_T240_ef0.7
+19:29:37 done k4_T240_ef0.7
+19:29:37 start simd
+19:53:38 done simd
+19:53:38 start samples_hi
+20:17:39 done samples_hi
+20:17:39 start samples_lo
+20:41:40 done samples_lo
+20:41:40 start poles_lo
+21:05:41 done poles_lo
+21:05:41 start simpl003
+21:29:42 done simpl003
+21:29:42 start ctrl_old
+21:53:43 done ctrl_old
+ALLDONE

@@ -110,3 +110,9 @@ V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 s
 
 ## 2026-12-22 — V3-D18: active row/column-building constructive layout for large pieces (Sonnet, issue #33)
 - Python (shapely + numpy ray-cast bottom-left, pocket-waste score, tilt/180/lift candidates, lying roofs). Stage 1 large-only (types >= 5%) vs GLS at 60 s: rows density >= GLS on 0/8 sets at N=2 and 0/8 at N=4 (rows 7-35% wider, median about 1.15); GATE 1 failed. Stage 2 (panel set >= 300 mm in columns + greedy hole insertion, N=2): width/kit 8.5-38% above default blk (mean +18.8%, 0/8 within 1%); `blk warm` polish from that start: mean ratio 1.006 (ef 0) / 0.997 (ef 0.5), structure survives but final width = GLS plateau (445: 0.95/0.97 over 2 seeds, rest noise). Stage 3 not run. Write-up research/exp_V3_D18_row_builder.md.
+
+## V3-D9 engine settings at long budgets (interim, 2026-12-22)
+Block level, 6 dev50 sets x seeds 0,1, k=2, T=120 s, 2 workers. explore-frac 0.2/0.35: within noise; 0.7: about -0.5% width (CI excludes 0 but small, load-confounded); k=4 @240 s vs k=2 @120 s: see research/exp_V3_D9_engine_flags.md. Issue #15.
+
+## V3-D9 final (2026-12-23)
+poles_lo (KAS_POLES=32:0,8:0.8,4:0.9) replicates interleaved: pooled 24 pairs -1.09% width/kit [-1.68,-0.49], 17/24. simpl003 and samples_hi do not add on top; very-low poles no better; explore-frac, SIMD within noise; k=3@180 / k=4@240 about -1% per kit vs k=2@120 (sequential, load-confounded). Full-solver step not run (CPU cap). See research/exp_V3_D9_engine_flags.md.

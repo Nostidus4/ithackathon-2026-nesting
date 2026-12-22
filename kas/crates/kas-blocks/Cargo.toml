@@ -16,3 +16,4 @@ serde_json.workspace = true
 
 [features]
 prof = ["sparrow/prof"]
+simd = ["sparrow/simd"]

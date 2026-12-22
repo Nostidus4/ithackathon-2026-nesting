@@ -136,6 +136,14 @@ impl SolutionListener for Recorder<'_> {
     }
 }
 
+/// Split a block-job budget (seconds) into (explore, compress). `explore_frac` = 0.5 reproduces the historical
+/// `budget/2` / `budget - budget/2` split bit-for-bit; clamped to [0, 1].
+pub fn split_budget(budget: f64, explore_frac: f64) -> (Duration, Duration) {
+    let f = explore_frac.clamp(0.0, 1.0);
+    let e = budget * f;
+    (Duration::from_secs_f64(e), Duration::from_secs_f64((budget - e).max(0.0)))
+}
+
 /// Run one block. `stop` aborts (checked inside sparrow's inner loop, P3a); `deadline` is a global hard stop.
 /// Panics inside sparrow are caught: the result then carries the last feasible layout and `panicked`.
 pub fn run_block(
@@ -169,6 +177,21 @@ pub fn run_block(
                 .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
                 .unwrap_or_else(|| "panic".into());
             Ok(BlockResult { best: rec.best, trace: rec.trace, stats: RunStats::default(), panicked: Some(msg) })
+        }
+    }
+}
+
+#[cfg(test)]
+mod split_tests {
+    use super::split_budget;
+    use std::time::Duration;
+
+    #[test]
+    fn half_is_bit_identical_to_legacy_split() {
+        for b in [1.0f64, 7.3, 24.0, 79.99, 80.0, 123.456789] {
+            let (e, c) = split_budget(b, 0.5);
+            assert_eq!(e, Duration::from_secs_f64(b / 2.0));
+            assert_eq!(c, Duration::from_secs_f64(b - b / 2.0));
         }
     }
 }

@@ -466,3 +466,6 @@ pub fn compose_squeeze_until(
     }
     None
 }
+
+#[cfg(test)]
+mod tests;
