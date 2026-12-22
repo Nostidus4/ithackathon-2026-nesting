@@ -69,3 +69,9 @@
 
 ## 2026-12-22 — V3-D1 homogeneous type strips (issue #6): KILL
 - 10 set dev50, 122 type, blk k=1 20 s 2 workers (2 seed cho type >=8% share) vs mixed k=2 40 s: rho_homog median 0.796 vs rho_mix 0.836 (Δ -0.039, 10/10 set âm). Quy tắc GO >= +0.04 / KILL <= +0.015 => KILL. Chi tiết research/exp_V3_D1_type_strips.md.
+
+## 2026-12-22 — V3-D2 chi phí mảnh nhỏ (issue #8, big-only k=2 probe, 10 set dev50, 40 s, 2 seed)
+- cost_small median 1%/3%/8% = +0.018/+0.069/+0.182 (share 0.032/0.105/0.204): mảnh nhỏ đi nhờ ~1/3. Hole-fill greedy (1 mm gap): implied/w_full median 0.990 (1%), 0.997 (3%) => KILL (ngưỡng GO 0.98). Chi tiết: research/exp_V3_D2_small_piece_cost.md.
+
+## 2026-12-22 — V3-D2b chèn mảnh nhỏ bằng sparrow_lns (issue #8, 10 set dev50, k=2, ngưỡng 3%, 2 seed)
+- A (big pinned, strip minimise 30 s) / B (tất cả movable, 30 s) vs joint-from-scratch 70 s (cân bằng compute, blk batch --t 70): median w_A/w_joint 0.9998, w_B/w_joint 1.0033, min(A,B)/joint 0.992 (thiên lệch chọn-min; nhiễu seed ~1%). s* của A median +9.95%. 40/40 layout hợp lệ (shapely >= 1.0 mm). Không GO. Patch explore.rs (disrupt khi mọi mảnh lớn pinned) ở bản sao scratch. Chi tiết: research/exp_V3_D2_small_piece_cost.md (mục D2b).
