@@ -95,3 +95,6 @@ V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 s
 
 ## V3-D3b: k lớn (8,12) cho set kit nhỏ (issue #16)
 4 set (196, 801, 295, 400), seed 0, eq-compute và eq-wall 240 s. Median width/kit vs k=2 ở eq-wall: k4 0.997, k8 0.998, k12 1.008; không đạt ngưỡng -2%. Kết luận: không đổi kmax. Chi tiết: research/exp_V3_D3b_large_k.md.
+
+## V3-D10 (2026-12-22): wall-fitted column patterns + composer
+346 loại pattern cột (rho median 0.856, big types >=15% share ~0.83); composer thật trên 9 set dev50: n_new < n_base trên 9/9 (-1..-4), hợp lệ 2 validator; control blk thuần = baseline hoặc -1. Mất chính: lượng tử hóa cột cuối (~10% chiều dài). Chi tiết `research/exp_V3_D10_wall_fitted.md`, issue #23.
