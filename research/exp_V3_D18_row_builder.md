@@ -56,7 +56,7 @@ Iteration 3 (large-only widths, light portfolio, mm): base / unusable-waste (gmi
 | 000583 N=4 | 1173 | 1148 | 1248 |
 | 000408 N=2 | 680 | 678 | 674 |
 | 000278 N=2 | 676 | 646 | 635 |
-| 000888 N=2 | 1032 | 1037 | see log |
+| 000888 N=2 | 1032 | 1037 | 1014 |
 
 Mixed small gains (0-6%) on single runs; still far from GLS (546 for set 278). The remaining gap is the structure (section 3), not the pocket score.
 
