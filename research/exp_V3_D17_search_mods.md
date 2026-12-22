@@ -70,3 +70,22 @@ M7 builds its void map every iteration and halves evals/s (0.45x); at equal wall
 
 ## Decision
 See bottom section (confirmation results).
+
+### Confirmation: k=3, T=180 s, seeds 0,1, 6 sets (12 pairs, rot8 vs default, interleaved)
+| set | rot8 / default width ratio |
+|---|---|
+| 278 | 0.9965 |
+| 408 | 0.9938 |
+| 445 | 0.9981 |
+| 583 | 0.9819 |
+| 720 | 0.9925 |
+| 888 | 0.9835 |
+| geo mean | 0.9910 (median 0.9924, 95 % CI of mean ratio [0.985, 0.996], 9 wins / 1 tie / 2 losses; evals 1.05x) |
+
+## Decision
+* `KAS_ROTBIAS=8` (rotation bias toward same-type copies and +180): k=2 T=60 mean 0.988 (15/18, CI excludes 0); k=3 T=180 mean 0.991, median 0.992 (9/12, CI excludes 0). Stage-1 gate (median <= 0.99) passed (0.987); confirmation misses the median gate by 0.2 points but is clearly not noise. Effect shrinks with budget (1.2 % -> 0.9 %). Recommended as an opt-in setting (cost-free: evals ratio ~1.0-1.1). Exact value ~ 0.9 util points per the 1 % = 1 point rule.
+* `KAS_CLONE=8`: 0.994 (12/18), not significant; rot4+clone8 0.9895 (no better than rot8 alone). KILL as separate piece (evals cost 1.2x).
+* M6 contact-guided sampling: 0.996 (frac 0.5), others ~1.00. KILL. M7 void-guided sampling: wider (1.008), halves evals/s. KILL. M6+M7 and rot8+M6+M7: no better than rot8 alone.
+* M2 (size weights, order), M3 (jam, adaptive step, fit), swapsim: wider or within noise. KILL. Population of 2 layouts not implemented.
+* Combination of confirmed pieces = rot8 alone (nothing else passed).
+* Default-unchanged: every knob defaults to the old code path; `cargo test --release -p sparrow -p kas-blocks -p kas -p kas-compose` all pass (blocks e2e included). Not done: validation of final layouts with `kas validate` for the rot8 arm (blk writes `official/*.json` for each run, but the check was not run) and a default-vs-old-binary distribution test beyond the code-path argument.

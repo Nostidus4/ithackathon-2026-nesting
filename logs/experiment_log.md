@@ -69,3 +69,4 @@
 
 ## V3-D9 engine settings at long budgets (interim, 2026-12-22)
 Block level, 6 dev50 sets x seeds 0,1, k=2, T=120 s, 2 workers. explore-frac 0.2/0.35: within noise; 0.7: about -0.5% width (CI excludes 0 but small, load-confounded); k=4 @240 s vs k=2 @120 s: see research/exp_V3_D9_engine_flags.md. Issue #15.
+- V3-D17 search mods (knobs, PR #41, issue #31): KAS_ROTBIAS=8 -> width ratio 0.988 (k2 T60, 15/18) and 0.991 (k3 T180, 9/12); pose clone 0.994, contact-guided sampling 0.996, void-guided 1.008 (halves evals/s), jam/adapt/size-weights worse; see research/exp_V3_D17_search_mods.md
