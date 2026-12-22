@@ -1,0 +1,24 @@
+000888 default {"T":60,"evals":38789202,"iters":10018,"jobs":1,"k":2,"moves":145628,"n_feas":237,"n_sets":2.0,"seed":0,"set":"set_00088 
+000888 warm0 start 1032 {"T":60,"arm":"warm0","explore_frac":0.0,"k":2,"n_feas":195,"n_sets":2.0,"seed":0,"set":"set_000888","sp_width":953.84033203125,"start_width 
+000888 warm5 start 1032 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":92,"n_sets":2.0,"seed":0,"set":"set_000888","sp_width":959.8201904296875,"start_widt 
+000583 default {"T":60,"evals":47428194,"iters":13103,"jobs":1,"k":2,"moves":177095,"n_feas":283,"n_sets":2.0,"seed":0,"set":"set_00058 
+000583 warm0 start 1551 {"T":60,"arm":"warm0","explore_frac":0.0,"k":2,"n_feas":321,"n_sets":2.0,"seed":0,"set":"set_000583","sp_width":1353.2978515625,"start_width 
+000583 warm5 start 1551 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":223,"n_sets":2.0,"seed":0,"set":"set_000583","sp_width":1345.5938720703125,"start_wi 
+000720 default {"T":60,"evals":51417198,"iters":12556,"jobs":1,"k":2,"moves":191993,"n_feas":275,"n_sets":2.0,"seed":0,"set":"set_00072 
+000720 warm0 start 1458 {"T":60,"arm":"warm0","explore_frac":0.0,"k":2,"n_feas":316,"n_sets":2.0,"seed":0,"set":"set_000720","sp_width":1258.7122802734375,"start_wi 
+000720 warm5 start 1458 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":320,"n_sets":2.0,"seed":0,"set":"set_000720","sp_width":1230.2679443359375,"start_wi 
+000287 default {"T":60,"evals":45237932,"iters":21076,"jobs":1,"k":2,"moves":168694,"n_feas":340,"n_sets":2.0,"seed":0,"set":"set_00028 
+000287 warm0 start 1204 {"T":60,"arm":"warm0","explore_frac":0.0,"k":2,"n_feas":353,"n_sets":2.0,"seed":0,"set":"set_000287","sp_width":1049.3812255859375,"start_wi 
+000287 warm5 start 1204 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":238,"n_sets":2.0,"seed":0,"set":"set_000287","sp_width":1025.434814453125,"start_wid 
+000408 default {"T":60,"evals":24191014,"iters":12881,"jobs":1,"k":2,"moves":89601,"n_feas":186,"n_sets":2.0,"seed":0,"set":"set_000408 
+000408 warm0 start 847 {"T":60,"arm":"warm0","explore_frac":0.0,"k":2,"n_feas":426,"n_sets":2.0,"seed":0,"set":"set_000408","sp_width":717.9212646484375,"start_wid 
+000408 warm5 start 847 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":158,"n_sets":2.0,"seed":0,"set":"set_000408","sp_width":733.3222045898438,"start_wid 
+000278 default {"T":60,"evals":23816006,"iters":8750,"jobs":1,"k":2,"moves":87341,"n_feas":229,"n_sets":2.0,"seed":0,"set":"set_000278" 
+000278 warm0 start 732 {"T":60,"arm":"warm0","explore_frac":0.0,"k":2,"n_feas":400,"n_sets":2.0,"seed":0,"set":"set_000278","sp_width":635.8677978515625,"start_wid 
+000278 warm5 start 732 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":218,"n_sets":2.0,"seed":0,"set":"set_000278","sp_width":631.1650390625,"start_width" 
+000445 default {"T":60,"evals":20881018,"iters":9375,"jobs":1,"k":2,"moves":76961,"n_feas":305,"n_sets":2.0,"seed":0,"set":"set_000445" 
+000445 warm0 start 719 {"T":60,"arm":"warm0","explore_frac":0.0,"k":2,"n_feas":886,"n_sets":2.0,"seed":0,"set":"set_000445","sp_width":518.0186157226562,"start_wid 
+000445 warm5 start 719 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":400,"n_sets":2.0,"seed":0,"set":"set_000445","sp_width":498.7756652832031,"start_wid 
+000101 default {"T":60,"evals":31385966,"iters":13116,"jobs":1,"k":2,"moves":117404,"n_feas":459,"n_sets":2.0,"seed":0,"set":"set_00010 
+000101 warm0 start 479 {"T":60,"arm":"warm0","explore_frac":0.0,"k":2,"n_feas":416,"n_sets":2.0,"seed":0,"set":"set_000101","sp_width":406.5161437988281,"start_wid 
+000101 warm5 start 479 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":194,"n_sets":2.0,"seed":0,"set":"set_000101","sp_width":405.28192138671875,"start_wi 

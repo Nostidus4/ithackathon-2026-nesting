@@ -1,0 +1,6 @@
+000445 default {"T":60,"evals":19390670,"iters":9808,"jobs":1,"k":2,"moves":71507,"n_feas":434,"n_sets":2.0,"seed":1,"set":"set_000445" 
+000445 warm5 start 719 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":379,"n_sets":2.0,"seed":1,"set":"set_000445","sp_width":505.540283203125,"start_widt 
+000278 default {"T":60,"evals":23478920,"iters":10824,"jobs":1,"k":2,"moves":86190,"n_feas":376,"n_sets":2.0,"seed":1,"set":"set_000278 
+000278 warm5 start 732 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":160,"n_sets":2.0,"seed":1,"set":"set_000278","sp_width":641.2779541015625,"start_wid 
+000720 default {"T":60,"evals":45720788,"iters":12045,"jobs":1,"k":2,"moves":170033,"n_feas":312,"n_sets":2.0,"seed":1,"set":"set_00072 
+000720 warm5 start 1458 {"T":60,"arm":"warm5","explore_frac":0.5,"k":2,"n_feas":196,"n_sets":2.0,"seed":1,"set":"set_000720","sp_width":1242.122314453125,"start_wid 

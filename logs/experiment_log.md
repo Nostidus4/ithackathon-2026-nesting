@@ -107,3 +107,6 @@ V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 s
 
 ## 2026-12-22 — V3-D12 loss anatomy of worst dev-50 sets (issue #27)
 - W10 (util/convexity outliers): not shape-driven; small n (11.7 vs 20.8), wide kits, flat type mix; density in block 0.792 vs 0.836, tail 2.0% vs 0.3%. blk convergence 60/240/900 s: only set_000583 keeps dropping (684->650 mm/kit, DP n+1 reachable at 240 s, 5984 mm); others near flat, n+1 needs 6007-6097 mm. kas --time 300 --threads 2 vs 100: no change in n (4 sets, valid); rotation restriction no effect. Doc: research/exp_V3_D12_worst_sets.md; code experiments/v3_d12/.
+
+## 2026-12-22 — V3-D18: active row/column-building constructive layout for large pieces (Sonnet, issue #33)
+- Python (shapely + numpy ray-cast bottom-left, pocket-waste score, tilt/180/lift candidates, lying roofs). Stage 1 large-only (types >= 5%) vs GLS at 60 s: rows density >= GLS on 0/8 sets at N=2 and 0/8 at N=4 (rows 7-35% wider, median about 1.15); GATE 1 failed. Stage 2 (panel set >= 300 mm in columns + greedy hole insertion, N=2): width/kit 8.5-38% above default blk (mean +18.8%, 0/8 within 1%); `blk warm` polish from that start: mean ratio 1.006 (ef 0) / 0.997 (ef 0.5), structure survives but final width = GLS plateau (445: 0.95/0.97 over 2 seeds, rest noise). Stage 3 not run. Write-up research/exp_V3_D18_row_builder.md.
