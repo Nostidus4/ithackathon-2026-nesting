@@ -1,0 +1,15 @@
+('set_000408', 3) window 6000 n 570 dens 0.842 inf 0.9324 cell 114071.6 A 53179.2
+('set_000408', 3) window 12000 n 2399 dens 0.886 inf 0.9324 cell 114071.6 A 53179.2
+   validity: pairs 937 min_dist 1.004 cell_cross 114071.6 dens_from_cross 0.9324 pieces 338
+('set_000408', 1) window 6000 n 697 dens 0.8487 inf 0.9315 cell 94117.6 A 43833.7
+('set_000408', 1) window 12000 n 2922 dens 0.8895 inf 0.9315 cell 94117.6 A 43833.7
+   validity: pairs 913 min_dist 1.004 cell_cross 94117.6 dens_from_cross 0.9315 pieces 338
+('set_000278', 10) window 6000 n 527 dens 0.8598 inf 0.9496 cell 123708.0 A 58734.8
+('set_000278', 10) window 12000 n 2213 dens 0.9026 inf 0.9496 cell 123708.0 A 58734.8
+   validity: pairs 889 min_dist 1.004 cell_cross 123708.0 dens_from_cross 0.9496 pieces 338
+('set_000513', 6) window 6000 n 395 dens 0.812 inf 0.9157 cell 161634.8 A 74004.7
+('set_000513', 6) window 12000 n 1684 dens 0.8654 inf 0.9157 cell 161634.8 A 74004.7
+   validity: pairs 937 min_dist 1.004 cell_cross 161634.8 dens_from_cross 0.9157 pieces 338
+('set_000595', 2) window 6000 n 418 dens 0.8183 inf 0.9172 cell 153676.4 A 70477.5
+('set_000595', 2) window 12000 n 1769 dens 0.8658 inf 0.9172 cell 153676.4 A 70477.5
+   validity: pairs 889 min_dist 1.0041 cell_cross 153676.4 dens_from_cross 0.9172 pieces 338

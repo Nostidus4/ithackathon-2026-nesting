@@ -66,3 +66,6 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## 2026-12-22 — V3-D7c: audit lattice đôi hữu hạn (issue #19)
+- D6 mật độ inf đúng (2A/cell trùng; cửa sổ 48000^2 -> -1.3%; min dist 1.004 mm đa giác gốc). Finite 6000x1500 một loại: 0.845 trung bình (62 loại), 3000x1500 0.805, 1500x1500 0.730 (D7 báo 0.649 do bandlay). Trần vùng: chỉ 595 t1, 621 t0 thắng 0.836; không set nào thêm 1 kit. Verdict: tổn thất biên có thật, không layout thật. Xem research/exp_V3_D7c_lattice_audit.md.
