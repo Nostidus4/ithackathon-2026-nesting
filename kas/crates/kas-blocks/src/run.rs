@@ -41,11 +41,14 @@ pub struct BlockSpec {
     pub presep: bool,
     /// D8/E4: pieces whose id starts with this prefix get the fixed orientation set {0} (rigid column meta-items)
     pub fixed_prefix: Option<String>,
+    /// D16: per-type orientation override keyed by piece id: `Some(angles)` = discrete set (degrees), `None` = free.
+    /// Types not in the map keep `rotations` (the global set).
+    pub rot_map: Option<Arc<std::collections::HashMap<String, Option<Vec<f32>>>>>,
 }
 
 impl BlockSpec {
     pub fn new(k: u8, seed: u64, workers: usize, explore: Duration, compress: Duration) -> Self {
-        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None, presep: false, fixed_prefix: None }
+        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None, presep: false, fixed_prefix: None, rot_map: None }
     }
 }
 
@@ -154,6 +157,16 @@ pub fn run_block(
         for (it, t) in ext.items.iter_mut().zip(&inst.pieces) {
             if t.id.starts_with(pre.as_str()) {
                 it.base.orientation.rotation = ExtRotation::Discrete { angles: vec![0.0] };
+            }
+        }
+    }
+    if let Some(m) = &spec.rot_map {
+        for (it, t) in ext.items.iter_mut().zip(&inst.pieces) {
+            if let Some(r) = m.get(&t.id) {
+                it.base.orientation.rotation = match r {
+                    Some(a) => ExtRotation::Discrete { angles: a.clone() },
+                    None => ExtRotation::Continuous {},
+                };
             }
         }
     }

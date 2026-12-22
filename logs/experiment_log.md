@@ -69,3 +69,6 @@
 
 ## 2026-12-22 — V3-D8: lattice seed / rigid pairs / columns / small clusters (Sonnet, issue #18, PR #26)
 - 8 set dev50, k=2 (60 s) / k=4 (120 s), 2 worker, 2 seed, ghép cặp với default cùng T. median tỉ lệ rộng: E2 seed cặp lattice 1.0037 (CI 0.998..1.013), E3 cặp cứng th3 hull 1.0105 / th8 0.9958 / th3 mrr 1.0207, E4 cột cứng D10 1.0323 (chỉ 1 cột/khối, 6 cặp), E5a cụm nhỏ <3% 1.0164 / <8% 1.0395, E5b 1.0340. Tất cả KILL; layout mở rộng 0 vi phạm. E1: warm start lattice == cold (mật độ median 0.774 vs 0.769; start lattice trong dải 1500 chỉ 0.48-0.61). Doc: research/exp_V3_D8_lattice_seed.md; code experiments/v3_d8/.
+
+## 2026-12-22 — V3-D16: orientation chiều theo loại cho mảnh lớn (Sonnet, issue #39)
+- 8 set, k=2 T60 / k=3 T120, 2 seed, 32 cặp so với default (tất cả free). Median tỉ lệ rộng: S3 trục song song {0,90,180,270} 0.987 (26/5/1 W/T/L, CI 0.983..0.991), S1 dựng đứng 0.993, S6 3 hàng dựng + nằm 0.995; screen 4 set: S5 0.998, S2 1.016, S7 1.012, S4 height-fit tilt 1.064 (KILL). Hai giai đoạn S3 42 s + free warm 18 s: 0.982 vs default (16 cặp k=2), chỉ hơn S3 hằng 0.4% (không có ý nghĩa). Cờ: `blk batch --rot-map FILE`. Chưa thử ở 300 s.

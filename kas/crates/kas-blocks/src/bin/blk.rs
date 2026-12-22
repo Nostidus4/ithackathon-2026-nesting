@@ -54,6 +54,8 @@ fn batch(a: &[String]) -> Result<()> {
     let fixed_prefix: Option<String> = arg(a, "--fixed-prefix");
     // `--rotations 0,180` / `0,90,180,270` / `free` (default): allowed piece angles in degrees (KAS experiment flag)
     let rots: Option<Vec<f32>> = arg(a, "--rotations").filter(|x| x != "free").map(|x| x.split(',').map(|v| v.trim().parse::<f64>().unwrap().rem_euclid(360.0) as f32).collect());
+    // D16: `--rot-map FILE`: {"<set>": {"<piece id>": [angles deg] | "free"}}; unlisted types keep the global set
+    let rot_map: Option<serde_json::Value> = match arg(a, "--rot-map") { Some(f) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?), None => None };
     std::fs::create_dir_all(&out)?;
     let mut queue = vec![];
     for s in &sets { for &k in &ks { for &sd in seeds.iter() { queue.push((s.clone(), k, sd)); } } }
@@ -63,7 +65,7 @@ fn batch(a: &[String]) -> Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let (e, c) = (t / 2, t - t / 2); // same split as experiments/h3e/blkrun.py
     let hs: Vec<_> = (0..jobs).map(|_| {
-        let (queue, next, log, out, stop, rots, fixed_prefix) = (queue.clone(), next.clone(), log.clone(), out.clone(), stop.clone(), rots.clone(), fixed_prefix.clone());
+        let (queue, next, log, out, stop, rots, fixed_prefix, rot_map) = (queue.clone(), next.clone(), log.clone(), out.clone(), stop.clone(), rots.clone(), fixed_prefix.clone(), rot_map.clone());
         std::thread::spawn(move || -> Result<()> {
             loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
@@ -72,6 +74,14 @@ fn batch(a: &[String]) -> Result<()> {
                 let mut spec = BlockSpec::new(k, sd, workers, Duration::from_secs(e), Duration::from_secs(c));
                 spec.rotations = rots.clone();
                 spec.fixed_prefix = fixed_prefix.clone();
+                if let Some(m) = rot_map.as_ref().and_then(|m| m.get(&s)).and_then(|m| m.as_object()) {
+                    let mut hm = std::collections::HashMap::new();
+                    for (id, v) in m {
+                        let r = if v.is_string() { None } else { Some(v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap().rem_euclid(360.0) as f32).collect::<Vec<f32>>()) };
+                        hm.insert(id.clone(), r);
+                    }
+                    spec.rot_map = Some(Arc::new(hm));
+                }
                 let t0 = Instant::now();
                 let r = run_block(&inst, &spec, &stop, None, None)?;
                 let wall = t0.elapsed().as_secs_f64();

@@ -1,0 +1,10 @@
+screen (4 sets, k=2, T=60, seed 0): mean per-run throughput and improvements
+default evals/s(k) 737 moves/s(k) 3 n_feas 298.5 t_last_improve 57.8
+S1 evals/s(k) 633 moves/s(k) 3 n_feas 276.2 t_last_improve 59.3
+S2 evals/s(k) 834 moves/s(k) 4 n_feas 235.5 t_last_improve 54.7
+S3 evals/s(k) 811 moves/s(k) 4 n_feas 222.8 t_last_improve 57.9
+S4 evals/s(k) 710 moves/s(k) 4 n_feas 260.2 t_last_improve 59.3
+S4m evals/s(k) 587 moves/s(k) 3 n_feas 242.8 t_last_improve 59.1
+S5 evals/s(k) 746 moves/s(k) 4 n_feas 258.2 t_last_improve 58.3
+S6 evals/s(k) 525 moves/s(k) 3 n_feas 252.2 t_last_improve 57.8
+S7 evals/s(k) 462 moves/s(k) 2 n_feas 233 t_last_improve 56.2

@@ -1,0 +1,11 @@
+two-stage (S3 42s -> free warm 18s) vs default k2 T60
+  n=16 med=0.9821 CI[0.9755,0.9958] mean=0.9851 W/T/L=12/2/2
+S3 T60 const vs default (same pairs)
+  n=16 med=0.9910 CI[0.9819,0.9962] mean=0.9881 W/T/L=12/3/1
+two-stage vs S3 T60 const
+  n=16 med=0.9960 CI[0.9899,1.0046] mean=0.9970 W/T/L=5/7/4
+stage1 (S3 T42) vs default T60
+  n=16 med=0.9899 CI[0.9834,1.0023] mean=0.9916 W/T/L=10/2/4
+  two vs default large n=8 med=0.9873 CI[0.9782,1.0012] mean=0.9875 W/T/L=6/2/0
+  two vs default medium n=4 med=1.0004 CI[0.9791,1.0083] mean=0.9971 W/T/L=2/0/2
+  two vs default small n=4 med=0.9695 CI[0.9596,0.9755] mean=0.9685 W/T/L=4/0/0
