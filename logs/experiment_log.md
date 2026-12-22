@@ -69,3 +69,6 @@
 
 ## 2026-12-22 — V3-D8: lattice seed / rigid pairs / columns / small clusters (Sonnet, issue #18, PR #26)
 - 8 set dev50, k=2 (60 s) / k=4 (120 s), 2 worker, 2 seed, ghép cặp với default cùng T. median tỉ lệ rộng: E2 seed cặp lattice 1.0037 (CI 0.998..1.013), E3 cặp cứng th3 hull 1.0105 / th8 0.9958 / th3 mrr 1.0207, E4 cột cứng D10 1.0323 (chỉ 1 cột/khối, 6 cặp), E5a cụm nhỏ <3% 1.0164 / <8% 1.0395, E5b 1.0340. Tất cả KILL; layout mở rộng 0 vi phạm. E1: warm start lattice == cold (mật độ median 0.774 vs 0.769; start lattice trong dải 1500 chỉ 0.48-0.61). Doc: research/exp_V3_D8_lattice_seed.md; code experiments/v3_d8/.
+
+## 2026-12-22 — V3-D18: active row/column-building constructive layout for large pieces (Sonnet, issue #33)
+- Python (shapely + numpy ray-cast bottom-left, pocket-waste score, tilt/180/lift candidates, lying roofs). Stage 1 large-only (types >= 5%) vs GLS at 60 s: rows density >= GLS on 0/8 sets at N=2 and 0/8 at N=4 (rows 7-35% wider, median about 1.15); GATE 1 failed. Stage 2 (panel set >= 300 mm in columns + greedy hole insertion, N=2): width/kit 8.5-38% above default blk (mean +18.8%, 0/8 within 1%); `blk warm` polish from that start: mean ratio 1.006 (ef 0) / 0.997 (ef 0.5), structure survives but final width = GLS plateau (445: 0.95/0.97 over 2 seeds, rest noise). Stage 3 not run. Write-up research/exp_V3_D18_row_builder.md.
