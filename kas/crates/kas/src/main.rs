@@ -6,6 +6,8 @@ use kas_core::{io, validate};
 
 mod clock;
 mod sched;
+#[cfg(test)]
+mod plan_tests;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -20,9 +22,12 @@ struct Args {
     json: bool,
     rot180: bool,
     job_frac: f64,
+    explore_frac: f64,
     workers: Option<usize>,
     verbose: bool,
     k34: bool,
+    rounds: usize,
+    kmax: u8,
     tail: bool,
     jobs: Option<Vec<(u8, u64)>>,
     snapshots: Option<PathBuf>,
@@ -54,7 +59,7 @@ struct Args {
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, compact_frac: 0.15, final_recompress: false, recompress_time: None, recompress_slack: 100.0, mode_compact: false, mode_recompress: false, window: None, rc_attempt: 8.0, rc_then_lp: false, rc_step0: 10.0, win_width: None, win_pitch: 800.0, rc_widen: 3.0, rc_sep: 1.005, layout: None, compact_mode: "full".into() };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, explore_frac: 0.5, workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, compact_frac: 0.15, final_recompress: false, recompress_time: None, recompress_slack: 100.0, mode_compact: false, mode_recompress: false, window: None, rc_attempt: 8.0, rc_then_lp: false, rc_step0: 10.0, win_width: None, win_pitch: 800.0, rc_widen: 3.0, rc_sep: 1.005, layout: None, compact_mode: "full".into() };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
@@ -78,6 +83,8 @@ fn parse_args() -> Result<Args> {
             "--json" => a.json = true,
             "--workers-per-job" => a.workers = Some(val(&k)?.parse()?),
             // `--tail-frac F` (C2 V1) = share of --time given to phase A (same knob as --job-frac); phase B gets the rest
+            // `--explore-frac F` (WP3) = explore share of each block job; compress gets 1-F (default 0.5)
+            "--explore-frac" => a.explore_frac = val("--explore-frac")?.parse()?,
             "--job-frac" | "--tail-frac" => a.job_frac = val(&k)?.parse()?,
             "--tail-window" => a.tail_window = val(&k)?.parse()?,
             "--tail-seeds" => a.tail_seeds = true,
@@ -90,6 +97,8 @@ fn parse_args() -> Result<Args> {
             "--verbose" => a.verbose = true,
             "--no-tail" => a.tail = false,
             "--no-k34" => a.k34 = false,
+            "--rounds" => a.rounds = val(&k)?.parse::<usize>()?.max(1),
+            "--kmax" => a.kmax = val(&k)?.parse::<u8>()?.clamp(1, 8),
             "--jobs" => a.jobs = Some(sched::parse_jobs(&val("--jobs")?)?),
             "--snapshots" => a.snapshots = Some(val("--snapshots")?.into()),
             "--rotations" => a.rotations = Some(parse_rotations(&val("--rotations")?)?),
@@ -279,9 +288,12 @@ fn main() -> Result<()> {
         seed: a.seed,
         rot180: a.rot180 && a.rotations.as_ref().is_none_or(|v| closed_under_180(v)),
         job_frac: a.job_frac,
+        explore_frac: a.explore_frac,
         workers: a.workers,
         verbose: a.verbose,
         k34: a.k34,
+        rounds: a.rounds,
+        kmax: a.kmax,
         tail: a.tail,
         jobs: a.jobs.clone(),
         snapshots: a.snapshots.clone(),

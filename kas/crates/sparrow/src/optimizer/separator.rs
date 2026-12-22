@@ -61,6 +61,7 @@ impl Separator {
                 rng: Xoshiro256PlusPlus::seed_from_u64(rng.random()),
                 sample_config: config.sample_config,
                 free_x: None,
+                voids: vec![],
             }).collect();
 
         let pool = if config.n_workers <= 1 {
@@ -341,6 +342,7 @@ impl Separator {
                 rng: Xoshiro256PlusPlus::seed_from_u64(self.rng.random()),
                 sample_config: self.config.sample_config,
                 free_x: self.free_x,
+                voids: vec![],
             };
         });
         debug!("[SEP] changed strip width to {:.3}", new_width);

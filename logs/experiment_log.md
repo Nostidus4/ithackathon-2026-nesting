@@ -69,3 +69,7 @@
 
 ## 2026-12-22 — V3-D15 final per-piece compaction (issue #32, branch algo/v3-d15-final-compact)
 - Offline on 50 dev-50 baseline layouts, used-length reduction mm (mean/median/max): x-push 14.6/14.1/37, full greedy (y shifts + rotations) 21.2/19.3/51, LP compaction (clarabel, convex parts, translation only) 54.6/47.6/126; all valid. Stage 2 (--time 100, 2 threads, 16 sets, paired): 16 ties, 0 kits gained (n+1 excess 69-274 mm at 2 threads). On 6 real n+1 plans LP gains 19-62 mm vs excess 78-119: 0 rescued; SLP with rotation broken (exact check rejects). KILL at this operating point; LP is the useful part, needs an 8-thread paired run. research/exp_V3_D15_final_compact.md
+
+## V3-D9 engine settings at long budgets (interim, 2026-12-22)
+Block level, 6 dev50 sets x seeds 0,1, k=2, T=120 s, 2 workers. explore-frac 0.2/0.35: within noise; 0.7: about -0.5% width (CI excludes 0 but small, load-confounded); k=4 @240 s vs k=2 @120 s: see research/exp_V3_D9_engine_flags.md. Issue #15.
+- V3-D17 search mods (knobs, PR #41, issue #31): KAS_ROTBIAS=8 -> width ratio 0.988 (k2 T60, 15/18) and 0.991 (k3 T180, 9/12); pose clone 0.994, contact-guided sampling 0.996, void-guided 1.008 (halves evals/s), jam/adapt/size-weights worse; see research/exp_V3_D17_search_mods.md
