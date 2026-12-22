@@ -16,6 +16,7 @@ ap.add_argument("--compact-time", type=float, default=12)
 ap.add_argument("--method", default="lp")
 ap.add_argument("--max-load", type=float, default=12)
 ap.add_argument("--seed", type=int, default=0)
+ap.add_argument("--max-wait", type=int, default=180, help="max number of 10 s load polls per run (then run anyway; the load is recorded)")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 
@@ -27,7 +28,7 @@ def area(v):
 
 def run(s, flag):
     tag = "flag" if flag else "base"
-    for _ in range(180):
+    for _ in range(a.max_wait):
         if load() <= a.max_load: break
         time.sleep(10)
     ld = load()
@@ -53,8 +54,14 @@ def run(s, flag):
 
 sets = json.load(open(a.sets))
 res = []
+done = set()
+rp = os.path.join(a.out, "stage2.json")
+if os.path.exists(rp):  # resume
+    res = json.load(open(rp)); done = {(r["set"], r["tag"]) for r in res}
 for i, s in enumerate(sets):
     for flag in ((True, False) if i % 2 == 0 else (False, True)):
+        if (s, "flag" if flag else "base") in done:
+            continue
         r = run(s, flag)
         res.append(r)
         print(json.dumps(r), flush=True)

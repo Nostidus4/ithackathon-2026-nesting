@@ -66,3 +66,6 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## 2026-12-22 — V3-D15 final per-piece compaction (issue #32, branch algo/v3-d15-final-compact)
+- Offline on 50 dev-50 baseline layouts, used-length reduction mm (mean/median/max): x-push 14.6/14.1/37, full greedy (y shifts + rotations) 21.2/19.3/51, LP compaction (clarabel, convex parts, translation only) 54.6/47.6/126; all valid. Stage 2 (--time 100, 2 threads, 16 sets, paired): 16 ties, 0 kits gained (n+1 excess 69-274 mm at 2 threads). On 6 real n+1 plans LP gains 19-62 mm vs excess 78-119: 0 rescued; SLP with rotation broken (exact check rejects). KILL at this operating point; LP is the useful part, needs an 8-thread paired run. research/exp_V3_D15_final_compact.md
