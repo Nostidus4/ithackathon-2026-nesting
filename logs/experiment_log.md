@@ -75,3 +75,6 @@
 
 ## 2026-12-22 — V3-D2b chèn mảnh nhỏ bằng sparrow_lns (issue #8, 10 set dev50, k=2, ngưỡng 3%, 2 seed)
 - A (big pinned, strip minimise 30 s) / B (tất cả movable, 30 s) vs joint-from-scratch 70 s (cân bằng compute, blk batch --t 70): median w_A/w_joint 0.9998, w_B/w_joint 1.0033, min(A,B)/joint 0.992 (thiên lệch chọn-min; nhiễu seed ~1%). s* của A median +9.95%. 40/40 layout hợp lệ (shapely >= 1.0 mm). Không GO. Patch explore.rs (disrupt khi mọi mảnh lớn pinned) ở bản sao scratch. Chi tiết: research/exp_V3_D2_small_piece_cost.md (mục D2b).
+
+## 2026-12-22 — V3-D5 bộ giải ngoài (PackingSolver) vs kas ở khâu nén khối (issue #9)
+- k=2, 6 bộ dev50, 60 s, 2 luồng, hợp lệ shapely 100%. PackingSolver LS-DT (tắt tree search, 2 workers): rộng PS/kas = 0.993 (seed 0), 0.998 (seed 1), 1.009 (4 góc); nhiễu seed của kas lên tới 3.7% nên hòa. PS 15 s ngang kas 60 s trên 4/6 bộ (1 seed). Toàn tấm k=n+1 100 s: PS không ra lời giải (3/3). Dunnock không chạy (chặn cài đặt). Chi tiết: research/exp_V3_D5_external_solvers.md.
