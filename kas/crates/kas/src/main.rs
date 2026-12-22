@@ -31,10 +31,13 @@ struct Args {
     tail_blocks: usize,
     tail_chain: bool,
     rotations: Option<Vec<f32>>,
+    target: bool,
+    round_secs: f64,
+    job_frac_set: bool,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, target: false, round_secs: 30.0, job_frac_set: false };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
@@ -52,7 +55,17 @@ fn parse_args() -> Result<Args> {
             "--json" => a.json = true,
             "--workers-per-job" => a.workers = Some(val(&k)?.parse()?),
             // `--tail-frac F` (C2 V1) = share of --time given to phase A (same knob as --job-frac); phase B gets the rest
-            "--job-frac" | "--tail-frac" => a.job_frac = val(&k)?.parse()?,
+            "--job-frac" | "--tail-frac" => {
+                a.job_frac = val(&k)?.parse()?;
+                a.job_frac_set = true;
+            }
+            // V3-D13: `--schedule target300` = 40 % broad phase A, then rounds that squeeze the n+1 plan
+            "--schedule" => match val(&k)?.as_str() {
+                "default" => a.target = false,
+                "target300" | "target" => a.target = true,
+                o => bail!("unknown --schedule {o}"),
+            },
+            "--round-secs" => a.round_secs = val(&k)?.parse()?,
             "--tail-window" => a.tail_window = val(&k)?.parse()?,
             "--tail-seeds" => a.tail_seeds = true,
             "--tail-chain" => a.tail_chain = true,
@@ -116,7 +129,10 @@ fn run_validate(a: &Args) -> Result<()> {
 
 fn main() -> Result<()> {
     let t0 = Instant::now();
-    let a = parse_args()?;
+    let mut a = parse_args()?;
+    if a.target && !a.job_frac_set {
+        a.job_frac = 0.4;
+    }
     if a.mode_validate {
         return run_validate(&a);
     }
@@ -141,6 +157,8 @@ fn main() -> Result<()> {
         tail_blocks: a.tail_blocks,
         tail_chain: a.tail_chain,
         rotations: a.rotations.clone(),
+        target: a.target,
+        round_secs: a.round_secs,
         instance_stem: inp.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
     };
     sched::run(inst, cfg, t0)

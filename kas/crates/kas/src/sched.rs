@@ -52,6 +52,11 @@ pub struct Config {
     pub tail_chain: bool,
     /// `--rotations`: allowed piece orientations in degrees (grain constraint); `None` = free rotation
     pub rotations: Option<Vec<f32>>,
+    /// V3-D13 `--schedule target300`: phase B runs in rounds that warm-compress only the blocks of the cheapest
+    /// plan for the next kit, re-planning after every round (default off)
+    pub target: bool,
+    /// length of one phase-B round in seconds (`--round-secs`, target schedule only)
+    pub round_secs: f64,
 }
 
 /// One block job: (k kits, seed index).
@@ -314,6 +319,8 @@ pub struct WarmJob {
     /// all target cells of the attempt group: the first attempt to reach its target raises them to +inf, which stops
     /// every sibling at its next check
     pub peers: Option<Arc<Vec<Arc<AtomicU32>>>>,
+    /// compress budget in seconds (`None` = all the time left); the target schedule uses one round
+    pub budget: Option<f64>,
 }
 
 /// H4 rule (research/07): the tail step applies when the cheapest plan for `n + 1` kits is at most this
@@ -369,7 +376,7 @@ pub fn plan_tail(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Bloc
                     let c = counts[&key].max(1) as f64;
                     let tw = base.width - (excess / c + 0.3);
                     cells[i].store(strip_width_from_block_width(tw).to_bits(), Ordering::SeqCst);
-                    WarmJob { key, base, target_w: Some(tw), attempt: i as u64, cell: Some(cells[i].clone()), peers: Some(peers.clone()) }
+                    WarmJob { key, base, target_w: Some(tw), attempt: i as u64, cell: Some(cells[i].clone()), peers: Some(peers.clone()), budget: None }
                 })
                 .collect();
         }
@@ -383,15 +390,108 @@ pub fn plan_tail(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Bloc
             let c = counts.get(&key).copied().unwrap_or(0).max(1) as f64;
             let target_w = if applicable && counts.contains_key(&key) { Some(base.width - (excess / c + 0.3)) } else { None };
             let cell = target_w.map(|tw| Arc::new(AtomicU32::new(strip_width_from_block_width(tw).to_bits())));
-            WarmJob { key, base, target_w, attempt: i as u64, cell, peers: None }
+            WarmJob { key, base, target_w, attempt: i as u64, cell, peers: None, budget: None }
         })
         .collect()
+}
+
+/// V3-D13 phase A job layout (4 slots at 8 threads): k2, k1 then a second k2 seed, k3, k4.  The k=1 block converges
+/// fast and is only needed for the DP remainder, so it gets half a slot; k=3/4 are 1.5 % / 0.9 % narrower per kit
+/// than k=2 (D9) and keep a full slot.  Extra slots (> 4) take second seeds of k3/k4.
+pub fn target_slots(j: usize) -> Vec<Vec<JobPlan>> {
+    let jp = |k: u8, s: u64, share: f64| JobPlan { k, seed_ix: s, share };
+    let all = vec![
+        vec![jp(2, 0, 1.0)],
+        vec![jp(1, 0, 0.5), jp(2, 1, 0.5)],
+        vec![jp(3, 0, 1.0)],
+        vec![jp(4, 0, 1.0)],
+        vec![jp(3, 1, 1.0)],
+        vec![jp(4, 1, 1.0)],
+        vec![jp(2, 2, 1.0)],
+        vec![jp(1, 1, 1.0)],
+    ];
+    all.into_iter().take(j.clamp(1, 8)).collect()
+}
+
+/// Spread `n` slots over the blocks of a plan: each block (heaviest first, weight = copies x width) gets one slot
+/// while slots remain, extra slots go to the block with the largest weight per assigned slot.
+pub fn assign_slots(weights: &[((u8, u64), f64)], n: usize) -> Vec<(u8, u64)> {
+    let mut w: Vec<((u8, u64), f64)> = weights.to_vec();
+    w.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    if w.is_empty() || n == 0 {
+        return vec![];
+    }
+    let mut cnt = vec![0usize; w.len()];
+    for i in 0..n.min(w.len()) {
+        cnt[i] = 1;
+    }
+    let mut left = n.saturating_sub(w.len());
+    while left > 0 {
+        let i = (0..w.len()).max_by(|&a, &b| (w[a].1 / cnt[a] as f64).partial_cmp(&(w[b].1 / cnt[b] as f64)).unwrap()).unwrap();
+        cnt[i] += 1;
+        left -= 1;
+    }
+    let mut out = vec![];
+    for (i, c) in cnt.iter().enumerate() {
+        for _ in 0..*c {
+            out.push(w[i].0);
+        }
+    }
+    out
+}
+
+/// V3-D13 phase-B round: the cheapest plan for `n_target` kits in the current library, its excess over L (mm,
+/// `INF` if there is no plan) and one warm job per slot on the plan's blocks (compress budget `budget` s).
+pub fn plan_round(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Block>, n_target: u32, n_slots: usize, budget: f64) -> (f64, Vec<WarmJob>) {
+    let mut lib = Lib::new();
+    let mut keys: Vec<(u8, u64)> = vec![];
+    for (&(k, s), b) in slots {
+        lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), cfg.rot180);
+        keys.push((k, s));
+        if cfg.rot180 {
+            keys.push((k, s));
+        }
+    }
+    let r = lib.min_extent(inst.ub + 2);
+    let plan = r.get(n_target as usize).and_then(|p| p.as_ref());
+    let mut weights: Vec<((u8, u64), f64)> = vec![];
+    let excess = match plan {
+        Some(p) => {
+            let mut c: BTreeMap<(u8, u64), u32> = BTreeMap::new();
+            for &i in &p.seq {
+                *c.entry(keys[i]).or_default() += 1;
+            }
+            weights = c.iter().map(|(k, &n)| (*k, n as f64 * slots[k].width)).collect();
+            p.length - inst.l
+        }
+        None => {
+            // no plan reaches n_target: squeeze the widest-per-kit large blocks
+            weights = slots.iter().map(|(k, b)| (*k, b.width / k.0 as f64)).collect();
+            f64::INFINITY
+        }
+    };
+    let jobs = assign_slots(&weights, n_slots)
+        .into_iter()
+        .enumerate()
+        .map(|(i, key)| WarmJob { key, base: slots[&key].clone(), target_w: None, attempt: i as u64, cell: None, peers: None, budget: Some(budget) })
+        .collect();
+    (excess, jobs)
+}
+
+/// Excess (mm) of the cheapest plan for `n` kits over L, `INF` if none.
+fn plan_excess(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Block>, n: u32) -> f64 {
+    let mut lib = Lib::new();
+    for (&(k, s), b) in slots {
+        lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), cfg.rot180);
+    }
+    let r = lib.min_extent(inst.ub + 2);
+    r.get(n as usize).and_then(|p| p.as_ref()).map_or(f64::INFINITY, |p| p.length - inst.l)
 }
 
 fn run_warm(inst: Arc<Instance>, job: WarmJob, workers: usize, clock: Clock, base_seed: u64, jix: u64,
             stop: Arc<AtomicBool>, tx: Sender<Event>, alive: Arc<AtomicUsize>, verbose: bool, rotations: Option<Vec<f32>>) {
     let (k, six) = job.key;
-    let budget = clock.remaining_to_jobs();
+    let budget = job.budget.map_or(clock.remaining_to_jobs(), |b| b.min(clock.remaining_to_jobs()));
     if budget >= 1.0 {
         let seed = base_seed * 1000 + 500 + jix.max(job.attempt);
         let mut spec = BlockSpec::new(k, seed, workers, Duration::ZERO, Duration::from_secs_f64(budget));
@@ -482,6 +582,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     }
 
     let (w, slots_plan) = plan_jobs(cfg.threads, cfg.workers, cfg.k34, cfg.jobs.as_deref());
+    let slots_plan = if cfg.target && cfg.jobs.is_none() && cfg.threads > 1 { target_slots(slots_plan.len()) } else { slots_plan };
     let n_slots = slots_plan.len();
     let job_total = (cfg.job_frac * clock.hard.as_secs_f64()).min(clock.hard.as_secs_f64() - clock.reserve.as_secs_f64() - 1.5).max(1.0);
     eprintln!("kas: plan w={} slots={} job_budget={:.1}s", w, slots_plan.len(), job_total);
@@ -502,6 +603,12 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     let mut b_started = false;
     let mut b_n = 0u32;
     let mut last_compose = Instant::now() - Duration::from_secs(10);
+    // V3-D13 target schedule state
+    let round_stop: Arc<std::sync::Mutex<Arc<AtomicBool>>> = Arc::new(std::sync::Mutex::new(Arc::new(AtomicBool::new(false))));
+    let mut a_done = false;
+    let mut round: Option<(Instant, u32)> = None; // (end, n_target)
+    let mut round_ix = 0u64;
+    let mut n_a = inc.n;
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(ev) => {
@@ -528,7 +635,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
             last_compose = Instant::now();
         }
         // phase B: all phase-A jobs finished -> spend the rest of the budget on the blocks that limit the next kit
-        if cfg.tail && (!b_started || (cfg.tail_chain && inc.n > b_n)) && alive.load(Ordering::SeqCst) == 0 && !term && inc.n < inst.ub && !slots.is_empty() && clock.remaining_to_jobs() >= 3.0 {
+        if cfg.tail && !cfg.target && (!b_started || (cfg.tail_chain && inc.n > b_n)) && alive.load(Ordering::SeqCst) == 0 && !term && inc.n < inst.ub && !slots.is_empty() && clock.remaining_to_jobs() >= 3.0 {
             b_started = true;
             inc.tail = true;
             while let Ok(ev) = rx.try_recv() {
@@ -552,6 +659,72 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
                 std::thread::spawn(move || run_warm(i2, j, w, clock, seed, i as u64, st, tx2, al, verbose, rots));
             }
         }
+        if cfg.target && !term {
+            if !a_done && alive.load(Ordering::SeqCst) == 0 {
+                a_done = true;
+                inc.tail = true;
+                while let Ok(ev) = rx.try_recv() {
+                    let e = slots.get(&(ev.k, ev.seed_ix));
+                    if e.is_none_or(|o| ev.block.width < o.width - 1e-9) {
+                        slots.insert((ev.k, ev.seed_ix), ev.block);
+                        dirty = true;
+                    }
+                }
+                if dirty {
+                    compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
+                    dirty = false;
+                    last_compose = Instant::now();
+                }
+                n_a = inc.n;
+                if !slots.is_empty() {
+                    eprintln!("kas: phase A end t={:.1}s n={} excess(n+1)={:.2} mm", clock.elapsed(), inc.n, plan_excess(&inst, &cfg, &slots, inc.n + 1));
+                }
+            }
+            if a_done {
+                if let Some((end, nt)) = round {
+                    if inc.n >= nt || Instant::now() >= end {
+                        round_stop.lock().unwrap().store(true, Ordering::SeqCst);
+                    }
+                }
+                if alive.load(Ordering::SeqCst) == 0 {
+                    // between rounds: take the last blocks, commit, then plan the next round
+                    round = None;
+                    while let Ok(ev) = rx.try_recv() {
+                        let e = slots.get(&(ev.k, ev.seed_ix));
+                        if e.is_none_or(|o| ev.block.width < o.width - 1e-9) {
+                            slots.insert((ev.k, ev.seed_ix), ev.block);
+                            dirty = true;
+                        }
+                    }
+                    if dirty {
+                        compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
+                        dirty = false;
+                        last_compose = Instant::now();
+                    }
+                    let rem = clock.remaining_to_jobs();
+                    if inc.n < inst.ub && !slots.is_empty() && rem >= 3.0 {
+                        // last round takes the remainder instead of leaving a stub
+                        let len = if rem < 1.5 * cfg.round_secs { rem } else { cfg.round_secs };
+                        let nt = inc.n + 1;
+                        let (ex, jobs) = plan_round(&inst, &cfg, &slots, nt, n_slots, len);
+                        let names: Vec<String> = jobs.iter().map(|j| format!("k{}s{}", j.key.0, j.key.1)).collect();
+                        eprintln!("kas: round {} t={:.1}s n={} target {} excess={:.2} mm{} len={:.0}s blocks={}", round_ix, clock.elapsed(), inc.n, nt, ex,
+                                  if ex > 0.06 * inst.l { " (hopeless >6%)" } else { "" }, len, names.join(","));
+                        let rs = Arc::new(AtomicBool::new(false));
+                        *round_stop.lock().unwrap() = rs.clone();
+                        round = Some((Instant::now() + Duration::from_secs_f64(len), nt));
+                        alive.fetch_add(jobs.len(), Ordering::SeqCst);
+                        for (i, j) in jobs.into_iter().enumerate() {
+                            let (i2, tx2, al, rs) = (inst.clone(), tx_b.clone(), alive.clone(), rs.clone());
+                            let (seed, verbose, rots) = (cfg.seed, cfg.verbose, cfg.rotations.clone());
+                            let jix = round_ix * 16 + i as u64;
+                            std::thread::spawn(move || run_warm(i2, j, w, clock, seed, jix, rs, tx2, al, verbose, rots));
+                        }
+                        round_ix += 1;
+                    }
+                }
+            }
+        }
         let all_done = alive.load(Ordering::SeqCst) == 0;
         if dirty && (last_compose.elapsed() >= Duration::from_millis(1500) || all_done || term) {
             compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
@@ -567,6 +740,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
         }
     }
     stop.store(true, Ordering::SeqCst);
+    round_stop.lock().unwrap().store(true, Ordering::SeqCst);
     // jobs obey `stop`/deadline; wait for them but never past the hard limit
     let hard_end = clock.start + clock.hard;
     while alive.load(Ordering::SeqCst) > 0 && Instant::now() < hard_end.saturating_sub_dur(Duration::from_millis(400)) {
@@ -581,6 +755,9 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     }
     if dirty {
         compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
+    }
+    if cfg.target && a_done {
+        eprintln!("kas: target summary n_A={} n_final={} excess(n_final+1)={:.2} mm rounds={}", n_a, inc.n, plan_excess(&inst, &cfg, &slots, inc.n + 1), round_ix);
     }
     eprintln!("kas: done n={}/{} source={} wall={:.2}s", inc.n, inst.ub, inc.source, clock.elapsed());
     finished.store(true, Ordering::SeqCst);
@@ -605,5 +782,33 @@ fn install_signals() {
     unsafe {
         libc::signal(libc::SIGTERM, on_term as extern "C" fn(libc::c_int) as libc::sighandler_t);
         libc::signal(libc::SIGINT, on_term as extern "C" fn(libc::c_int) as libc::sighandler_t);
+    }
+}
+
+#[cfg(test)]
+mod target_tests {
+    use super::*;
+
+    #[test]
+    fn target_slots_layout() {
+        let s = target_slots(4);
+        assert_eq!(s.len(), 4);
+        assert_eq!(s[1].len(), 2);
+        assert!((s[1][0].share + s[1][1].share - 1.0).abs() < 1e-9);
+        assert_eq!(target_slots(2).len(), 2);
+        assert_eq!(target_slots(20).len(), 8);
+    }
+
+    #[test]
+    fn assign_slots_spreads_by_weight() {
+        let w = [((2, 0), 6000.0), ((3, 0), 1500.0), ((1, 0), 500.0)];
+        let a = assign_slots(&w, 4);
+        assert_eq!(a.len(), 4);
+        assert_eq!(a.iter().filter(|k| **k == (2, 0)).count(), 2);
+        assert!(a.contains(&(3, 0)) && a.contains(&(1, 0)));
+        let a = assign_slots(&w, 2);
+        assert_eq!(a, vec![(2, 0), (3, 0)]);
+        assert_eq!(assign_slots(&w[..1], 4), vec![(2, 0); 4]);
+        assert!(assign_slots(&[], 4).is_empty());
     }
 }

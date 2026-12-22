@@ -66,3 +66,6 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## 2026-12-22 — V3-D13 threshold-targeted 300 s schedule: KILL
+- `--schedule target300` (phase A 40 %, then 30 s rounds warm-squeezing the cheapest n+1 plan, re-planned each round), 8 smallest-excess dev-50 sets, 300 s, seed 0, load 12-20: 0 gains / 1 loss (set_000583 9 -> 8) / 7 ties vs default; excess squeezed 24 -> 9 mm, 64 -> 11 mm but never crossed; 0 invalid. See research/exp_V3_D13_target_schedule.md.
