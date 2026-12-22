@@ -88,3 +88,7 @@ V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 s
 
 ## 2026-12-22 — V3-D6 lattice / double-lattice density (exact, no sparrow)
 - 110/122 loại của 10 set D1; khe 1 mm chính xác, kiểm chứng 40 vá lattice + 12 layout strip bằng mảnh gốc (min dist 1.002 mm, 52/52 hợp lệ). Trung vị theo set: rho_mix 0.836, sparrow-homog 0.796, lattice vô hạn (single/double tốt nhất) 0.926 (+0.090), strip Wd=600 0.662 (-0.174), Wd=6000 0.821 (-0.015). Quyết định: KILL type-column composer thuần lattice (tổn thất biên vô hạn->hữu hạn 0.06-0.17, mảnh lớn 0.10-0.28); trần vô hạn cao nên thử lattice lõi + lấp biên/warm start (H, chưa chạy). Doc: research/exp_V3_D6_lattice.md, issue #11.
+
+## 2026-12-22 — V3-D3 wall cost + periodic kill test (issue #7)
+- Step A (8 set dev50, blk k=1/2/4, T=30/60/120 s, 2 seed): median b 5.5 mm, median gain_periodic -0.1% (set rộng ~0, set hẹp UB>=36 3-5% nhưng nhiễu; k=4 xấu hơn k=2 ở 6/8 set).
+- Step B (P1 kill test, 16 set-k, equal compute, máy tải 9-20): median P/w early 1.0063, warm 1.0012 (ngưỡng GO 0.985) -> KILL. Chi tiết: research/exp_V3_D3_periodic.md; data results/bench/v3_d3/.
