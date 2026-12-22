@@ -39,18 +39,30 @@ struct Args {
     compact_time: f64,
     compact_method: kas_compose::SqueezeMethod,
     mode_compact: bool,
+    mode_recompress: bool,
+    window: Option<f64>,
+    rc_attempt: f64,
+    rc_then_lp: bool,
+    rc_step0: f64,
+    win_width: Option<f64>,
+    win_pitch: f64,
+    rc_widen: f64,
+    rc_sep: f64,
     layout: Option<PathBuf>,
     compact_mode: String,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, target: false, round_secs: 30.0, job_frac_set: false, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, mode_compact: false, layout: None, compact_mode: "full".into() };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, target: false, round_secs: 30.0, job_frac_set: false, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, mode_compact: false, mode_recompress: false, window: None, rc_attempt: 8.0, rc_then_lp: false, rc_step0: 10.0, win_width: None, win_pitch: 800.0, rc_widen: 3.0, rc_sep: 1.005, layout: None, compact_mode: "full".into() };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
         it.next();
     } else if it.peek().map(|s| s.as_str()) == Some("compact") {
         a.mode_compact = true;
+        it.next();
+    } else if it.peek().map(|s| s.as_str()) == Some("recompress") {
+        a.mode_recompress = true;
         it.next();
     }
     while let Some(k) = it.next() {
@@ -94,6 +106,14 @@ fn parse_args() -> Result<Args> {
             "--compact-slack" => a.compact_slack = val(&k)?.parse()?,
             "--compact-time" => a.compact_time = val(&k)?.parse()?,
             "--compact-method" => a.compact_method = val(&k)?.parse().map_err(|e: String| anyhow::anyhow!(e))?,
+            "--window" => a.window = Some(val(&k)?.parse()?),
+            "--attempt" => a.rc_attempt = val(&k)?.parse()?,
+            "--win-width" => a.win_width = Some(val(&k)?.parse()?),
+            "--win-pitch" => a.win_pitch = val(&k)?.parse()?,
+            "--sep" => a.rc_sep = val(&k)?.parse()?,
+            "--widen" => a.rc_widen = val(&k)?.parse()?,
+            "--step0" => a.rc_step0 = val(&k)?.parse()?,
+            "--then-lp" => a.rc_then_lp = true,
             "--layout" => a.layout = Some(val(&k)?.into()),
             "--compact-mode" => a.compact_mode = val(&k)?,
             "--no-safety" => {}
@@ -201,6 +221,47 @@ fn run_compact(a: &Args) -> Result<()> {
     Ok(())
 }
 
+/// `kas recompress --instance I --layout PLAN.json --out O.json --time S [--window MM] [--threads N] [--attempt S] [--then-lp]`
+/// (V3-D19): warm-start sparrow's separator on an assembled n-kit plan and shrink it to <= L.  Prints one JSON line.
+fn run_recompress(a: &Args) -> Result<()> {
+    use kas_blocks::recompress::{recompress_layout, RecompressOpts};
+    let inst = io::load_instance(a.instance.as_ref().context("--instance required")?)?;
+    let doc: serde_json::Value = io::parse_output_json(&std::fs::read(a.layout.as_ref().context("--layout required")?)?)?;
+    let (pls, errs) = validate::recover_placements(&inst, &doc);
+    anyhow::ensure!(errs.is_empty(), "layout does not parse: {:?}", errs.first());
+    let lay = kas_core::model::Layout { placements: pls };
+    let k = lay.n_sets() as u8;
+    let t0 = Instant::now();
+    let o = RecompressOpts { seed: a.seed, workers: a.threads.max(1), target_extent: inst.l, window: a.window, moving: a.win_width.map(|w| (w, a.win_pitch)), attempt_secs: a.rc_attempt,
+        total_secs: a.time, widen: a.rc_widen as f32, sep: a.rc_sep as f32, min_step: 0.05, step0: a.rc_step0 as f32, pool: None };
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let r = recompress_layout(&inst, &lay, k, &o, &stop)?;
+    let t_sep = t0.elapsed().as_secs_f64();
+    let mut out = r.layout.clone().unwrap_or_else(|| lay.clone());
+    let mut ext_after = r.extent_after.unwrap_or(r.extent_before);
+    let mut lp_info = serde_json::Value::Null;
+    if a.rc_then_lp && r.layout.is_some() && ext_after > inst.l {
+        let lpp = kas_compose::lp::LpParams { deadline: Some(Instant::now() + std::time::Duration::from_secs_f64(a.compact_time)), ..Default::default() };
+        let (l2, ls) = kas_compose::lp::lp_compact(&inst, &out, &lpp);
+        lp_info = serde_json::json!({"before": ls.extent_before, "after": ls.extent_after, "secs": ls.secs});
+        if ls.extent_after < ext_after {
+            ext_after = ls.extent_after;
+            out = l2;
+        }
+    }
+    let rep = validate::validate_layout(&inst, &out);
+    let codes: Vec<String> = rep.codes.iter().map(|c| format!("{c:?}")).collect();
+    io::write_atomic(a.output.as_ref().context("--out required")?, io::output_to_string(&inst, &out, 10).as_bytes())?;
+    println!(
+        "{}",
+        serde_json::json!({"k": k, "extent_before": r.extent_before, "excess_before": r.extent_before - inst.l, "extent_after": ext_after,
+            "excess_after": ext_after - inst.l, "gain_mm": r.extent_before - ext_after, "fits": ext_after <= inst.l, "valid": rep.valid, "n": rep.n,
+            "min_gap": rep.min_gap, "codes": codes, "init_ok": r.stats.init_ok, "attempts": r.stats.attempts, "successes": r.stats.successes,
+            "trace": r.stats.trace, "secs_sep": t_sep, "secs": t0.elapsed().as_secs_f64(), "lp": lp_info, "window": a.window})
+    );
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let t0 = Instant::now();
     let mut a = parse_args()?;
@@ -212,6 +273,9 @@ fn main() -> Result<()> {
     }
     if a.mode_compact {
         return run_compact(&a);
+    }
+    if a.mode_recompress {
+        return run_recompress(&a);
     }
     let (inp, outp) = (a.input.clone().context("--input required")?, a.output.clone().context("--output required")?);
     let inst = io::load_instance(&inp)?;

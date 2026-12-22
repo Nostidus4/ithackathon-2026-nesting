@@ -5,6 +5,7 @@
 //! (x shifted by -SEP, y by -SEP+YS) exactly like `experiments/sparrow_ref/convert.py` + `h3lib.sp_run`.
 
 pub mod convert;
+pub mod recompress;
 pub mod run;
 
 pub use run::{run_block, BlockResult, BlockSpec};
