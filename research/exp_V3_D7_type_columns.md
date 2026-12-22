@@ -39,7 +39,7 @@ Phân rã (xem `iter0.log`, ví dụ set_000041): mật độ vùng hữu hạn 
 | 000883 | 0.827 | 0.863 | 12 | 12 | 14 |
 | mean | 0.8208 | 0.8729 | | | |
 
-Kết luận: trần band layout (LP) = 0.873 trung bình, chưa tới ngưỡng 0.88 và còn thấp hơn mục tiêu 0.89. Số này là cận trên lạc quan (bỏ qua hao đầu cuối/seam), nên layout thực chỉ có thể thấp hơn; so với baseline chỉ hơn +0..+1 bộ trên 6/10 set, bằng ở 3 set, -1 ở set_000041. Không dựng layout đầy đủ.
+Kết luận: trần band layout (LP) = 0.873 trung bình, chưa tới ngưỡng 0.88 và còn thấp hơn mục tiêu 0.89. Số này là cận trên lạc quan (bỏ qua hao đầu cuối/seam), nên layout thực chỉ có thể thấp hơn; so với baseline chỉ hơn +1 bộ trên 5/10 set, bằng ở 4 set, -1 ở set_000041. Không dựng layout đầy đủ.
 
 ## Hạn chế và chưa kiểm chứng
 - Chưa có layout hợp lệ nào (iter0 vượt chiều dài), chưa có PNG; chưa chạy `kas validate`.
