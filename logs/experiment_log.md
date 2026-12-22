@@ -69,3 +69,6 @@
 
 ## V3-D9 engine settings at long budgets (interim, 2026-12-22)
 Block level, 6 dev50 sets x seeds 0,1, k=2, T=120 s, 2 workers. explore-frac 0.2/0.35: within noise; 0.7: about -0.5% width (CI excludes 0 but small, load-confounded); k=4 @240 s vs k=2 @120 s: see research/exp_V3_D9_engine_flags.md. Issue #15.
+
+## V3-D9 final (2026-12-23)
+poles_lo (KAS_POLES=32:0,8:0.8,4:0.9) replicates interleaved: pooled 24 pairs -1.09% width/kit [-1.68,-0.49], 17/24. simpl003 and samples_hi do not add on top; very-low poles no better; explore-frac, SIMD within noise; k=3@180 / k=4@240 about -1% per kit vs k=2@120 (sequential, load-confounded). Full-solver step not run (CPU cap). See research/exp_V3_D9_engine_flags.md.
