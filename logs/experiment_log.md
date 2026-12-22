@@ -66,3 +66,6 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## 2026-12-22 — V3-D5 bộ giải ngoài (PackingSolver) vs kas ở khâu nén khối (issue #9)
+- k=2, 6 bộ dev50, 60 s, 2 luồng, hợp lệ shapely 100%. PackingSolver LS-DT (tắt tree search, 2 workers): rộng PS/kas = 0.993 (seed 0), 0.998 (seed 1), 1.009 (4 góc); nhiễu seed của kas lên tới 3.7% nên hòa. PS 15 s ngang kas 60 s trên 4/6 bộ (1 seed). Toàn tấm k=n+1 100 s: PS không ra lời giải (3/3). Dunnock không chạy (chặn cài đặt). Chi tiết: research/exp_V3_D5_external_solvers.md.

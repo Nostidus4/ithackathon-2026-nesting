@@ -11,3 +11,5 @@
 | jagua-rs | (dependency) | MPL-2.0 | dependency của sparrow | |
 | pyclipper | 1.4.0 | MIT | harness/baselines | |
 | pytest, psutil | 9.2.0 / 7.2.2 | MIT / BSD-3 | test, đo RSS | |
+| PackingSolver (F. Fontan) | HEAD 22/12/2026 | MIT | external/packingsolver — chỉ benchmark V3-D5, không phân phối | build cmake; sửa 2 hằng số số luồng cục bộ; kéo theo boost, HiGHS, json... lúc build |
+| Dunnock | – | Apache-2.0 | không dùng (chưa cài) | chỉ tham khảo trong khảo sát V3-D5 |
