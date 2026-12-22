@@ -61,6 +61,13 @@ pub struct Config {
     pub compact_method: kas_compose::SqueezeMethod,
     /// cap on the total compaction time as a fraction of `time` (the final attempt is exempt)
     pub compact_frac: f64,
+    /// `--final-recompress`: near the end stop the block workers and shrink the best n+1 plan with sparrow's separator
+    /// (moving windows, all threads), then LP
+    pub final_recompress: bool,
+    /// seconds before the end at which the stage starts
+    pub recompress_time: f64,
+    /// only plans whose DP excess is at most this (mm) are used
+    pub recompress_slack: f64,
 }
 
 /// One block job: (k kits, seed index).
@@ -394,6 +401,122 @@ fn squeeze_and_commit(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, s
     });
 }
 
+/// `--final-recompress` (V3-INT): the final stage.  Workers are already stopped (all threads go to the separator).
+/// Takes the n+1 plan with the smallest DP excess (<= `recompress_slack`; within 10 mm prefer more blocks), assembles
+/// the raw plan, shrinks it with sparrow's separator in moving 800 mm windows, then LP once, and commits the result if
+/// it fits in L (exact checks in `commit`).  Panic-safe; returns false when the plan could not be loaded / nothing
+/// was attempted (the caller then falls back to the LP-only forced attempt).
+fn final_recompress(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) -> bool {
+    let end = clock.start + clock.hard.saturating_sub(Duration::from_millis(1500));
+    let avail = end.saturating_duration_since(Instant::now()).as_secs_f64();
+    if avail < 8.0 || slots.is_empty() {
+        return false;
+    }
+    let want = inc.n + 1;
+    let r = catch_unwind(AssertUnwindSafe(|| -> Option<(kas_core::model::Layout, f64, f64, f64)> {
+        // choose the plan: smallest excess, ties within 10 mm -> more blocks
+        let mut cands: Vec<(f64, usize, bool, Vec<usize>)> = vec![];
+        let mut libs = vec![];
+        for rot in if cfg.rot180 { vec![true, false] } else { vec![false] } {
+            let mut lib = Lib::new();
+            for (&(k, s), b) in slots {
+                lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), rot);
+            }
+            let r = lib.min_extent(inst.ub + 2);
+            if let Some(p) = r.get(want as usize).and_then(|p| p.as_ref()) {
+                if p.length - inst.l <= cfg.recompress_slack {
+                    cands.push((p.length - inst.l, p.seq.len(), rot, p.seq.clone()));
+                }
+            }
+            libs.push((rot, lib));
+        }
+        let best_ex = cands.iter().map(|c| c.0).fold(f64::INFINITY, f64::min);
+        let pick = cands.iter().filter(|c| c.0 <= best_ex + 10.0).max_by_key(|c| (c.1, std::cmp::Reverse((c.0 * 100.0) as i64)))?;
+        let lib = &libs.iter().find(|(r, _)| *r == pick.2)?.1;
+        let lay = lib.assemble_until(&pick.3, Some(end))?;
+        let (lo, hi) = kas_compose::layout_xrange(inst, &lay);
+        eprintln!("kas: [{:6.2}s] recompress: n={want} plan excess~{:.1} mm (assembled {:.1}), {} blocks, rot180={}", clock.elapsed(), pick.0, hi - inst.l, pick.1, pick.2);
+        if lo < -1e-6 {
+            return None;
+        }
+        if hi <= inst.l {
+            return Some((lay, hi - inst.l, hi - inst.l, hi - inst.l));
+        }
+        let avail = end.saturating_duration_since(Instant::now()).as_secs_f64();
+        let lp_secs = (0.15 * avail).clamp(5.0, 25.0);
+        let rc_secs = (avail - lp_secs - 5.0).max(1.0);
+        let k = lay.n_sets() as u8;
+        let o = kas_blocks::recompress::RecompressOpts {
+            seed: cfg.seed,
+            workers: cfg.threads.max(1),
+            target_extent: inst.l,
+            window: None,
+            moving: Some((800.0, 800.0)),
+            attempt_secs: 4.0,
+            total_secs: rc_secs,
+            widen: 3.0,
+            sep: 1.005,
+            min_step: 0.05,
+            step0: 4.0,
+            init_secs: Some(5.0),
+            abort_on_init_fail: true,
+            pool: None,
+        };
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let t0 = Instant::now();
+        let rc = kas_blocks::recompress::recompress_layout(inst, &lay, k, &o, &stop).ok()?;
+        let lay1 = rc.layout?;
+        let (lo1, hi1) = kas_compose::layout_xrange(inst, &lay1);
+        eprintln!("kas: recompress: sparrow excess {:.1} -> {:.1} mm in {:.1}s (attempts={} successes={})", hi - inst.l, hi1 - inst.l, t0.elapsed().as_secs_f64(), rc.stats.attempts, rc.stats.successes);
+        let mut best = (lay1.clone(), hi1);
+        if hi1 > inst.l && lo1 >= -1e-6 {
+            let lpp = kas_compose::lp::LpParams { stop_at: Some(inst.l - 0.01), deadline: Some(end), ..Default::default() };
+            let (l2, _) = kas_compose::lp::lp_compact(inst, &lay1, &lpp);
+            let (lo2, hi2) = kas_compose::layout_xrange(inst, &l2);
+            eprintln!("kas: recompress: LP excess {:.1} -> {:.1} mm", hi1 - inst.l, hi2 - inst.l);
+            if lo2 >= -1e-6 && hi2 < hi1 {
+                best = (l2, hi2);
+            }
+        }
+        Some((best.0, hi - inst.l, hi1 - inst.l, best.1 - inst.l))
+    }));
+    match r {
+        Ok(Some((lay, _b, _s, after))) => {
+            if after <= 0.0 && commit(inst, cfg, inc, &lay, "recompress", clock, None) {
+                eprintln!("kas: recompress committed n={}", inc.n);
+            } else {
+                eprintln!("kas: recompress: result does not fit / was rejected (excess {:.1} mm)", after);
+            }
+            true
+        }
+        Ok(None) => {
+            eprintln!("kas: recompress: plan unavailable or could not be loaded; falling back");
+            false
+        }
+        Err(_) => {
+            eprintln!("kas: recompress panicked (ignored)");
+            false
+        }
+    }
+}
+
+fn recompress_plan_exists(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Block>, want: u32) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        for rot in if cfg.rot180 { vec![true, false] } else { vec![false] } {
+            let mut lib = Lib::new();
+            for (&(k, s), b) in slots {
+                lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), rot);
+            }
+            let r = lib.min_extent(inst.ub + 2);
+            if r.get(want as usize).and_then(|p| p.as_ref()).is_some_and(|p| p.length - inst.l <= cfg.recompress_slack) {
+                return true;
+            }
+        }
+        false
+    }))
+    .unwrap_or(false)
+}
+
 /// End of the run: wait (until the compaction deadline) for a running background compaction and commit its result.
 fn finish_squeeze(inst: &Instance, cfg: &Config, inc: &mut Incumbent, clock: &Clock) {
     if let Some(rx) = inc.pending.take() {
@@ -644,6 +767,8 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     let mut b_started = false;
     let mut b_n = 0u32;
     let mut last_compose = Instant::now() - Duration::from_secs(10);
+    let mut rc_done = false;
+    let mut rc_next = Instant::now();
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(ev) => {
@@ -663,6 +788,41 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
             Err(RecvTimeoutError::Disconnected) => {}
         }
         let term = TERM.load(Ordering::Relaxed);
+        if cfg.final_recompress && !rc_done && Instant::now() >= rc_next && !term && inc.n < inst.ub && !slots.is_empty() && Instant::now() + Duration::from_secs_f64(cfg.recompress_time) >= clock.start + clock.hard.saturating_sub(Duration::from_millis(1500)) {
+            if !recompress_plan_exists(&inst, &cfg, &slots, inc.n + 1) {
+                eprintln!("kas: [{:6.2}s] recompress: no n={} plan within {:.0} mm now; stage not started, solver continues (re-checked every 3 s)", clock.elapsed(), inc.n + 1, cfg.recompress_slack);
+                rc_next = Instant::now() + Duration::from_secs(3);
+            } else {
+            rc_done = true;
+            inc.final_started = true; // the LP-only forced attempt is only the fallback of this stage
+            // stop the block workers (all threads go to the separator), then compose what they delivered
+            stop.store(true, Ordering::SeqCst);
+            let w_end = Instant::now() + Duration::from_secs(3);
+            while alive.load(Ordering::SeqCst) > 0 && Instant::now() < w_end {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            while let Ok(ev) = rx.try_recv() {
+                let e = slots.get(&(ev.k, ev.seed_ix));
+                if e.is_none_or(|o| ev.block.width < o.width - 1e-9) {
+                    slots.insert((ev.k, ev.seed_ix), ev.block);
+                }
+            }
+            if let Some(rxp) = inc.pending.take() {
+                // a background compaction still running: give it a few seconds, then go on without it
+                if let Ok(res) = rxp.recv_timeout(Duration::from_secs(3)) {
+                    commit_squeeze(&inst, &cfg, &mut inc, res, &clock);
+                }
+            }
+            compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
+            dirty = false;
+            if inc.n < inst.ub && !final_recompress(&inst, &cfg, &mut inc, &slots, &clock) {
+                // load failure: the existing LP-only forced attempt on the best n+1 plan
+                squeeze_and_commit(&inst, &cfg, &mut inc, &slots, &clock, true);
+            }
+            finish_squeeze(&inst, &cfg, &mut inc, &clock);
+            break;
+            }
+        }
         if cfg.final_compact {
             poll_squeeze(&inst, &cfg, &mut inc, &clock);
             // forced attempt on the best n+1 plan, started early enough to finish inside the job window
