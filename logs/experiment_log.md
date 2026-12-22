@@ -85,3 +85,6 @@ V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 s
 
 ## 2026-12-22 — V3-D7c: audit lattice đôi hữu hạn (issue #19)
 - D6 mật độ inf đúng (2A/cell trùng; cửa sổ 48000^2 -> -1.3%; min dist 1.004 mm đa giác gốc). Finite 6000x1500 một loại: 0.845 trung bình (62 loại), 3000x1500 0.805, 1500x1500 0.730 (D7 báo 0.649 do bandlay). Trần vùng: chỉ 595 t1, 621 t0 thắng 0.836; không set nào thêm 1 kit. Verdict: tổn thất biên có thật, không layout thật. Xem research/exp_V3_D7c_lattice_audit.md.
+
+## 2026-12-22 — V3-D6 lattice / double-lattice density (exact, no sparrow)
+- 110/122 loại của 10 set D1; khe 1 mm chính xác, kiểm chứng 40 vá lattice + 12 layout strip bằng mảnh gốc (min dist 1.002 mm, 52/52 hợp lệ). Trung vị theo set: rho_mix 0.836, sparrow-homog 0.796, lattice vô hạn (single/double tốt nhất) 0.926 (+0.090), strip Wd=600 0.662 (-0.174), Wd=6000 0.821 (-0.015). Quyết định: KILL type-column composer thuần lattice (tổn thất biên vô hạn->hữu hạn 0.06-0.17, mảnh lớn 0.10-0.28); trần vô hạn cao nên thử lattice lõi + lấp biên/warm start (H, chưa chạy). Doc: research/exp_V3_D6_lattice.md, issue #11.
