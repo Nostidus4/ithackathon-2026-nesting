@@ -98,3 +98,6 @@ V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 s
 
 ## V3-D10 (2026-12-22): wall-fitted column patterns + composer
 346 loại pattern cột (rho median 0.856, big types >=15% share ~0.83); composer thật trên 9 set dev50: n_new < n_base trên 9/9 (-1..-4), hợp lệ 2 validator; control blk thuần = baseline hoặc -1. Mất chính: lượng tử hóa cột cuối (~10% chiều dài). Chi tiết `research/exp_V3_D10_wall_fitted.md`, issue #23.
+
+## 2026-12-22 — V3-D13 threshold-targeted 300 s schedule: KILL
+- `--schedule target300` (phase A 40 %, then 30 s rounds warm-squeezing the cheapest n+1 plan, re-planned each round), 8 smallest-excess dev-50 sets, 300 s, seed 0, load 12-20: 0 gains / 1 loss (set_000583 9 -> 8) / 7 ties vs default; excess squeezed 24 -> 9 mm, 64 -> 11 mm but never crossed; 0 invalid. See research/exp_V3_D13_target_schedule.md.
