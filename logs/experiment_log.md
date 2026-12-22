@@ -66,3 +66,6 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## 2026-12-22 — V3-D2 chi phí mảnh nhỏ (issue #8, big-only k=2 probe, 10 set dev50, 40 s, 2 seed)
+- cost_small median 1%/3%/8% = +0.018/+0.069/+0.182 (share 0.032/0.105/0.204): mảnh nhỏ đi nhờ ~1/3. Hole-fill greedy (1 mm gap): implied/w_full median 0.990 (1%), 0.997 (3%) => KILL (ngưỡng GO 0.98). Chi tiết: research/exp_V3_D2_small_piece_cost.md.
