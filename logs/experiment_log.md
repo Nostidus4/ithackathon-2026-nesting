@@ -66,3 +66,6 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## V3-D9 engine settings at long budgets (interim, 2026-12-22)
+Block level, 6 dev50 sets x seeds 0,1, k=2, T=120 s, 2 workers. explore-frac 0.2/0.35: within noise; 0.7: about -0.5% width (CI excludes 0 but small, load-confounded); k=4 @240 s vs k=2 @120 s: see research/exp_V3_D9_engine_flags.md. Issue #15.

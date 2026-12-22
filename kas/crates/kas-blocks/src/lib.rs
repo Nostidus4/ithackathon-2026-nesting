@@ -7,7 +7,7 @@
 pub mod convert;
 pub mod run;
 
-pub use run::{run_block, BlockResult, BlockSpec};
+pub use run::{run_block, split_budget, BlockResult, BlockSpec};
 pub use sparrow::optimizer::{BlockItem, BlockLayout, RunStats};
 
 /// Minimum item separation handed to sparrow: 1.0 mm required + 0.005 mm f32 margin (convert.py `SEP`).

@@ -28,10 +28,19 @@ pub struct Config {
     pub rot180: bool,
     /// fraction of `--time` given to each block job (explore + compress, 50/50 as H3e)
     pub job_frac: f64,
+    /// WP3 `--explore-frac`: explore share of each phase-A block job (default 0.5)
+    pub explore_frac: f64,
     pub workers: Option<usize>,
     pub verbose: bool,
     /// phase A also runs fresh k=3 / k=4 blocks (replacing the second-seed k=1/k=2 jobs)
     pub k34: bool,
+    /// `--rounds R` (default 1): phase A runs R times in sequence (budget split evenly), round r uses seed index
+    /// `seed_ix + 10 r`; all rounds feed the same block library
+    pub rounds: usize,
+    /// `--kmax K` (default 4): largest block size of the default job order (only with `k34`). NOTE: kmax > 4 without
+    /// `--jobs` raises the slot count to kmax, i.e. kmax x workers threads (12 at T=8 for kmax 6 = oversubscribed);
+    /// for equal compute use an explicit `--jobs k2s0,k1s0,k5s0,k6s0` (any k up to 8)
+    pub kmax: u8,
     /// phase B: after phase A the remaining time warm-compresses the blocks that limit the next kit
     pub tail: bool,
     /// explicit phase-A job list (ablations), e.g. "k2s0,k1s0,k3s0,k4s0"
@@ -80,28 +89,65 @@ pub fn parse_jobs(s: &str) -> Result<Vec<(u8, u64)>> {
 }
 
 /// Slots run in parallel; the jobs of one slot run one after another.  Returns (workers per job, slots).
-pub fn plan_jobs(threads: usize, workers_override: Option<usize>, k34: bool, jobs: Option<&[(u8, u64)]>) -> (usize, Vec<Vec<JobPlan>>) {
+/// Default order for `--kmax != 4`: seeds 0..4, within a seed k = 2, 1, 3, 4, 5, .. kmax (kmax = 4 gives `ORDER_K34`).
+pub fn order_kmax(kmax: u8) -> Vec<(u8, u64)> {
+    let mut v = vec![];
+    for s in 0..4u64 {
+        for k in [2u8, 1, 3, 4].into_iter().chain(5..=kmax) {
+            if k <= kmax.max(1) {
+                v.push((k, s));
+            }
+        }
+    }
+    v
+}
+
+/// Seed-index offset between phase-A rounds (`--rounds`).
+pub const ROUND_SEED_STRIDE: u64 = 10;
+
+pub fn plan_jobs(threads: usize, workers_override: Option<usize>, k34: bool, jobs: Option<&[(u8, u64)]>, rounds: usize, kmax: u8) -> (usize, Vec<Vec<JobPlan>>) {
     let t = threads.max(1);
     let order: Vec<(u8, u64)> = match jobs {
         Some(j) => j.to_vec(),
-        None => (if k34 { ORDER_K34 } else { ORDER_BASE }).to_vec(),
+        None if !k34 => ORDER_BASE.to_vec(),
+        None if kmax == 4 => ORDER_K34.to_vec(),
+        None => order_kmax(kmax),
     };
     let mk = |&(k, s): &(u8, u64)| vec![JobPlan { k, seed_ix: s, share: 1.0 }];
-    if t == 1 && jobs.is_none() {
-        return (1, vec![vec![JobPlan { k: 1, seed_ix: 0, share: 0.4 }, JobPlan { k: 2, seed_ix: 0, share: 0.6 }]]);
+    let single = t == 1 && jobs.is_none();
+    let (w, mut slots): (usize, Vec<Vec<JobPlan>>) = if single {
+        (1, vec![vec![JobPlan { k: 1, seed_ix: 0, share: 0.4 }, JobPlan { k: 2, seed_ix: 0, share: 0.6 }]])
+    } else {
+        let (mut w, mut j) = if t >= 4 { (2, (t / 2).min(8)) } else { (1, 2) };
+        if t >= 4 && t < 8 {
+            j = (t / 2).max(2);
+        }
+        if let Some(wo) = workers_override {
+            w = wo.max(1);
+            j = (t / w).clamp(1, 8);
+        }
+        if jobs.is_none() && k34 && kmax > 4 && t >= 4 {
+            // one slot per k of the first seed (2,1,3,4,5,..): otherwise k5/k6 would never run at T = 8
+            j = j.max(kmax as usize).min(8);
+        }
+        if jobs.is_some() {
+            j = order.len();
+        }
+        (w, order.iter().take(j).map(mk).collect())
+    };
+    if rounds > 1 {
+        let r = rounds as f64;
+        for slot in slots.iter_mut() {
+            let base = slot.clone();
+            for jp in slot.iter_mut() {
+                jp.share /= r;
+            }
+            for round in 1..rounds as u64 {
+                slot.extend(base.iter().map(|jp| JobPlan { k: jp.k, seed_ix: jp.seed_ix + ROUND_SEED_STRIDE * round, share: jp.share / r }));
+            }
+        }
     }
-    let (mut w, mut j) = if t >= 4 { (2, (t / 2).min(8)) } else { (1, 2) };
-    if t >= 4 && t < 8 {
-        j = (t / 2).max(2);
-    }
-    if let Some(wo) = workers_override {
-        w = wo.max(1);
-        j = (t / w).clamp(1, 8);
-    }
-    if jobs.is_some() {
-        j = order.len();
-    }
-    (w, order.iter().take(j).map(mk).collect())
+    (w, slots)
 }
 
 struct Event {
@@ -115,7 +161,7 @@ fn inject_panic_target(k: u8, seed_ix: u64) -> bool {
 }
 
 fn run_slot(inst: Arc<Instance>, slot: Vec<JobPlan>, workers: usize, clock: Clock, job_total: f64, base_seed: u64,
-            stop: Arc<AtomicBool>, tx: Sender<Event>, alive: Arc<AtomicUsize>, verbose: bool, rotations: Option<Vec<f32>>) {
+            stop: Arc<AtomicBool>, tx: Sender<Event>, alive: Arc<AtomicUsize>, verbose: bool, rotations: Option<Vec<f32>>, explore_frac: f64) {
     let mut first = true;
     for jp in slot {
         let mut seed_try = 0u64;
@@ -132,8 +178,7 @@ fn run_slot(inst: Arc<Instance>, slot: Vec<JobPlan>, workers: usize, clock: Cloc
             if budget < 1.0 {
                 break;
             }
-            let expl = Duration::from_secs_f64(budget / 2.0);
-            let cmpr = Duration::from_secs_f64(budget - budget / 2.0);
+            let (expl, cmpr) = kas_blocks::split_budget(budget, explore_frac);
             let seed = base_seed * 1000 + jp.seed_ix + 100 * seed_try;
             let mut spec = BlockSpec::new(jp.k, seed, workers, expl, cmpr);
             spec.rotations = rotations.clone();
@@ -481,7 +526,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
         return Ok(());
     }
 
-    let (w, slots_plan) = plan_jobs(cfg.threads, cfg.workers, cfg.k34, cfg.jobs.as_deref());
+    let (w, slots_plan) = plan_jobs(cfg.threads, cfg.workers, cfg.k34, cfg.jobs.as_deref(), cfg.rounds.max(1), cfg.kmax);
     let n_slots = slots_plan.len();
     let job_total = (cfg.job_frac * clock.hard.as_secs_f64()).min(clock.hard.as_secs_f64() - clock.reserve.as_secs_f64() - 1.5).max(1.0);
     eprintln!("kas: plan w={} slots={} job_budget={:.1}s", w, slots_plan.len(), job_total);
@@ -492,7 +537,8 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     for slot in slots_plan {
         let (i2, st, tx2, al) = (inst.clone(), stop.clone(), tx.clone(), alive.clone());
         let (seed, verbose, rots) = (cfg.seed, cfg.verbose, cfg.rotations.clone());
-        handles.push(std::thread::spawn(move || run_slot(i2, slot, w, clock, job_total, seed, st, tx2, al, verbose, rots)));
+        let ef = cfg.explore_frac;
+        handles.push(std::thread::spawn(move || run_slot(i2, slot, w, clock, job_total, seed, st, tx2, al, verbose, rots, ef)));
     }
     let tx_b = tx.clone();
     drop(tx);

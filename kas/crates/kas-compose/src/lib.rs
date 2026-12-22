@@ -325,3 +325,6 @@ pub fn compose_best_until(lib: &mut Lib, inst: &Instance, l: f64, tries: usize, 
     }
     None
 }
+
+#[cfg(test)]
+mod tests;

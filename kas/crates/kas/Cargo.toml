@@ -19,3 +19,6 @@ anyhow.workspace = true
 
 [dev-dependencies]
 libc = "0.2"
+
+[features]
+simd = ["kas-blocks/simd"]

@@ -1,5 +1,5 @@
 //! Dev/test driver for kas-blocks:
-//!   blk batch --sets s1,s2 --k 1,2 --seeds 0,1,2 --t 20 --workers 2 --jobs 4 --out DIR [--no-split]
+//!   blk batch --sets s1,s2 --k 1,2 --seeds 0,1,2 --t 20 --workers 2 --jobs 4 --out DIR [--no-split] [--explore-frac 0.5]
 //!   blk kill  --set s --k 4 --after 3 --workers 2 --out DIR
 //! Output: DIR/results.jsonl, DIR/blocks/<key>.json ([[set,type,theta,tx,ty],..], normalised xmin=0, h3e format),
 //!         DIR/official/<key>.json (official output format, k complete kits, validate with nesting.validate).
@@ -51,6 +51,8 @@ fn batch(a: &[String]) -> Result<()> {
     let out = PathBuf::from(arg(a, "--out").unwrap());
     // `--rotations 0,180` / `0,90,180,270` / `free` (default): allowed piece angles in degrees (KAS experiment flag)
     let rots: Option<Vec<f32>> = arg(a, "--rotations").filter(|x| x != "free").map(|x| x.split(',').map(|v| v.trim().parse::<f64>().unwrap().rem_euclid(360.0) as f32).collect());
+    // `--explore-frac F` (WP3): explore share of T; absent = historical integer split t/2 (bit-identical default)
+    let explore_frac: Option<f64> = arg(a, "--explore-frac").map(|x| x.parse().unwrap());
     std::fs::create_dir_all(&out)?;
     let mut queue = vec![];
     for s in &sets { for &k in &ks { for &sd in seeds.iter() { queue.push((s.clone(), k, sd)); } } }
@@ -58,7 +60,7 @@ fn batch(a: &[String]) -> Result<()> {
     let next = Arc::new(AtomicUsize::new(0));
     let log = Arc::new(Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(out.join("results.jsonl"))?));
     let stop = Arc::new(AtomicBool::new(false));
-    let (e, c) = (t / 2, t - t / 2); // same split as experiments/h3e/blkrun.py
+    let (e, c) = match explore_frac { None => (Duration::from_secs(t / 2), Duration::from_secs(t - t / 2)), Some(f) => kas_blocks::split_budget(t as f64, f) }; // default: same split as experiments/h3e/blkrun.py
     let hs: Vec<_> = (0..jobs).map(|_| {
         let (queue, next, log, out, stop, rots) = (queue.clone(), next.clone(), log.clone(), out.clone(), stop.clone(), rots.clone());
         std::thread::spawn(move || -> Result<()> {
@@ -66,7 +68,7 @@ fn batch(a: &[String]) -> Result<()> {
                 let i = next.fetch_add(1, Ordering::SeqCst);
                 let Some((s, k, sd)) = queue.get(i).cloned() else { return Ok(()) };
                 let inst = load_instance(&PathBuf::from(format!("{TRAIN}/{s}.json")))?;
-                let mut spec = BlockSpec::new(k, sd, workers, Duration::from_secs(e), Duration::from_secs(c));
+                let mut spec = BlockSpec::new(k, sd, workers, e, c);
                 spec.rotations = rots.clone();
                 let t0 = Instant::now();
                 let r = run_block(&inst, &spec, &stop, None, None)?;
@@ -75,7 +77,7 @@ fn batch(a: &[String]) -> Result<()> {
                 let key = format!("{s}_k{k}_T{t}_s{sd}");
                 let t_found = r.trace.last().map(|x| x.0).unwrap_or(0.0);
                 let (width, nsets) = dump(&out, &key, &inst, k, sd, best, t_found)?;
-                let line = serde_json::json!({"set": s, "k": k, "T": t, "seed": sd, "workers": workers, "jobs": jobs,
+                let line = serde_json::json!({"set": s, "k": k, "T": t, "seed": sd, "workers": workers, "jobs": jobs, "explore_frac": explore_frac.unwrap_or(0.5),
                     "wall": wall, "width": width, "sp_width": best.strip_width, "n_sets": nsets,
                     "evals": r.stats.prof.evals, "moves": r.stats.prof.moves, "iters": r.stats.prof.n_iter,
                     "n_feas": r.stats.n_feasible, "t_last_improve": t_found, "trace": r.trace});

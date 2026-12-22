@@ -134,6 +134,20 @@ impl BlockSpec {
         c.cmpr_cfg.time_limit = self.compress;
         c.expl_cfg.separator_config.n_workers = self.n_workers.max(1);
         c.cmpr_cfg.separator_config.n_workers = self.n_workers.max(1);
+        // D9 experiment knobs (env vars; absent => unchanged defaults)
+        if let Ok(v) = std::env::var("KAS_SAMPLES") { // "container,focussed[,coord_descents]"
+            let p: Vec<usize> = v.split(',').map(|x| x.trim().parse().unwrap()).collect();
+            for sc in [&mut c.expl_cfg.separator_config.sample_config, &mut c.cmpr_cfg.separator_config.sample_config] {
+                sc.n_container_samples = p[0];
+                sc.n_focussed_samples = p[1];
+                if let Some(&cd) = p.get(2) { sc.n_coord_descents = cd; }
+            }
+        }
+        if let Ok(v) = std::env::var("KAS_POLES") { // "n:ratio,n:ratio,n:ratio"
+            let p: Vec<(usize, f32)> = v.split(',').map(|x| { let (a, b) = x.split_once(':').unwrap(); (a.trim().parse().unwrap(), b.trim().parse().unwrap()) }).collect();
+            c.cde_config.item_surrogate_config.n_pole_limits = [p[0], p[1], p[2]];
+        }
+        if let Ok(v) = std::env::var("KAS_SIMPL_TOL") { c.poly_simpl_tolerance = Some(v.parse().unwrap()); }
         c
     }
 }
