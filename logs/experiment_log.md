@@ -78,3 +78,7 @@
 
 ## 2026-12-22 — V3-D5 bộ giải ngoài (PackingSolver) vs kas ở khâu nén khối (issue #9)
 - k=2, 6 bộ dev50, 60 s, 2 luồng, hợp lệ shapely 100%. PackingSolver LS-DT (tắt tree search, 2 workers): rộng PS/kas = 0.993 (seed 0), 0.998 (seed 1), 1.009 (4 góc); nhiễu seed của kas lên tới 3.7% nên hòa. PS 15 s ngang kas 60 s trên 4/6 bộ (1 seed). Toàn tấm k=n+1 100 s: PS không ra lời giải (3/3). Dunnock không chạy (chặn cài đặt). Chi tiết: research/exp_V3_D5_external_solvers.md.
+
+## V3-D7 type-column composer (2026-12-22)
+Iter0 (cột full-height lattice D6 + dải blk): dài hơn 6000 mm 5-17% tại n_base trên 10 set (mật độ vùng 0.66-0.77). Trần band layout (LP column generation): mean 0.8729 vs base 0.8208; dừng trước khi dựng layout đầy đủ. Chi tiết: research/exp_V3_D7_type_columns.md, code experiments/v3_d7/.
+V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 set), phần band dài hơn LP 19-33% do đầu/cuối band (~|a| mỗi band mỗi section); single-type section mật độ TB 0.649 (2/60 loại >= 0.88); hybrid (595, 621) hoà/thua kit đủ. Portfolio = baseline (0.8208, 0/10/0).

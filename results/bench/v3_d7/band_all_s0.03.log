@@ -1,0 +1,21 @@
+set_000041 n 27 length 7049 (band 6523 vs LP 5481, strip 528 dens 0.818) ymax 1500
+set_000159 n 29 length 7214 (band 7076 vs LP 5646, strip 138 dens 0.789) ymax 1500
+set_000278 n 19 length 7464 (band 6953 vs LP 5221, strip 510 dens 0.865) ymax 1500
+set_000408 n 16 length 6342 (band 5713 vs LP 4829, strip 628 dens 0.748) ymax 1500
+set_000513 n 18 length 7107 (band 6906 vs LP 5561, strip 205 dens 0.740) ymax 1500
+set_000595 n 14 length 7015 (band 6810 vs LP 5487, strip 203 dens 0.839) ymax 1500
+set_000621 n 16 length 7172 (band 7004 vs LP 5343, strip 168 dens 0.854) ymax 1500
+set_000705 n 21 length 7283 (band 6980 vs LP 5264, strip 301 dens 0.849) ymax 1500
+set_000720 n 9 length 7170 (band 6988 vs LP 5053, strip 181 dens 0.835) ymax 1500
+Traceback (most recent call last):
+  File "/Users/mac/Documents/ITHackathon/.claude/worktrees/v3-d7/experiments/v3_d7/band_all.py", line 15, in <module>
+    inst, sol, st, res = compose_band(s, n, T=T, share_min=smin)
+                         ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Documents/ITHackathon/.claude/worktrees/v3-d7/experiments/v3_d7/bandlay.py", line 138, in compose_band
+    placed, polys, x_end, info, need = build_band_part(inst, d6, ltypes, n, kappa=kappa)
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Documents/ITHackathon/.claude/worktrees/v3-d7/experiments/v3_d7/bandlay.py", line 122, in build_band_part
+    dx = slide_left(polys, stack_polys)
+  File "/Users/mac/Documents/ITHackathon/.claude/worktrees/v3-d7/experiments/v3_d7/composer.py", line 151, in slide_left
+    Bx = min(b.bounds[0] for b in B_polys)
+ValueError: min() iterable argument is empty

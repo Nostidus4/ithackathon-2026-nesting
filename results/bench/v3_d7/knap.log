@@ -1,0 +1,41 @@
+set_000041 L_lat/kit 203.0 L_small/kit 19.3 -> util_ceiling_LP 0.8398  n_max(no end loss) 26  n_base 27 ub 32  configs 4
+     len/kit 94.6:  [(5, 1482, 17)] sumH 1482
+     len/kit 40.6:  [(4, 1370, 5), (9, 115, 1)] sumH 1485
+     len/kit 37.2:  [(7, 1277, 5), (9, 215, 2)] sumH 1492
+set_000159 L_lat/kit 194.7 L_small/kit 4.5 -> util_ceiling_LP 0.8831  n_max(no end loss) 30  n_base 29 ub 34  configs 7
+     len/kit 64.8:  [(4, 884, 5), (6, 614, 3)] sumH 1498
+     len/kit 41.6:  [(1, 1403, 8), (10, 92, 2)] sumH 1495
+     len/kit 26.8:  [(10, 200, 5), (11, 1300, 5)] sumH 1500
+set_000278 L_lat/kit 274.8 L_small/kit 28.0 -> util_ceiling_LP 0.9011  n_max(no end loss) 19  n_base 19 ub 21  configs 6
+     len/kit 60.9:  [(10, 1490, 3)] sumH 1490
+     len/kit 54.7:  [(1, 43, 2), (1, 106, 5), (3, 1351, 5)] sumH 1500
+     len/kit 48.0:  [(1, 64, 3), (1, 106, 5), (11, 1324, 5)] sumH 1494
+set_000408 L_lat/kit 301.8 L_small/kit 35.4 -> util_ceiling_LP 0.8775  n_max(no end loss) 17  n_base 16 ub 20  configs 5
+     len/kit 90.5:  [(8, 343, 1), (9, 37, 1), (9, 37, 1), (3, 1040, 4), (9, 37, 1)] sumH 1494
+     len/kit 68.8:  [(1, 1413, 6), (9, 37, 1), (9, 37, 1)] sumH 1487
+     len/kit 63.7:  [(3, 1288, 5), (9, 37, 1), (9, 147, 4)] sumH 1472
+set_000513 L_lat/kit 308.9 L_small/kit 10.2 -> util_ceiling_LP 0.8508  n_max(no end loss) 18  n_base 18 ub 22  configs 4
+     len/kit 117.5:  [(6, 1494, 6)] sumH 1494
+     len/kit 112.3:  [(3, 154, 1), (5, 1343, 4)] sumH 1497
+     len/kit 57.3:  [(3, 1456, 6)] sumH 1456
+set_000595 L_lat/kit 391.9 L_small/kit 14.7 -> util_ceiling_LP 0.8790  n_max(no end loss) 14  n_base 14 ub 16  configs 5
+     len/kit 118.2:  [(1, 43, 1), (1, 43, 1), (2, 1395, 4)] sumH 1481
+     len/kit 115.4:  [(7, 1497, 6)] sumH 1497
+     len/kit 105.8:  [(1, 43, 1), (1, 43, 1), (1, 43, 1), (5, 1368, 6)] sumH 1497
+set_000621 L_lat/kit 334.0 L_small/kit 10.8 -> util_ceiling_LP 0.8734  n_max(no end loss) 17  n_base 16 ub 19  configs 6
+     len/kit 103.5:  [(0, 173, 7), (3, 1326, 6)] sumH 1499
+     len/kit 91.7:  [(0, 131, 5), (4, 1368, 5)] sumH 1499
+     len/kit 70.5:  [(0, 88, 3), (5, 1405, 6)] sumH 1493
+set_000705 L_lat/kit 250.7 L_small/kit 14.7 -> util_ceiling_LP 0.8844  n_max(no end loss) 22  n_base 21 ub 25  configs 7
+     len/kit 85.5:  [(8, 1494, 7)] sumH 1494
+     len/kit 66.2:  [(0, 1417, 6), (1, 81, 5)] sumH 1498
+     len/kit 40.6:  [(1, 104, 7), (11, 1396, 5)] sumH 1500
+set_000720 L_lat/kit 561.4 L_small/kit 20.2 -> util_ceiling_LP 0.8771  n_max(no end loss) 10  n_base 9 ub 11  configs 11
+     len/kit 152.2:  [(0, 1365, 5), (6, 125, 1)] sumH 1490
+     len/kit 149.5:  [(5, 1262, 4), (6, 235, 2)] sumH 1497
+     len/kit 67.3:  [(8, 37, 1), (8, 73, 2), (12, 1388, 6)] sumH 1498
+set_000883 L_lat/kit 443.9 L_small/kit 35.5 -> util_ceiling_LP 0.8626  n_max(no end loss) 12  n_base 12 ub 14  configs 5
+     len/kit 225.9:  [(2, 129, 1), (12, 1355, 4)] sumH 1484
+     len/kit 109.2:  [(2, 129, 1), (4, 1351, 7)] sumH 1480
+     len/kit 55.2:  [(4, 219, 2), (10, 1278, 10)] sumH 1497
+mean base 0.8208 mean LP ceiling 0.8729
