@@ -69,3 +69,4 @@
 
 ## V3-D7 type-column composer (2026-12-22)
 Iter0 (cột full-height lattice D6 + dải blk): dài hơn 6000 mm 5-17% tại n_base trên 10 set (mật độ vùng 0.66-0.77). Trần band layout (LP column generation): mean 0.8729 vs base 0.8208; dừng trước khi dựng layout đầy đủ. Chi tiết: research/exp_V3_D7_type_columns.md, code experiments/v3_d7/.
+V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 set), phần band dài hơn LP 19-33% do đầu/cuối band (~|a| mỗi band mỗi section); single-type section mật độ TB 0.649 (2/60 loại >= 0.88); hybrid (595, 621) hoà/thua kit đủ. Portfolio = baseline (0.8208, 0/10/0).

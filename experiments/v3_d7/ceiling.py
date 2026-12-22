@@ -26,7 +26,7 @@ def band_table(Pv, A, lat, Hmax=H):
             for m in range(1, 60):
                 Hm = (m - 1) * dy + E
                 if Hm > Hmax: break
-                out.append(dict(m=m, H=Hm, rho=m * nper * A / (al * (Hm + GAPY)), rate=m * nper / al, a=name, flip=flip, phi=phi, nper=nper, dy=dy, E=E, alen=al))
+                out.append(dict(m=m, H=Hm, rho=m * nper * A / (al * (Hm + GAPY)), rate=m * nper / al, lat=lat, a=name, flip=flip, phi=phi, nper=nper, dy=dy, E=E, alen=al))
     return out
 
 

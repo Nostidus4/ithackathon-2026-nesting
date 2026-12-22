@@ -9,7 +9,7 @@ from ceiling import band_table, GAPY
 RHO_SMALL = 0.83
 
 
-def items_for(inst, d6, ltypes):
+def items_for(inst, d6, ltypes, Lsec=None, kappa=1.0):
     items = []   # (type, Heff, rate, meta)
     for t in ltypes:
         r = d6[t]; Pv = np.array(r['centered_vertices'])
@@ -17,7 +17,8 @@ def items_for(inst, d6, ltypes):
         its = []
         for lat in lats:
             for b in band_table(Pv, r['area'], lat):
-                its.append((int(math.ceil(b['H'] + GAPY)), b['rate'], b))
+                rr = b['rate'] * (max(0.0, 1 - kappa * b['alen'] / Lsec) if Lsec else 1.0)
+                if rr > 0: its.append((int(math.ceil(b['H'] + GAPY)), rr, b))
         # Pareto prune per type: for each Heff keep max rate, then drop dominated
         its.sort(key=lambda x: (x[0], -x[1]))
         keep, best = [], -1
@@ -47,9 +48,9 @@ def price(items, pi, Hmax=1500):
     return dp[Hmax], sel
 
 
-def lp_length(inst, d6, ltypes, q, A_small, rho_small=RHO_SMALL):
+def lp_length(inst, d6, ltypes, q, A_small, rho_small=RHO_SMALL, Lsec=None, kappa=1.0):
     """min total length per kit for lattice types via CG; returns (L_lat, configs[(len, [items])], resid_height_mean)"""
-    items = items_for(inst, d6, ltypes)
+    items = items_for(inst, d6, ltypes, Lsec, kappa)
     tix = {t: i for i, t in enumerate(ltypes)}
     # init: single-type configs
     configs = []
@@ -68,7 +69,7 @@ def lp_length(inst, d6, ltypes, q, A_small, rho_small=RHO_SMALL):
     x = res.x
     out = []
     for c, sel in enumerate(configs):
-        if x[c] > 1e-9: out.append((x[c], [(items[j][0], items[j][1], items[j][2], items[j][3]['m']) for j in sel]))
+        if x[c] > 1e-9: out.append((x[c], [(items[j][0], items[j][1], items[j][2], items[j][3]) for j in sel]))
     return res.fun, out
 
 
@@ -89,5 +90,5 @@ if __name__ == '__main__':
         U.append((base[s]['util'], util))
         print(s, 'L_lat/kit %.1f L_small/kit %.1f -> util_ceiling_LP %.4f  n_max(no end loss) %d  n_base %d ub %d  configs %d' % (Ll, Ls, util, nmax, base[s]['n'], base[s]['ub'], len(cfg)), flush=True)
         for x, sel in sorted(cfg, key=lambda z: -z[0])[:3]:
-            print('     len/kit %.1f: ' % x, [(t, h, m) for t, h, rate, m in sel], 'sumH', sum(h for t, h, r, m in sel))
+            print('     len/kit %.1f: ' % x, [(t, h, b['m']) for t, h, rate, b in sel], 'sumH', sum(h for t, h, r, m in sel))
     print('mean base %.4f mean LP ceiling %.4f' % (np.mean([u[0] for u in U]), np.mean([u[1] for u in U])))
