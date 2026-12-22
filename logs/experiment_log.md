@@ -101,3 +101,6 @@ V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 s
 
 ## 2026-12-22 — V3-D13 threshold-targeted 300 s schedule: KILL
 - `--schedule target300` (phase A 40 %, then 30 s rounds warm-squeezing the cheapest n+1 plan, re-planned each round), 8 smallest-excess dev-50 sets, 300 s, seed 0, load 12-20: 0 gains / 1 loss (set_000583 9 -> 8) / 7 ties vs default; excess squeezed 24 -> 9 mm, 64 -> 11 mm but never crossed; 0 invalid. See research/exp_V3_D13_target_schedule.md.
+
+## 2026-12-22 — V3-D15 final per-piece compaction (issue #32, branch algo/v3-d15-final-compact)
+- Offline on 50 dev-50 baseline layouts, used-length reduction mm (mean/median/max): x-push 14.6/14.1/37, full greedy (y shifts + rotations) 21.2/19.3/51, LP compaction (clarabel, convex parts, translation only) 54.6/47.6/126; all valid. Stage 2 (--time 100, 2 threads, 16 sets, paired): 16 ties, 0 kits gained (n+1 excess 69-274 mm at 2 threads). On 6 real n+1 plans LP gains 19-62 mm vs excess 78-119: 0 rescued; SLP with rotation broken (exact check rejects). KILL at this operating point; LP is the useful part, needs an 8-thread paired run. research/exp_V3_D15_final_compact.md

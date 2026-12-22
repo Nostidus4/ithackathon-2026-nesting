@@ -6,7 +6,7 @@ use anyhow::Result;
 use kas_blocks::convert::{from_sparrow, normalise_block, to_sparrow_layout, Block, BlockTag};
 use kas_blocks::strip_width_from_block_width;
 use kas_blocks::{run_block, BlockSpec};
-use kas_compose::{compose_best_until, Lib};
+use kas_compose::{compose_best_until, compose_squeeze_until, Lib, SqueezeParams};
 use kas_core::model::Instance;
 use kas_core::{fallback, io, safety};
 use std::collections::BTreeMap;
@@ -57,6 +57,13 @@ pub struct Config {
     pub target: bool,
     /// length of one phase-B round in seconds (`--round-secs`, target schedule only)
     pub round_secs: f64,
+    /// V3-D15 `--final-compact`: also assemble plans for more kits that are up to `compact_slack` mm too long and
+    /// squeeze them under L with a per-piece compaction (the existing path stays as the fallback)
+    pub final_compact: bool,
+    pub compact_slack: f64,
+    /// time cap (s) of one compaction
+    pub compact_time: f64,
+    pub compact_method: kas_compose::SqueezeMethod,
 }
 
 /// One block job: (k kits, seed index).
@@ -199,6 +206,8 @@ struct Incumbent {
     /// phase B (tail) has started; only used to label snapshots
     tail: bool,
     snaps: Option<Snapshots>,
+    /// V3-D15: fingerprints of the block libraries already squeezed (no repeated work on unchanged blocks)
+    squeezed: std::collections::HashSet<u64>,
 }
 
 /// `--snapshots` recorder.  All errors are swallowed (never affect the main output).
@@ -271,8 +280,69 @@ fn commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, lay: &kas_core::mo
     false
 }
 
-/// Compose from the current block slots; commit if better.  Returns the new incumbent n.
+/// Compose from the current block slots; commit if better; then (V3-D15, behind `--final-compact`) try to squeeze a
+/// plan for more kits under L by per-piece compaction.
 fn compose_and_commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) {
+    compose_and_commit_base(inst, cfg, inc, slots, clock);
+    if cfg.final_compact && inc.n < inst.ub && !slots.is_empty() {
+        squeeze_and_commit(inst, cfg, inc, slots, clock);
+    }
+}
+
+fn slots_fingerprint(slots: &BTreeMap<(u8, u64), Block>, n: u32) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    n.hash(&mut h);
+    for (k, b) in slots {
+        k.hash(&mut h);
+        b.width.to_bits().hash(&mut h);
+    }
+    h.finish()
+}
+
+fn squeeze_and_commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) {
+    if !inc.squeezed.insert(slots_fingerprint(slots, inc.n)) {
+        return;
+    }
+    let dl = clock.start + clock.hard.saturating_sub(Duration::from_millis(900));
+    let sp = SqueezeParams::new(cfg.compact_slack, cfg.compact_time, cfg.rotations.is_none(), cfg.compact_method);
+    for rot in if cfg.rot180 { vec![true, false] } else { vec![false] } {
+        if Instant::now() >= dl {
+            return;
+        }
+        let t0 = Instant::now();
+        let r = catch_unwind(AssertUnwindSafe(|| {
+            let mut lib = Lib::new();
+            for (&(k, s), b) in slots {
+                lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), rot);
+            }
+            let mut info = vec![];
+            let res = compose_squeeze_until(&mut lib, inst, inst.l, inc.n, &sp, Some(dl), &mut info);
+            let bi = res.as_ref().filter(|_| cfg.snapshots.is_some()).map(|(_, _, seq)| blocks_info(&lib, seq));
+            (res, info, bi)
+        }));
+        match r {
+            Ok((res, info, bi)) => {
+                for i in &info {
+                    eprintln!(
+                        "kas: compact n={} excess {:.2} -> {:.2} mm (sweeps={} rounds={} dy={} rot={} {:.2}s{})",
+                        i.n, i.excess_before, i.excess_after, i.stats.sweeps, i.stats.rounds, i.stats.dy_moves, i.stats.rot_moves, i.stats.secs,
+                        if i.stats.timed_out { " TIMEOUT" } else { "" }
+                    );
+                }
+                if let Some((lay, n, _)) = res {
+                    if n > inc.n && commit(inst, cfg, inc, &lay, if rot { "squeeze+rot180" } else { "squeeze" }, clock, bi) {
+                        eprintln!("kas: squeeze committed n={n} ({:.2}s)", t0.elapsed().as_secs_f64());
+                        return;
+                    }
+                }
+            }
+            Err(_) => eprintln!("kas: squeeze panicked (ignored)"),
+        }
+    }
+}
+
+fn compose_and_commit_base(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) {
     let dl = clock.start + clock.hard.saturating_sub(Duration::from_millis(600));
     if slots.is_empty() {
         return;
@@ -539,7 +609,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     let fb = fallback::shelf_layout_rot(&inst, allowed_rad.as_deref());
     let fin = safety::finalize_layout(&inst, &fb, cfg.seed);
     io::write_atomic(&cfg.output, fin.text.as_bytes())?;
-    let mut inc = Incumbent { n: fin.report.n, source: "fallback".into(), tail: false, snaps: Snapshots::new(&cfg) };
+    let mut inc = Incumbent { n: fin.report.n, source: "fallback".into(), tail: false, snaps: Snapshots::new(&cfg), squeezed: Default::default() };
     if let Some(sn) = inc.snaps.as_mut() {
         sn.record(clock.elapsed(), fin.report.n, "fallback", &fin.text, None);
     }

@@ -7,6 +7,10 @@ use kas_core::geom::{bbox, bbox_dist, exact_polygon_distance};
 use kas_core::model::{materialise_proxy as materialise, Instance, Layout, Placement, P2};
 use std::collections::HashMap;
 
+pub mod compact;
+pub mod lp;
+pub mod slp;
+
 pub const GAP: f64 = 1.0;
 /// target distance of the slide (h3lib `slide_left` default `GAP + 0.003`)
 pub const TARGET: f64 = GAP + 0.003;
@@ -321,6 +325,143 @@ pub fn compose_best_until(lib: &mut Lib, inst: &Instance, l: f64, tries: usize, 
         cnt += 1;
         if cnt >= tries {
             break;
+        }
+    }
+    None
+}
+
+/// V3-D15 (`--final-compact`): parameters of the squeeze step.
+#[derive(Clone, Debug)]
+pub struct SqueezeParams {
+    /// plans for more kits whose DP length exceeds `l` by at most this (mm) are assembled and compacted
+    pub slack: f64,
+    /// maximum number of plans tried per call
+    pub tries: usize,
+    pub compact: compact::CompactParams,
+    pub allow_rot: bool,
+    /// time cap (seconds) of one compaction
+    pub budget: f64,
+    pub method: SqueezeMethod,
+}
+
+/// Which compaction `compose_squeeze_until` applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SqueezeMethod {
+    /// greedy per-piece moves (`compact::compact`, full move set)
+    Greedy,
+    /// iterated LP (`lp::lp_compact`)
+    Lp,
+    /// LP, then greedy moves if still too long
+    LpGreedy,
+    /// sequential LP, translation only
+    Slp,
+    /// sequential LP with rotation
+    SlpRot,
+}
+
+impl std::str::FromStr for SqueezeMethod {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s {
+            "greedy" => Ok(Self::Greedy),
+            "lp" => Ok(Self::Lp),
+            "lp+greedy" => Ok(Self::LpGreedy),
+            "slp" => Ok(Self::Slp),
+            "slp-rot" => Ok(Self::SlpRot),
+            o => Err(format!("unknown compact method {o} (greedy | lp | lp+greedy)")),
+        }
+    }
+}
+
+impl SqueezeParams {
+    pub fn new(slack: f64, budget: f64, allow_rot: bool, method: SqueezeMethod) -> SqueezeParams {
+        SqueezeParams { slack, tries: 2, compact: compact::CompactParams::full(), allow_rot, budget, method }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SqueezeInfo {
+    pub n: u32,
+    /// real assembled extent minus `l` before / after compaction (mm)
+    pub excess_before: f64,
+    pub excess_after: f64,
+    pub stats: compact::CompactStats,
+}
+
+/// Plans for `n > min_n` kits (up to `slack` mm too long) are assembled and compacted; the first one whose compacted
+/// extent is <= `l` is returned (largest n first).  Never returns a layout that does not fit.  `info` collects one
+/// entry per attempted compaction (also failed ones).
+pub fn compose_squeeze_until(
+    lib: &mut Lib,
+    inst: &Instance,
+    l: f64,
+    min_n: u32,
+    sp: &SqueezeParams,
+    deadline: Option<std::time::Instant>,
+    info: &mut Vec<SqueezeInfo>,
+) -> Option<(Layout, u32, Vec<usize>)> {
+    let kmax = inst.ub + 2;
+    let r = lib.min_extent(kmax);
+    let mut tried = 0;
+    for k in ((min_n as usize + 1)..=kmax as usize).rev() {
+        let Some(p) = r[k].as_ref().filter(|p| p.length <= l + sp.slack) else { continue };
+        if tried >= sp.tries {
+            break;
+        }
+        tried += 1;
+        let lay = lib.assemble_until(&p.seq, deadline)?;
+        let (lo, hi) = layout_xrange(inst, &lay);
+        if lo < -1e-6 {
+            continue;
+        }
+        if hi <= l {
+            info.push(SqueezeInfo { n: p.n, excess_before: hi - l, excess_after: hi - l, ..Default::default() });
+            return Some((lay, p.n, p.seq.clone()));
+        }
+        if hi > l + 1.5 * sp.slack {
+            continue;
+        }
+        if let Ok(dir) = std::env::var("KAS_DUMP_PLAN") {
+            // measurement hook: the assembled (not yet compacted) plan, for offline method comparison
+            let name = format!("{}_n{}_ex{:.1}_{}.json", inst.name, p.n, hi - l, info.len());
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(std::path::Path::new(&dir).join(name), kas_core::io::output_to_string(inst, &lay, 10));
+        }
+        let mut cp = sp.compact.clone();
+        cp.stop_at = Some(l - 0.01);
+        let dl = std::time::Instant::now() + std::time::Duration::from_secs_f64(sp.budget);
+        cp.deadline = Some(deadline.map_or(dl, |d| d.min(dl)));
+        let t_c = std::time::Instant::now();
+        let (mut out, mut stats) = (lay.clone(), compact::CompactStats::default());
+        if matches!(sp.method, SqueezeMethod::Lp | SqueezeMethod::LpGreedy) {
+            let lpp = lp::LpParams { stop_at: cp.stop_at, deadline: cp.deadline, ..Default::default() };
+            let (o, ls) = lp::lp_compact(inst, &lay, &lpp);
+            out = o;
+            stats = compact::CompactStats { extent_before: ls.extent_before, extent_after: ls.extent_after, sweeps: ls.iters, timed_out: ls.timed_out, ..Default::default() };
+        }
+        if matches!(sp.method, SqueezeMethod::Slp | SqueezeMethod::SlpRot) {
+            let mut sparams = slp::SlpParams::new(sp.method == SqueezeMethod::SlpRot);
+            sparams.stop_at = cp.stop_at;
+            sparams.deadline = cp.deadline;
+            let (o, ss) = slp::slp_compact(inst, &lay, &sparams);
+            out = o;
+            stats = compact::CompactStats { extent_before: ss.extent_before, extent_after: ss.extent_after, sweeps: ss.iters, timed_out: ss.timed_out, ..Default::default() };
+        }
+        if matches!(sp.method, SqueezeMethod::Greedy | SqueezeMethod::LpGreedy) && layout_xrange(inst, &out).1 > l {
+            let (o, gs) = compact::compact(inst, &out, &cp, sp.allow_rot);
+            let (b, it) = (stats.extent_before, stats.sweeps);
+            out = o;
+            stats = gs;
+            if sp.method == SqueezeMethod::LpGreedy {
+                stats.extent_before = b;
+                stats.sweeps += it;
+            }
+        }
+        stats.secs = t_c.elapsed().as_secs_f64();
+        let (lo2, hi2) = layout_xrange(inst, &out);
+        info.push(SqueezeInfo { n: p.n, excess_before: hi - l, excess_after: hi2 - l, stats });
+        if hi2 <= l && lo2 >= -1e-6 {
+            return Some((out, p.n, p.seq.clone()));
         }
     }
     None

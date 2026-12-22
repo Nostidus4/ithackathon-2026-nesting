@@ -9,3 +9,4 @@ license.workspace = true
 kas-core = { path = "../kas-core" }
 kas-blocks = { path = "../kas-blocks" }
 anyhow.workspace = true
+clarabel = "0.11"
