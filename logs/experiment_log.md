@@ -66,3 +66,6 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## V3-D10 (2026-12-22): wall-fitted column patterns + composer
+346 loại pattern cột (rho median 0.856, big types >=15% share ~0.83); composer thật trên 9 set dev50: n_new < n_base trên 9/9 (-1..-4), hợp lệ 2 validator; control blk thuần = baseline hoặc -1. Mất chính: lượng tử hóa cột cuối (~10% chiều dài). Chi tiết `research/exp_V3_D10_wall_fitted.md`, issue #23.

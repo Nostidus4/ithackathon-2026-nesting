@@ -193,8 +193,13 @@ def validate(s, path):
     return kj, r2.stdout.strip() or r2.stderr[-300:]
 
 
+TAG = 'x'
+
+
 def main():
     s = sys.argv[1]; thr = float(sys.argv[2])
+    global TAG
+    TAG = ('g%d' % round(-thr * 100)) if thr < 0 else 't%d' % round(thr * 100)
     t = int(sys.argv[sys.argv.index('--t') + 1]) if '--t' in sys.argv else 60
     ks = [int(x) for x in (sys.argv[sys.argv.index('--ks') + 1] if '--ks' in sys.argv else '2,3,4').split(',')]
     inst = load_inst(s)
@@ -204,14 +209,25 @@ def main():
         r = json.loads(l)
         if r['set'] == s and r.get('info') and r.get('verified'):
             ph[r['idx']] = r
-    col_idx = [i for i, r in ph.items() if r['rho'] >= thr]
+    base0 = {b['set']: b for b in json.load(open(R + 'results/dataset_analysis/dev50.json'))['baseline']}[s]
+    if thr < 0:   # gain mode: type becomes a column region only if its region is shorter than N*A/(rho_rem*W) by > 20 mm at n_base+1
+        col_idx = []
+        for i, r in ph.items():
+            N = (base0['n'] + 1) * pieces[i][1]
+            reg = gen_region(pieces[i][2], r['info'], N)
+            g = N * pieces[i][2].area / (-thr * W) - extent(reg)
+            print('gain', pieces[i][0], round(r['rho'], 3), round(g), flush=True)
+            if g > 20:
+                col_idx.append(i)
+    else:
+        col_idx = [i for i, r in ph.items() if r['rho'] >= thr]
     rem_idx = [i for i in range(len(pieces)) if i not in col_idx]
     base = {b['set']: b for b in json.load(open(R + 'results/dataset_analysis/dev50.json'))['baseline']}[s]
     print(s, 'col types', [(pieces[i][0], round(ph[i]['rho'], 3)) for i in col_idx], 'rem', len(rem_idx), flush=True)
     blocks = {}
     name = None
     if rem_idx:
-        name = make_rem_instance(s, rem_idx, f't{int(thr*100)}')
+        name = make_rem_instance(s, rem_idx, TAG)
         try:
             blocks = run_blk(name, ks, t)
         finally:
@@ -267,7 +283,7 @@ def main():
         print('no feasible n'); return
     n, total, items, perm, rts, seq = best
     os.makedirs(OUTD + 'out', exist_ok=True)
-    path = OUTD + f'out/{s}_t{int(thr*100)}.json'
+    path = OUTD + f'out/{s}_{TAG}.json'
     write_output(inst, items, path)
     kj, pj = validate(s, path)
     res = dict(set=s, thr=thr, n_new=n, n_base=base['n'], ub=ub, length=total, col=[pieces[col_idx[j]][0] for j in perm], rots=list(rts), blocks=seq,
