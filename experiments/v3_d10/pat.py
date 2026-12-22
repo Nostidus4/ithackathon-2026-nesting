@@ -186,13 +186,13 @@ def search_type(p, Wb=1500.0, angles=None, phis=(None, 0, 45, 90, 135, 180, 225,
             r, info = run(th, phi, 0)  # proxy: same + rot180 s=0 only
             if info:
                 res.append((r, th, phi))
-    res.sort(reverse=True)
+    res.sort(key=lambda x: -x[0])
     # second stage: top 50 proxies get 3 shifts
     res2 = []
     for r, th, phi in res[:50]:
         r2, info = run(th, phi, 3)
         res2.append((max(r, r2), th, phi))
-    res = sorted(res2, reverse=True)
+    res = sorted(res2, key=lambda x: -x[0])
     top = []
     seen = set()
     for r, th, phi in res:

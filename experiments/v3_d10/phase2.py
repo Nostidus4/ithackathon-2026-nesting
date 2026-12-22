@@ -247,7 +247,8 @@ def main():
             regs.append((pieces[i][0], None))
         # polys of comp in order of concatenation: region j has len N_j pieces
         off = 0
-        for j, i in enumerate(perm):
+        for j, pj in enumerate(perm):
+            i = col_idx[pj]
             Nj = n * pieces[i][1]
             for q in comp[off:off + Nj]:
                 items.append((pieces[i][0], q))
@@ -269,7 +270,7 @@ def main():
     path = OUTD + f'out/{s}_t{int(thr*100)}.json'
     write_output(inst, items, path)
     kj, pj = validate(s, path)
-    res = dict(set=s, thr=thr, n_new=n, n_base=base['n'], ub=ub, length=total, col=[pieces[i][0] for i in perm], rots=list(rts), blocks=seq,
+    res = dict(set=s, thr=thr, n_new=n, n_base=base['n'], ub=ub, length=total, col=[pieces[col_idx[j]][0] for j in perm], rots=list(rts), blocks=seq,
                kas=kj, py=pj, A=base['A'], util_new=n * base['A'] / (L * W), util_base=base['util'])
     print(json.dumps(res), flush=True)
     open(OUTD + 'phase2.jsonl', 'a').write(json.dumps(res) + '\n')
