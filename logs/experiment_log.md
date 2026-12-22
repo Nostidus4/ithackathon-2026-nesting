@@ -92,3 +92,6 @@ V3-D7 tiếp: layout band thật từ LP: dài/6000 = 1.05-1.25 ở n_base (10 s
 ## 2026-12-22 — V3-D3 wall cost + periodic kill test (issue #7)
 - Step A (8 set dev50, blk k=1/2/4, T=30/60/120 s, 2 seed): median b 5.5 mm, median gain_periodic -0.1% (set rộng ~0, set hẹp UB>=36 3-5% nhưng nhiễu; k=4 xấu hơn k=2 ở 6/8 set).
 - Step B (P1 kill test, 16 set-k, equal compute, máy tải 9-20): median P/w early 1.0063, warm 1.0012 (ngưỡng GO 0.985) -> KILL. Chi tiết: research/exp_V3_D3_periodic.md; data results/bench/v3_d3/.
+
+## V3-D3b: k lớn (8,12) cho set kit nhỏ (issue #16)
+4 set (196, 801, 295, 400), seed 0, eq-compute và eq-wall 240 s. Median width/kit vs k=2 ở eq-wall: k4 0.997, k8 0.998, k12 1.008; không đạt ngưỡng -2%. Kết luận: không đổi kmax. Chi tiết: research/exp_V3_D3b_large_k.md.
