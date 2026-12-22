@@ -66,3 +66,6 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## 2026-12-22 — V3-D6 lattice / double-lattice density (exact, no sparrow)
+- 110/122 loại của 10 set D1; khe 1 mm chính xác, kiểm chứng 40 vá lattice + 12 layout strip bằng mảnh gốc (min dist 1.002 mm, 52/52 hợp lệ). Trung vị theo set: rho_mix 0.836, sparrow-homog 0.796, lattice vô hạn (single/double tốt nhất) 0.926 (+0.090), strip Wd=600 0.662 (-0.174), Wd=6000 0.821 (-0.015). Quyết định: KILL type-column composer thuần lattice (tổn thất biên vô hạn->hữu hạn 0.06-0.17, mảnh lớn 0.10-0.28); trần vô hạn cao nên thử lattice lõi + lấp biên/warm start (H, chưa chạy). Doc: research/exp_V3_D6_lattice.md, issue #11.
