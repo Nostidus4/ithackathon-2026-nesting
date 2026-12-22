@@ -6,7 +6,7 @@ use anyhow::Result;
 use kas_blocks::convert::{from_sparrow, normalise_block, to_sparrow_layout, Block, BlockTag};
 use kas_blocks::strip_width_from_block_width;
 use kas_blocks::{run_block, BlockSpec};
-use kas_compose::{compose_best_until, compose_squeeze_until, Lib, SqueezeParams};
+use kas_compose::{compose_best_until, compose_squeeze_until, Lib, SqueezeMemo, SqueezeParams};
 use kas_core::model::Instance;
 use kas_core::{fallback, io, safety};
 use std::collections::BTreeMap;
@@ -59,6 +59,8 @@ pub struct Config {
     /// time cap (s) of one compaction
     pub compact_time: f64,
     pub compact_method: kas_compose::SqueezeMethod,
+    /// cap on the total compaction time as a fraction of `time` (the final attempt is exempt)
+    pub compact_frac: f64,
 }
 
 /// One block job: (k kits, seed index).
@@ -203,7 +205,15 @@ struct Incumbent {
     snaps: Option<Snapshots>,
     /// V3-D15: fingerprints of the block libraries already squeezed (no repeated work on unchanged blocks)
     squeezed: std::collections::HashSet<u64>,
+    /// `--final-compact` policy state (memo, gains per n, time cap), shared with the background compaction thread
+    memo: Arc<std::sync::Mutex<SqueezeMemo>>,
+    /// background compaction in flight: delivers (layout, n, rot180 used, snapshot info)
+    pending: Option<std::sync::mpsc::Receiver<Option<SqueezeResult>>>,
+    /// the forced end-of-tail attempt has been launched
+    final_started: bool,
 }
+
+type SqueezeResult = (kas_core::model::Layout, u32, bool, Option<serde_json::Value>);
 
 /// `--snapshots` recorder.  All errors are swallowed (never affect the main output).
 struct Snapshots {
@@ -277,10 +287,34 @@ fn commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, lay: &kas_core::mo
 
 /// Compose from the current block slots; commit if better; then (V3-D15, behind `--final-compact`) try to squeeze a
 /// plan for more kits under L by per-piece compaction.
-fn compose_and_commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) {
+fn compose_and_commit(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) {
     compose_and_commit_base(inst, cfg, inc, slots, clock);
-    if cfg.final_compact && inc.n < inst.ub && !slots.is_empty() {
-        squeeze_and_commit(inst, cfg, inc, slots, clock);
+    if cfg.final_compact {
+        poll_squeeze(inst, cfg, inc, clock);
+        if inc.n < inst.ub && !slots.is_empty() {
+            squeeze_and_commit(inst, cfg, inc, slots, clock, false);
+        }
+    }
+}
+
+/// Commit the result of the background compaction if it has finished.
+fn poll_squeeze(inst: &Instance, cfg: &Config, inc: &mut Incumbent, clock: &Clock) {
+    let Some(rx) = inc.pending.as_ref() else { return };
+    match rx.try_recv() {
+        Ok(res) => {
+            inc.pending = None;
+            commit_squeeze(inst, cfg, inc, res, clock);
+        }
+        Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        Err(_) => inc.pending = None,
+    }
+}
+
+fn commit_squeeze(inst: &Instance, cfg: &Config, inc: &mut Incumbent, res: Option<SqueezeResult>, clock: &Clock) {
+    if let Some((lay, n, rot, bi)) = res {
+        if n > inc.n && commit(inst, cfg, inc, &lay, if rot { "squeeze+rot180" } else { "squeeze" }, clock, bi) {
+            eprintln!("kas: squeeze committed n={n}");
+        }
     }
 }
 
@@ -295,46 +329,84 @@ fn slots_fingerprint(slots: &BTreeMap<(u8, u64), Block>, n: u32) -> u64 {
     h.finish()
 }
 
-fn squeeze_and_commit(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) {
-    if !inc.squeezed.insert(slots_fingerprint(slots, inc.n)) {
-        return;
-    }
+fn squeeze_and_commit(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock, force: bool) {
     let dl = clock.start + clock.hard.saturating_sub(Duration::from_millis(900));
-    let sp = SqueezeParams::new(cfg.compact_slack, cfg.compact_time, cfg.rotations.is_none(), cfg.compact_method);
-    for rot in if cfg.rot180 { vec![true, false] } else { vec![false] } {
-        if Instant::now() >= dl {
-            return;
+    let mut sp = SqueezeParams::new(cfg.compact_slack, cfg.compact_time, cfg.rotations.is_none(), cfg.compact_method);
+    let (rot180, want_bi, n_now) = (cfg.rot180, cfg.snapshots.is_some(), inc.n);
+    let fp = slots_fingerprint(slots, inc.n);
+    let slots = slots.clone();
+    let memo = inc.memo.clone();
+    let inst2 = inst.clone();
+    let mut job = move |force: bool| -> Option<SqueezeResult> {
+        let mut m = memo.lock().unwrap_or_else(|e| e.into_inner());
+        m.force = force;
+        if force {
+            sp.tries = 1;
         }
         let t0 = Instant::now();
-        let r = catch_unwind(AssertUnwindSafe(|| {
-            let mut lib = Lib::new();
-            for (&(k, s), b) in slots {
-                lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), rot);
+        for rot in if rot180 { vec![true, false] } else { vec![false] } {
+            if Instant::now() >= dl {
+                return None;
             }
-            let mut info = vec![];
-            let res = compose_squeeze_until(&mut lib, inst, inst.l, inc.n, &sp, Some(dl), &mut info);
-            let bi = res.as_ref().filter(|_| cfg.snapshots.is_some()).map(|(_, _, seq)| blocks_info(&lib, seq));
-            (res, info, bi)
-        }));
-        match r {
-            Ok((res, info, bi)) => {
-                for i in &info {
-                    eprintln!(
-                        "kas: compact n={} excess {:.2} -> {:.2} mm (sweeps={} rounds={} dy={} rot={} {:.2}s{})",
-                        i.n, i.excess_before, i.excess_after, i.stats.sweeps, i.stats.rounds, i.stats.dy_moves, i.stats.rot_moves, i.stats.secs,
-                        if i.stats.timed_out { " TIMEOUT" } else { "" }
-                    );
+            let r = catch_unwind(AssertUnwindSafe(|| {
+                let mut lib = Lib::new();
+                for (&(k, s), b) in &slots {
+                    lib.add_with_rot(&inst2, &format!("k{k}s{s}"), b.clone(), rot);
                 }
-                if let Some((lay, n, _)) = res {
-                    if n > inc.n && commit(inst, cfg, inc, &lay, if rot { "squeeze+rot180" } else { "squeeze" }, clock, bi) {
-                        eprintln!("kas: squeeze committed n={n} ({:.2}s)", t0.elapsed().as_secs_f64());
-                        return;
+                let mut info = vec![];
+                let res = compose_squeeze_until(&mut lib, &inst2, inst2.l, n_now, &sp, Some(dl), &mut info, Some(&mut *m));
+                let bi = res.as_ref().filter(|_| want_bi).map(|(_, _, seq)| blocks_info(&lib, seq));
+                (res, info, bi)
+            }));
+            match r {
+                Ok((res, info, bi)) => {
+                    for i in &info {
+                        eprintln!(
+                            "kas: compact n={} excess {:.2} -> {:.2} mm (sweeps={} rounds={} dy={} rot={} {:.2}s{})",
+                            i.n, i.excess_before, i.excess_after, i.stats.sweeps, i.stats.rounds, i.stats.dy_moves, i.stats.rot_moves, i.stats.secs,
+                            if i.stats.timed_out { " TIMEOUT" } else { "" }
+                        );
+                    }
+                    if let Some((lay, n, _)) = res {
+                        eprintln!("kas: squeeze plan found n={n} ({:.2}s{})", t0.elapsed().as_secs_f64(), if force { ", final attempt" } else { "" });
+                        return Some((lay, n, rot, bi));
                     }
                 }
+                Err(_) => eprintln!("kas: squeeze panicked (ignored)"),
             }
-            Err(_) => eprintln!("kas: squeeze panicked (ignored)"),
+        }
+        None
+    };
+    if inc.pending.is_some() || Instant::now() >= dl {
+        return;
+    }
+    if !force && !inc.squeezed.insert(fp) {
+        return;
+    }
+    if force {
+        inc.final_started = true;
+        eprintln!("kas: [{:6.2}s] final compaction attempt (cap-exempt) on the best n+1 plan", clock.elapsed());
+    }
+    let (tx, rx) = channel();
+    inc.pending = Some(rx);
+    std::thread::spawn(move || {
+        let _ = tx.send(job(force));
+    });
+}
+
+/// End of the run: wait (until the compaction deadline) for a running background compaction and commit its result.
+fn finish_squeeze(inst: &Instance, cfg: &Config, inc: &mut Incumbent, clock: &Clock) {
+    if let Some(rx) = inc.pending.take() {
+        let dl = clock.start + clock.hard.saturating_sub(Duration::from_millis(900));
+        if let Ok(res) = rx.recv_timeout(dl.saturating_duration_since(Instant::now())) {
+            commit_squeeze(inst, cfg, inc, res, clock);
         }
     }
+    let m = inc.memo.lock().unwrap_or_else(|e| e.into_inner());
+    eprintln!(
+        "kas: compaction summary: calls={} secs={:.2} cap={:.1}s skipped(memo/hopeless/cap)={}/{}/{}",
+        m.calls, m.secs_used, m.cap_secs, m.skipped_memo, m.skipped_hopeless, m.skipped_cap
+    );
 }
 
 fn compose_and_commit_base(inst: &Instance, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) {
@@ -509,7 +581,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     let fb = fallback::shelf_layout_rot(&inst, allowed_rad.as_deref());
     let fin = safety::finalize_layout(&inst, &fb, cfg.seed);
     io::write_atomic(&cfg.output, fin.text.as_bytes())?;
-    let mut inc = Incumbent { n: fin.report.n, source: "fallback".into(), tail: false, snaps: Snapshots::new(&cfg), squeezed: Default::default() };
+    let mut inc = Incumbent { n: fin.report.n, source: "fallback".into(), tail: false, snaps: Snapshots::new(&cfg), squeezed: Default::default(), memo: Arc::new(std::sync::Mutex::new(SqueezeMemo::new(cfg.compact_frac * cfg.time))), pending: None, final_started: false };
     if let Some(sn) = inc.snaps.as_mut() {
         sn.record(clock.elapsed(), fin.report.n, "fallback", &fin.text, None);
     }
@@ -591,6 +663,13 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
             Err(RecvTimeoutError::Disconnected) => {}
         }
         let term = TERM.load(Ordering::Relaxed);
+        if cfg.final_compact {
+            poll_squeeze(&inst, &cfg, &mut inc, &clock);
+            // forced attempt on the best n+1 plan, started early enough to finish inside the job window
+            if !inc.final_started && inc.pending.is_none() && !term && inc.n < inst.ub && !slots.is_empty() && clock.remaining_to_jobs() <= cfg.compact_time.min(0.2 * clock.hard.as_secs_f64()) {
+                squeeze_and_commit(&inst, &cfg, &mut inc, &slots, &clock, true);
+            }
+        }
         if cfg.tail_chain && b_started && dirty && alive.load(Ordering::SeqCst) == 0 && !term {
             // phase-B jobs ended: commit their last block before deciding whether to plan another round
             compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
@@ -651,6 +730,9 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
     }
     if dirty {
         compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
+    }
+    if cfg.final_compact {
+        finish_squeeze(&inst, &cfg, &mut inc, &clock);
     }
     eprintln!("kas: done n={}/{} source={} wall={:.2}s", inc.n, inst.ub, inc.source, clock.elapsed());
     finished.store(true, Ordering::SeqCst);

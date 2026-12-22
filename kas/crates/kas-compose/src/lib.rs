@@ -388,6 +388,46 @@ pub struct SqueezeInfo {
     pub stats: compact::CompactStats,
 }
 
+/// Policy state of the squeeze step across calls (no repeated or hopeless compactions, time cap).
+#[derive(Clone, Debug)]
+pub struct SqueezeMemo {
+    /// fingerprint of every compacted plan -> whether that attempt hit its time limit
+    pub seen: HashMap<u64, bool>,
+    /// largest observed gain (mm) per plan size n
+    pub max_gain: HashMap<u32, f64>,
+    /// total compaction seconds used so far
+    pub secs_used: f64,
+    /// cap on `secs_used` (seconds); ignored when `force`
+    pub cap_secs: f64,
+    /// final attempt: ignore the cap and the hopeless rule, try only the best n+1 plan
+    pub force: bool,
+    pub calls: u32,
+    pub skipped_memo: u32,
+    pub skipped_hopeless: u32,
+    pub skipped_cap: u32,
+}
+
+/// Gain (mm) assumed for an attempt that hit its time limit (its observed gain underestimates what it could do).
+pub const PRIOR_GAIN: f64 = 60.0;
+/// Skip when the excess is more than this times the largest gain seen for that n.
+pub const HOPELESS_FACTOR: f64 = 1.3;
+
+impl SqueezeMemo {
+    pub fn new(cap_secs: f64) -> SqueezeMemo {
+        SqueezeMemo { seen: HashMap::new(), max_gain: HashMap::new(), secs_used: 0.0, cap_secs, force: false, calls: 0, skipped_memo: 0, skipped_hopeless: 0, skipped_cap: 0 }
+    }
+    fn fingerprint(n: u32, seq: &[usize], excess: f64) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut v = seq.to_vec();
+        v.sort_unstable();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        n.hash(&mut h);
+        v.hash(&mut h);
+        ((excess * 2.0).round() as i64).hash(&mut h);
+        h.finish()
+    }
+}
+
 /// Plans for `n > min_n` kits (up to `slack` mm too long) are assembled and compacted; the first one whose compacted
 /// extent is <= `l` is returned (largest n first).  Never returns a layout that does not fit.  `info` collects one
 /// entry per attempted compaction (also failed ones).
@@ -399,6 +439,7 @@ pub fn compose_squeeze_until(
     sp: &SqueezeParams,
     deadline: Option<std::time::Instant>,
     info: &mut Vec<SqueezeInfo>,
+    mut memo: Option<&mut SqueezeMemo>,
 ) -> Option<(Layout, u32, Vec<usize>)> {
     let kmax = inst.ub + 2;
     let r = lib.min_extent(kmax);
@@ -407,6 +448,35 @@ pub fn compose_squeeze_until(
         let Some(p) = r[k].as_ref().filter(|p| p.length <= l + sp.slack) else { continue };
         if tried >= sp.tries {
             break;
+        }
+        let mut budget = sp.budget;
+        let mut fp = 0u64;
+        if let Some(m) = memo.as_deref_mut() {
+            let est = p.length - l;
+            fp = SqueezeMemo::fingerprint(p.n, &p.seq, est);
+            if let Some(&timed_out) = m.seen.get(&fp) {
+                if !(m.force && timed_out) {
+                    m.skipped_memo += 1;
+                    eprintln!("kas: compact skip n={} excess~{:.1} (already compacted)", p.n, est);
+                    continue;
+                }
+            }
+            if !m.force {
+                if let Some(&g) = m.max_gain.get(&p.n) {
+                    if est > HOPELESS_FACTOR * g.max(10.0) {
+                        m.skipped_hopeless += 1;
+                        eprintln!("kas: compact skip n={} excess~{:.1} (hopeless: best gain so far {:.1} mm)", p.n, est, g);
+                        continue;
+                    }
+                }
+                let left = m.cap_secs - m.secs_used;
+                if left < 1.0 {
+                    m.skipped_cap += 1;
+                    eprintln!("kas: compact skip n={} excess~{:.1} (time cap, used {:.1}s of {:.1}s)", p.n, est, m.secs_used, m.cap_secs);
+                    continue;
+                }
+                budget = budget.min(left);
+            }
         }
         tried += 1;
         let lay = lib.assemble_until(&p.seq, deadline)?;
@@ -429,7 +499,7 @@ pub fn compose_squeeze_until(
         }
         let mut cp = sp.compact.clone();
         cp.stop_at = Some(l - 0.01);
-        let dl = std::time::Instant::now() + std::time::Duration::from_secs_f64(sp.budget);
+        let dl = std::time::Instant::now() + std::time::Duration::from_secs_f64(budget);
         cp.deadline = Some(deadline.map_or(dl, |d| d.min(dl)));
         let t_c = std::time::Instant::now();
         let (mut out, mut stats) = (lay.clone(), compact::CompactStats::default());
@@ -459,6 +529,15 @@ pub fn compose_squeeze_until(
         }
         stats.secs = t_c.elapsed().as_secs_f64();
         let (lo2, hi2) = layout_xrange(inst, &out);
+        if let Some(m) = memo.as_deref_mut() {
+            m.calls += 1;
+            m.secs_used += stats.secs;
+            m.seen.insert(fp, stats.timed_out);
+            let gain = (hi - hi2).max(0.0);
+            let g = if stats.timed_out { gain.max(PRIOR_GAIN) } else { gain };
+            let e = m.max_gain.entry(p.n).or_insert(0.0);
+            *e = e.max(g);
+        }
         info.push(SqueezeInfo { n: p.n, excess_before: hi - l, excess_after: hi2 - l, stats });
         if hi2 <= l && lo2 >= -1e-6 {
             return Some((out, p.n, p.seq.clone()));

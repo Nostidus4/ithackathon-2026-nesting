@@ -35,13 +35,14 @@ struct Args {
     compact_slack: f64,
     compact_time: f64,
     compact_method: kas_compose::SqueezeMethod,
+    compact_frac: f64,
     mode_compact: bool,
     layout: Option<PathBuf>,
     compact_mode: String,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, mode_compact: false, layout: None, compact_mode: "full".into() };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, workers: None, verbose: false, k34: true, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, compact_frac: 0.15, mode_compact: false, layout: None, compact_mode: "full".into() };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
@@ -79,6 +80,7 @@ fn parse_args() -> Result<Args> {
             "--rotations" => a.rotations = Some(parse_rotations(&val("--rotations")?)?),
             "--final-compact" => a.final_compact = true,
             "--compact-slack" => a.compact_slack = val(&k)?.parse()?,
+            "--compact-frac" => a.compact_frac = val(&k)?.parse()?,
             "--compact-time" => a.compact_time = val(&k)?.parse()?,
             "--compact-method" => a.compact_method = val(&k)?.parse().map_err(|e: String| anyhow::anyhow!(e))?,
             "--layout" => a.layout = Some(val(&k)?.into()),
@@ -222,6 +224,7 @@ fn main() -> Result<()> {
         compact_slack: a.compact_slack,
         compact_time: a.compact_time,
         compact_method: a.compact_method,
+        compact_frac: a.compact_frac,
         instance_stem: inp.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
     };
     sched::run(inst, cfg, t0)
