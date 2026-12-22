@@ -50,6 +50,8 @@ fn batch(a: &[String]) -> Result<()> {
     let workers: usize = arg(a, "--workers").map(|x| x.parse().unwrap()).unwrap_or(2);
     let jobs: usize = arg(a, "--jobs").map(|x| x.parse().unwrap()).unwrap_or(1);
     let out = PathBuf::from(arg(a, "--out").unwrap());
+    // D8/E4: `--fixed-prefix col_` => pieces whose id starts with it have orientation {0} only
+    let fixed_prefix: Option<String> = arg(a, "--fixed-prefix");
     // `--rotations 0,180` / `0,90,180,270` / `free` (default): allowed piece angles in degrees (KAS experiment flag)
     let rots: Option<Vec<f32>> = arg(a, "--rotations").filter(|x| x != "free").map(|x| x.split(',').map(|v| v.trim().parse::<f64>().unwrap().rem_euclid(360.0) as f32).collect());
     std::fs::create_dir_all(&out)?;
@@ -61,7 +63,7 @@ fn batch(a: &[String]) -> Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let (e, c) = (t / 2, t - t / 2); // same split as experiments/h3e/blkrun.py
     let hs: Vec<_> = (0..jobs).map(|_| {
-        let (queue, next, log, out, stop, rots) = (queue.clone(), next.clone(), log.clone(), out.clone(), stop.clone(), rots.clone());
+        let (queue, next, log, out, stop, rots, fixed_prefix) = (queue.clone(), next.clone(), log.clone(), out.clone(), stop.clone(), rots.clone(), fixed_prefix.clone());
         std::thread::spawn(move || -> Result<()> {
             loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
@@ -69,6 +71,7 @@ fn batch(a: &[String]) -> Result<()> {
                 let inst = load_instance(&PathBuf::from(format!("{TRAIN}/{s}.json")))?;
                 let mut spec = BlockSpec::new(k, sd, workers, Duration::from_secs(e), Duration::from_secs(c));
                 spec.rotations = rots.clone();
+                spec.fixed_prefix = fixed_prefix.clone();
                 let t0 = Instant::now();
                 let r = run_block(&inst, &spec, &stop, None, None)?;
                 let wall = t0.elapsed().as_secs_f64();

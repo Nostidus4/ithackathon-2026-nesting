@@ -1,0 +1,9 @@
+cluster H 150 failed for set_000513 IndexError('list index out of range')
+set_000513_k2_T60_s0 e5a_s8 716.5 viol 0 mingap 1.0 H 250 fill 0.496
+set_000513_k2_T60_s1 e5a_s8 721.4 viol 0 mingap 1.0 H 250 fill 0.496
+set_000720_k2_T60_s0 e5a_s8 1276.1 viol 0 mingap 1.0 H 400 fill 0.851
+set_000720_k2_T60_s1 e5a_s8 1280.6 viol 0 mingap 1.0 H 400 fill 0.851
+set_000196_k2_T60_s0 e5a_s8 341.7 viol 0 mingap 1.0 H 150 fill 0.83
+set_000196_k2_T60_s1 e5a_s8 348.7 viol 0 mingap 1.0 H 150 fill 0.83
+set_000801_k2_T60_s0 e5a_s8 381.6 viol 0 mingap 1.0 H 150 fill 0.656
+set_000801_k2_T60_s1 e5a_s8 385.8 viol 0 mingap 1.0 H 150 fill 0.656

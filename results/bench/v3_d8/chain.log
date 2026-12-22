@@ -1,0 +1,58 @@
+set_000278_k2_T60_s0 e5a_s3 641.3 viol 0 mingap 1.0 H 150 fill 0.883
+set_000278_k2_T60_s1 e5a_s3 642.5 viol 0 mingap 1.0 H 150 fill 0.883
+set_000595_k2_T60_s0 e5a_s3 872.5 viol 0 mingap 1.0 H 150 fill 0.841
+set_000595_k2_T60_s1 e5a_s3 863.8 viol 0 mingap 1.0 H 150 fill 0.841
+set_000041_k2_T60_s0 e5a_s3 470.6 viol 0 mingap 1.0 H 250 fill 0.848
+set_000041_k2_T60_s1 e5a_s3 471.6 viol 0 mingap 1.0 H 250 fill 0.848
+set_000408_k2_T60_s0 e5a_s3 739.3 viol 0 mingap 1.0 H 400 fill 0.809
+set_000408_k2_T60_s1 e5a_s3 740.1 viol 0 mingap 1.0 H 400 fill 0.809
+set_000513_k2_T60_s0 e5a_s3 671.0 viol 0 mingap 1.0 H 400 fill 0.39
+set_000513_k2_T60_s1 e5a_s3 675.0 viol 0 mingap 1.0 H 400 fill 0.39
+set_000720_k2_T60_s0 e5a_s3 1250.1 viol 0 mingap 1.0 H 150 fill 0.815
+set_000720_k2_T60_s1 e5a_s3 1265.6 viol 0 mingap 1.0 H 150 fill 0.815
+set_000196_k2_T60_s0 e5a_s3 337.4 viol 0 mingap 1.0 H 150 fill 0.817
+set_000196_k2_T60_s1 e5a_s3 344.9 viol 0 mingap 1.0 H 150 fill 0.817
+set_000801_k2_T60_s0 e5a_s3 368.0 viol 0 mingap 1.0 H 150 fill 0.862
+set_000801_k2_T60_s1 e5a_s3 369.6 viol 0 mingap 1.0 H 150 fill 0.862
+set_000278_k2_T60_s0 e5b 655.5 viol 0 mingap 1.0 H 150 fill 0.883
+set_000278_k2_T60_s1 e5b 655.9 viol 0 mingap 1.0 H 150 fill 0.883
+set_000595_k2_T60_s0 e5b 884.9 viol 0 mingap 1.0 H 150 fill 0.841
+set_000595_k2_T60_s1 e5b 882.5 viol 0 mingap 1.0 H 150 fill 0.841
+set_000041_k2_T60_s0 e5b 488.0 viol 0 mingap 1.0 H 250 fill 0.848
+set_000041_k2_T60_s1 e5b 477.9 viol 0 mingap 1.0 H 250 fill 0.848
+set_000408_k2_T60_s0 e5b 771.0 viol 0 mingap 1.0 H 400 fill 0.809
+set_000408_k2_T60_s1 e5b 770.9 viol 0 mingap 1.0 H 400 fill 0.809
+set_000513_k2_T60_s0 e5b 692.5 viol 0 mingap 1.0 H 400 fill 0.39
+set_000513_k2_T60_s1 e5b 692.5 viol 0 mingap 1.0 H 400 fill 0.39
+set_000720_k2_T60_s0 e5b 1271.0 viol 0 mingap 1.0 H 150 fill 0.815
+set_000720_k2_T60_s1 e5b 1261.0 viol 0 mingap 1.0 H 150 fill 0.815
+set_000196_k2_T60_s0 e5b 382.3 viol 0 mingap 1.0 H 150 fill 0.817
+set_000196_k2_T60_s1 e5b 383.5 viol 0 mingap 1.0 H 150 fill 0.817
+set_000801_k2_T60_s0 e5b 369.8 viol 0 mingap 1.0 H 150 fill 0.862
+set_000801_k2_T60_s1 e5b 367.5 viol 0 mingap 1.0 H 150 fill 0.862
+set_000278_k2_T60_s0 e5a_s8 658.4 viol 0 mingap 1.0 H 150 fill 0.773
+set_000278_k2_T60_s1 e5a_s8 648.9 viol 0 mingap 1.0 H 150 fill 0.773
+set_000595_k2_T60_s0 e5a_s8 869.3 viol 0 mingap 1.0 H 250 fill 0.893
+set_000595_k2_T60_s1 e5a_s8 867.6 viol 0 mingap 1.0 H 250 fill 0.893
+set_000041_k2_T60_s0 e5a_s8 476.8 viol 0 mingap 1.0 H 150 fill 0.885
+set_000041_k2_T60_s1 e5a_s8 485.6 viol 0 mingap 1.0 H 150 fill 0.885
+set_000408_k2_T60_s0 e5a_s8 738.5 viol 0 mingap 1.0 H 400 fill 0.834
+set_000408_k2_T60_s1 e5a_s8 736.1 viol 0 mingap 1.0 H 400 fill 0.834
+Traceback (most recent call last):
+  File "/Users/mac/Documents/ITHackathon/.claude/worktrees/v3-d8/experiments/v3_d8/e5.py", line 143, in <module>
+    if (s, k, sd) not in done: run(s, k, sd)
+                               ~~~^^^^^^^^^^
+  File "/Users/mac/Documents/ITHackathon/.claude/worktrees/v3-d8/experiments/v3_d8/e5.py", line 83, in run
+    cl = cluster_for(s, THR)
+  File "/Users/mac/Documents/ITHackathon/.claude/worktrees/v3-d8/experiments/v3_d8/e5.py", line 60, in cluster_for
+    res = blk(name, 1, 0, CT, f'{ROOT}/clusters/run')
+  File "/Users/mac/Documents/ITHackathon/.claude/worktrees/v3-d8/experiments/v3_d8/e5.py", line 33, in blk
+    return json.loads(r.stdout.strip().splitlines()[-1])
+                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+IndexError: list index out of range
+set_000468_k4_T120_s0 1009.4 viol 0 gap 1.0 y 0.017 1499.995 True {2: {'m': 12, 'ncol': 1, 'rho_d10': 0.8866738043402809, 'col_fill': 0.9299391074747076, 'outline_waste': 53078.42179991759, 'height': 1467.1249657561948}}
+set_000468_k4_T120_s1 1008.6 viol 0 gap 1.0 y 0.186 1499.963 True {2: {'m': 12, 'ncol': 1, 'rho_d10': 0.8866738043402809, 'col_fill': 0.9299391074747076, 'outline_waste': 53078.42179991759, 'height': 1467.1249657561948}}
+set_000173_k4_T120_s0 1268.8 viol 0 gap 1.0 y 0.008 1499.997 True {10: {'m': 15, 'ncol': 1, 'rho_d10': 0.8913939996389274, 'col_fill': 0.9814984278036563, 'outline_waste': 10740.03141811525, 'height': 1495.0200662974646}}
+set_000173_k4_T120_s1 1274.7 viol 0 gap 1.0 y 0.025 1499.98 True {10: {'m': 15, 'ncol': 1, 'rho_d10': 0.8913939996389274, 'col_fill': 0.9814984278036563, 'outline_waste': 10740.03141811525, 'height': 1495.0200662974646}}
+set_000101_k5_T120_s0 1035.5 viol 0 gap 1.0 y 0.004 1499.988 True {4: {'m': 13, 'ncol': 1, 'rho_d10': 0.8822583453504313, 'col_fill': 0.9772581651181208, 'outline_waste': 13655.103596326662, 'height': 1469.1470170741795}}
+set_000101_k5_T120_s1 1047.6 viol 0 gap 1.0 y 0.072 1499.988 True {4: {'m': 13, 'ncol': 1, 'rho_d10': 0.8822583453504313, 'col_fill': 0.9772581651181208, 'outline_waste': 13655.103596326662, 'height': 1469.1470170741795}}

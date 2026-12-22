@@ -39,11 +39,13 @@ pub struct BlockSpec {
     pub rotations: Option<Vec<f32>>,
     /// D8: warm start may be infeasible; separate it first (see sparrow `BlockSpec::presep`)
     pub presep: bool,
+    /// D8/E4: pieces whose id starts with this prefix get the fixed orientation set {0} (rigid column meta-items)
+    pub fixed_prefix: Option<String>,
 }
 
 impl BlockSpec {
     pub fn new(k: u8, seed: u64, workers: usize, explore: Duration, compress: Duration) -> Self {
-        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None, presep: false }
+        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None, presep: false, fixed_prefix: None }
     }
 }
 
@@ -147,7 +149,14 @@ pub fn run_block(
     deadline: Option<Instant>,
     on_improve: Option<&mut dyn FnMut(&BlockLayout)>,
 ) -> Result<BlockResult> {
-    let ext = to_sparrow_instance_rot(inst, spec.k, spec.rotations.as_deref())?;
+    let mut ext = to_sparrow_instance_rot(inst, spec.k, spec.rotations.as_deref())?;
+    if let Some(pre) = &spec.fixed_prefix {
+        for (it, t) in ext.items.iter_mut().zip(&inst.pieces) {
+            if t.id.starts_with(pre.as_str()) {
+                it.base.orientation.rotation = ExtRotation::Discrete { angles: vec![0.0] };
+            }
+        }
+    }
     let cfg = SpBlockSpec::new(spec.seed, spec.workers, spec.explore, spec.compress).sparrow_config();
     let importer = Importer::new(cfg.cde_config, cfg.poly_simpl_tolerance, cfg.narrow_concavity_cutoff_ratio);
     let sp_inst = import_instance(&importer, &ext)?;
