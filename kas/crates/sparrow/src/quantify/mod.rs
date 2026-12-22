@@ -26,6 +26,10 @@ pub fn quantify_collision_poly_poly(s1: &SPolygon, s2: &SPolygon) -> f32 {
 
 pub fn calc_shape_penalty(s1: &SPolygon, s2: &SPolygon) -> f32 {
     // The shape-based penalty between two shapes is defined as the geometric mean of the square roots of their convex hull areas.
+    if let Some(e) = crate::config::knobs().pen_exp {
+        // V3-D17 M2: size-weighted penalty (A1*A2)^e; historical default e = 0.25
+        return (s1.surrogate().convex_hull_area * s2.surrogate().convex_hull_area).powf(e);
+    }
     let p1 = f32::sqrt(s1.surrogate().convex_hull_area);
     let p2 = f32::sqrt(s2.surrogate().convex_hull_area);
     (p1 * p2).sqrt()
