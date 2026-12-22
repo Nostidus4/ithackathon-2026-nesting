@@ -20,6 +20,8 @@ pub struct SeparatorWorker {
     pub ct: CollisionTracker,
     pub rng: Xoshiro256PlusPlus,
     pub sample_config: SampleConfig,
+    /// KAS D19: only items with centroid x in [lo, hi] may move (the rest are fixed obstacles); `None` = all free
+    pub free_x: Option<(f32, f32)>,
 }
 
 impl SeparatorWorker {
@@ -35,6 +37,7 @@ impl SeparatorWorker {
         // Collect all colliding items in a random order
         let candidates = self.prob.layout().placed_items().keys()
             .filter(|pk| self.ct.get_loss(*pk) > 0.0)
+            .filter(|pk| self.free_x.is_none_or(|(lo, hi)| { let c = self.prob.layout().placed_items()[*pk].shape().centroid().0; c >= lo && c <= hi }))
             .collect_vec()
             .tap_mut(|v| v.shuffle(&mut self.rng));
 

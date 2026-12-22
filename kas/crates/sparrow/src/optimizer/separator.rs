@@ -41,6 +41,8 @@ pub struct Separator {
     pub thread_pool: Option<Arc<ThreadPool>>,
     // KAS: P7
     pub prof: ProfCounters,
+    /// KAS D19: free window (see `SeparatorWorker::free_x`)
+    pub free_x: Option<(f32, f32)>,
 }
 
 impl Separator {
@@ -58,6 +60,7 @@ impl Separator {
                 ct: ct.clone(),
                 rng: Xoshiro256PlusPlus::seed_from_u64(rng.random()),
                 sample_config: config.sample_config,
+                free_x: None,
             }).collect();
 
         let pool = if config.n_workers <= 1 {
@@ -82,7 +85,14 @@ impl Separator {
             config,
             thread_pool: pool,
             prof: ProfCounters::default(),
+            free_x: None,
         }
+    }
+
+    /// KAS D19: only items with centroid x in `[lo, hi]` may move; others are fixed obstacles (`None` = all free).
+    pub fn set_free_x(&mut self, free_x: Option<(f32, f32)>) {
+        self.free_x = free_x;
+        self.workers.iter_mut().for_each(|w| w.free_x = free_x);
     }
 
     /// Algorithm 9 from https://doi.org/10.48550/arXiv.2509.13329
@@ -330,6 +340,7 @@ impl Separator {
                 ct: self.ct.clone(),
                 rng: Xoshiro256PlusPlus::seed_from_u64(self.rng.random()),
                 sample_config: self.config.sample_config,
+                free_x: self.free_x,
             };
         });
         debug!("[SEP] changed strip width to {:.3}", new_width);
