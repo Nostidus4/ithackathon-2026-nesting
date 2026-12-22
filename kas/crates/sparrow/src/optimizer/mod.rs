@@ -247,14 +247,34 @@ pub fn run_block(
     terminator: &mut impl Terminator,
     listener: &mut impl SolutionListener,
 ) -> anyhow::Result<BlockResult> {
-    let cfg = spec.sparrow_config();
+    let mut cfg = spec.sparrow_config();
     let mut rng = Xoshiro256PlusPlus::seed_from_u64(spec.seed);
     let t0 = Instant::now();
     let best: WidthCell = Arc::new(AtomicU32::new(f32::INFINITY.to_bits()));
     let mut term = BlockTerminator { inner: terminator, best: best.clone(), target: spec.target_width.clone() };
     let mut lis = BlockListener { inner: listener, t0, best: best.clone(), trace: vec![], best_layout: None };
 
-    let start_prob = build_start_prob(instance, &mut rng, spec.warm.as_ref())?;
+    let mut start_prob = build_start_prob(instance, &mut rng, spec.warm.as_ref())?;
+    if spec.presep && spec.warm.is_some() {
+        // KAS D8: the warm start may overlap; separate it (widening the strip by 4% per failed attempt)
+        term.new_timeout(spec.explore + spec.compress);
+        let mut sep = Separator::new_with_pool(start_prob, next_rng(&mut rng), cfg.expl_cfg.separator_config, spec.pool.clone());
+        let mut ok = false;
+        for _ in 0..24 {
+            let (sol, snap) = sep.separate(&term, &mut lis);
+            if snap.get_total_loss() == 0.0 { ok = true; break; }
+            if term.kill() { break; }
+            sep.rollback(&sol, Some(&snap));
+            let w = sep.prob.strip_width() * 1.04;
+            if sep.change_strip_width(w, None).is_err() { break; }
+        }
+        if !ok { anyhow::bail!("presep: could not separate the warm start"); }
+        info!("[PRESEP] feasible start at width {:.3} after {:.2}s", sep.prob.strip_width(), t0.elapsed().as_secs_f32());
+        let el = t0.elapsed();
+        cfg.expl_cfg.time_limit = spec.explore.saturating_sub(el);
+        cfg.cmpr_cfg.time_limit = spec.compress.saturating_sub(el.saturating_sub(spec.explore));
+        start_prob = sep.prob;
+    }
     let (expl_sep, final_explore_sol, p1) =
         explore_stage(start_prob, &mut rng, &mut lis, &mut term, &cfg.expl_cfg, spec.pool.clone());
     let t_expl = t0.elapsed();

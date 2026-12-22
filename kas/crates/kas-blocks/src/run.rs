@@ -37,11 +37,13 @@ pub struct BlockSpec {
     pub pool: Option<Arc<ThreadPool>>,
     /// allowed piece orientations in degrees (grain constraint, `--rotations`); `None` = continuous rotation
     pub rotations: Option<Vec<f32>>,
+    /// D8: warm start may be infeasible; separate it first (see sparrow `BlockSpec::presep`)
+    pub presep: bool,
 }
 
 impl BlockSpec {
     pub fn new(k: u8, seed: u64, workers: usize, explore: Duration, compress: Duration) -> Self {
-        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None }
+        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None, presep: false }
     }
 }
 
@@ -155,6 +157,7 @@ pub fn run_block(
     };
     let mut sp_spec = SpBlockSpec::new(spec.seed, spec.workers, spec.explore, spec.compress);
     sp_spec.warm = warm;
+    sp_spec.presep = spec.presep;
     sp_spec.target_width = spec.target.clone();
     sp_spec.pool = spec.pool.clone();
 

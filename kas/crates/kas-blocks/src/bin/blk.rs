@@ -4,7 +4,7 @@
 //! Output: DIR/results.jsonl, DIR/blocks/<key>.json ([[set,type,theta,tx,ty],..], normalised xmin=0, h3e format),
 //!         DIR/official/<key>.json (official output format, k complete kits, validate with nesting.validate).
 use anyhow::{bail, Result};
-use kas_blocks::convert::{from_sparrow, normalise_block, BlockTag};
+use kas_blocks::convert::{from_sparrow, normalise_block, to_sparrow_layout, BlockTag};
 use kas_blocks::{run_block, BlockSpec};
 use kas_core::io::{load_instance, write_output};
 use std::path::{Path, PathBuf};
@@ -37,6 +37,7 @@ fn main() -> Result<()> {
     match a.get(1).map(|s| s.as_str()) {
         Some("batch") => batch(&a),
         Some("kill") => kill(&a),
+        Some("warm") => warm(&a),
         _ => bail!("usage: blk batch|kill ..."),
     }
 }
@@ -111,5 +112,54 @@ fn kill(a: &[String]) -> Result<()> {
     println!("{}", serde_json::json!({"set": s, "k": k, "after": after, "total_wall": (end - t0).as_secs_f64(),
         "kill_latency": end.duration_since(t_kill).as_secs_f64(), "width": width, "n_sets": nsets, "key": key,
         "n_feas": r.stats.n_feasible}));
+    Ok(())
+}
+
+/// D8: warm-started block from a (possibly overlapping) start layout, separated first (`presep`), then explore+compress.
+///   blk warm --set s --k K --start start.json --t T --seed S --workers W --out DIR [--tag NAME]
+/// start.json: {"width": block width (kas frame, mm), "items": [[type_index, theta_deg, cx, cy], ..]} with (cx, cy) the
+/// centroid position in the kas frame (x in [0,width], y in [0,W]); one entry per piece copy of the K-kit block.
+fn warm(a: &[String]) -> Result<()> {
+    let s = arg(a, "--set").unwrap();
+    let k: u8 = arg(a, "--k").unwrap().parse()?;
+    let sd: u64 = arg(a, "--seed").map(|x| x.parse().unwrap()).unwrap_or(0);
+    let t: u64 = arg(a, "--t").unwrap().parse()?;
+    let workers: usize = arg(a, "--workers").map(|x| x.parse().unwrap()).unwrap_or(2);
+    let out = PathBuf::from(arg(a, "--out").unwrap());
+    let tag = arg(a, "--tag").unwrap_or_else(|| "warm".into());
+    let st: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(arg(a, "--start").unwrap())?)?;
+    let width = st["width"].as_f64().unwrap();
+    let inst = load_instance(&PathBuf::from(format!("{TRAIN}/{s}.json")))?;
+    let mut lay = kas_core::model::Layout::default();
+    for it in st["items"].as_array().unwrap() {
+        let r = it.as_array().unwrap();
+        lay.placements.push(kas_core::model::Placement {
+            set_id: 0, type_index: r[0].as_u64().unwrap() as u32, theta: r[1].as_f64().unwrap().to_radians(),
+            tx: r[2].as_f64().unwrap(), ty: r[3].as_f64().unwrap() });
+    }
+    let sw = kas_blocks::strip_width_from_block_width(width) as f32;
+    // --explore-frac F: fraction of T given to the explore stage (default 0.5 = same split as `batch`; 0 = compress only)
+    let ef: f64 = arg(a, "--explore-frac").map(|x| x.parse().unwrap()).unwrap_or(0.5);
+    let e = (t as f64 * ef).round() as u64;
+    let c = t - e;
+    let mut spec = BlockSpec::new(k, sd, workers, Duration::from_secs(e), Duration::from_secs(c));
+    spec.warm = Some(Arc::new(to_sparrow_layout(&inst, &lay, sw)));
+    spec.presep = true;
+    let stop = AtomicBool::new(false);
+    let t0 = Instant::now();
+    let r = run_block(&inst, &spec, &stop, None, None)?;
+    let wall = t0.elapsed().as_secs_f64();
+    let Some(best) = r.best.as_ref() else { bail!("no result: {:?}", r.panicked) };
+    let key = format!("{s}_k{k}_T{t}_s{sd}_{tag}");
+    let t_found = r.trace.last().map(|x| x.0).unwrap_or(0.0);
+    let (w, nsets) = dump(&out, &key, &inst, k, sd, best, t_found)?;
+    let line = serde_json::json!({"set": s, "k": k, "T": t, "seed": sd, "arm": tag, "explore_frac": ef, "wall": wall, "width": w,
+        "sp_width": best.strip_width, "n_sets": nsets, "start_width": width, "n_feas": r.stats.n_feasible,
+        "t_last_improve": t_found, "trace": r.trace});
+    use std::io::Write;
+    std::fs::create_dir_all(&out)?;
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(out.join("results.jsonl"))?;
+    writeln!(f, "{line}")?;
+    println!("{line}");
     Ok(())
 }
