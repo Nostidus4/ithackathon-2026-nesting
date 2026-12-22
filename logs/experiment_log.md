@@ -66,3 +66,6 @@
 ## 2026-12-17 — fresh150 kas seed 1 (frozen bin, --time 100, AC power)
 - n/UB 0.8445 [0.840, 0.849], Σn 2967 (seed 0: 0.8451, 2969); per-instance Δn: −1×9, 0×134, +1×7; Δ n/UB −0.0006 [−0.003, +0.002]; 0 invalid; max wall 97.39 s. Best-of-2 0.8470 (Σn 2976).
 - ESICUP bench3 (T=80, 2 workers, 4 seeds, no gap): ours vs upstream sparrow Δρ −0.08 pp [−0.20, +0.04], W/T/L 3/4/5 (sparrow part rerun 17/12 on battery).
+
+## 2026-12-22 — V3-D1 homogeneous type strips (issue #6): KILL
+- 10 set dev50, 122 type, blk k=1 20 s 2 workers (2 seed cho type >=8% share) vs mixed k=2 40 s: rho_homog median 0.796 vs rho_mix 0.836 (Δ -0.039, 10/10 set âm). Quy tắc GO >= +0.04 / KILL <= +0.015 => KILL. Chi tiết research/exp_V3_D1_type_strips.md.
