@@ -33,6 +33,14 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
     info!("[EXPL] starting optimization with initial width: {:.3} ({:.3}%)",current_width,sep.prob.density() * 100.0);
 
     let mut infeas_sol_pool: Vec<(SPSolution, f32)> = vec![];
+    // V3-D31: collision-cluster log (only active with KAS_COLLOG=<path>)
+    let collog = collog_path();
+    let mut pool_ids: Vec<usize> = vec![];
+    let mut attempt_idx: usize = 0;
+    let mut start_info = String::from("{\"pool_id\":-1,\"swaps\":[]}");
+    if let Some(path) = collog {
+        collog_write(path, &format!("{{\"event\":\"start\",\"pid\":{},\"n_items\":{},\"width\":{:.3}}}", std::process::id(), sep.prob.layout().placed_items().len(), current_width));
+    }
 
     let mut lns_pending = false;
     while !term.kill() {
@@ -41,6 +49,12 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
         let total_loss = local_best.1.get_total_loss();
         if lns_pending && total_loss == 0.0 { super::structure::LNS_EXPL_OK.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
         lns_pending = false;
+        if let Some(path) = collog {
+            // sep.prob / sep.ct equal the returned best solution here (separate() rolls back to it)
+            let line = collog_attempt(sep, attempt_idx, start.elapsed().as_secs_f64(), sep.total_evals - initial_eval_count, current_width, total_loss, &start_info);
+            collog_write(path, &line);
+        }
+        attempt_idx += 1;
 
         if total_loss == 0.0 {
             // If successfully separated
@@ -62,13 +76,14 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
             }
             current_width = next_width;
             infeas_sol_pool.clear();
+            pool_ids.clear();
         } else {
             info!("[EXPL] unable to reach feasibility (width: {:.3}, dens: {:.3}%, min loss: {})", current_width, sep.prob.density() * 100.0, FMT().fmt2(total_loss));
             sol_listener.report(ReportType::ExplInfeas, &local_best.0);
 
             // Separation was not successful add it to the pool of infeasible solutions
             match infeas_sol_pool.binary_search_by(|(_, o)| o.partial_cmp(&total_loss).unwrap()) {
-                Ok(idx) | Err(idx) => infeas_sol_pool.insert(idx, (local_best.0.clone(), total_loss)),
+                Ok(idx) | Err(idx) => { infeas_sol_pool.insert(idx, (local_best.0.clone(), total_loss)); pool_ids.insert(idx, attempt_idx - 1); }
             }
 
             if infeas_sol_pool.len() >= config.max_conseq_failed_attempts.unwrap_or(usize::MAX) {
@@ -77,6 +92,7 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
             }
 
             // Restore to a random solution from the pool, with better solutions having more chance to be selected
+            let mut selected_pool_id = 0usize;
             let selected_sol = {
                 // Sample a value in range [0.0, 1.0[ from a normal distribution
                 let distribution = Normal::new(0.0, config.solution_pool_distribution_stddev).unwrap();
@@ -84,6 +100,7 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
                 // Map it to an index in the infeasible solution pool (better solutions are at the start of the pool)
                 let selected_idx = (sample * infeas_sol_pool.len() as f32) as usize;
 
+                selected_pool_id = pool_ids[selected_idx];
                 let (selected_sol, loss) = &infeas_sol_pool[selected_idx];
                 info!("[EXPL] starting solution {}/{} selected from solution pool (l: {}) to disrupt", selected_idx, infeas_sol_pool.len(), FMT().fmt2(*loss));
                 selected_sol
@@ -91,7 +108,12 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
 
             // Rollback to this solution and disrupt it.
             sep.rollback(selected_sol, None);
-            lns_pending = disrupt_solution(sep, config);
+            let (lns, swaps) = disrupt_solution(sep, config);
+            lns_pending = lns;
+            if collog.is_some() {
+                let sw: Vec<String> = swaps.iter().map(|w| format!("[{},{},{},{}]", w.0, w.1, w.2, w.3)).collect();
+                start_info = format!("{{\"pool_id\":{},\"swaps\":[{}]}}", selected_pool_id, sw.join(","));
+            }
         }
     }
 
@@ -102,24 +124,24 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
     feasible_sols
 }
 
-/// Returns true if a V3-D23 group ruin-and-recreate move was used instead of the pairwise swap.
-fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) -> bool {
+/// Returns (true if a V3-D23 group ruin-and-recreate move was used instead of the pairwise swap,
+/// the swapped pairs as (tracker idx 1, type 1, tracker idx 2, type 2) for the V3-D31 collision log).
+fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) -> (bool, Vec<(usize, usize, usize, usize)>) {
     let kn = crate::config::knobs();
     if kn.lns_n > 0 && rand::RngExt::random::<f32>(&mut sep.rng) < kn.struct_p_expl() {
         if super::structure::lns_perturb(sep, kn.lns_n) {
             info!("[EXPL] disrupting by group ruin-and-recreate ({} neighbours)", kn.lns_n);
             super::structure::LNS_EXPL_TRIED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            return true;
+            return (true, Vec::new());
         }
     }
-    for _ in 0..kn.disrupt_n { disrupt_once(sep, config); }
-    false
+    (false, (0..kn.disrupt_n).filter_map(|_| disrupt_once(sep, config)).collect())
 }
 
-fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {
+fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) -> Option<(usize, usize, usize, usize)> {
     if sep.prob.layout().placed_items().len() < 2 {
         warn!("[DSRP] cannot disrupt solution with less than 2 items");
-        return;
+        return None;
     }
 
     // The general idea is to disrupt a solution by swapping two 'large' items in the layout.
@@ -198,6 +220,7 @@ fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {
 
     // Step 3: Swap the two items' positions in the layout.
 
+    let swap_rec = (sep.ct.pk_idx_map[pk1], pi1.item().idx(), sep.ct.pk_idx_map[pk2], pi2.item().idx());
     let dt1_old = pi1.d_transf();
     let dt2_old = pi2.d_transf();
 
@@ -251,6 +274,79 @@ fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {
             sep.move_item(c2_pk, new_feasible_dt);
         }
     }
+    Some(swap_rec)
+}
+
+/// V3-D31: path of the collision log, `None` when KAS_COLLOG is unset.
+fn collog_path() -> Option<&'static str> {
+    static P: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    P.get_or_init(|| std::env::var("KAS_COLLOG").ok().filter(|v| !v.is_empty())).as_deref()
+}
+
+fn collog_write(path: &str, line: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = f.write_all(format!("{}\n", line).as_bytes());
+    }
+}
+
+/// One JSON line describing the collision graph of the current layout (called once per attempt end).
+fn collog_attempt(sep: &Separator, attempt: usize, wall: f64, evals: usize, width: f32, total_loss: f32, start_info: &str) -> String {
+    let n = sep.ct.size;
+    let layout = sep.prob.layout();
+    let mut ty = vec![0usize; n];
+    let mut xy = vec![(0f32, 0f32); n];
+    for (pk, pi) in layout.placed_items().iter() {
+        let i = sep.ct.pk_idx_map[pk];
+        ty[i] = pi.item().idx();
+        let c = pi.shape().poi().center;
+        xy[i] = (c.0, c.1);
+    }
+    let mut item_loss = vec![0f32; n];
+    let mut pairs: Vec<(usize, usize, f32)> = vec![];
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(p: &mut Vec<usize>, mut a: usize) -> usize { while p[a] != a { p[a] = p[p[a]]; a = p[a]; } a }
+    for i in 0..n {
+        let cl = sep.ct.container_collisions[i].loss;
+        item_loss[i] += cl;
+        for j in (i + 1)..n {
+            let l = sep.ct.pair_collisions[(i, j)].loss;
+            if l > 0.0 {
+                pairs.push((i, j, l));
+                item_loss[i] += l; item_loss[j] += l;
+                let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+                if a != b { parent[a] = b; }
+            }
+        }
+    }
+    let n_pairs = pairs.len();
+    // component loss = sum of pair losses (counted once) + container losses of members
+    let mut comps: std::collections::BTreeMap<usize, (Vec<usize>, f32)> = Default::default();
+    for i in 0..n {
+        if item_loss[i] > 0.0 {
+            let r = find(&mut parent, i);
+            let e = comps.entry(r).or_default();
+            e.0.push(i);
+            e.1 += sep.ct.container_collisions[i].loss;
+        }
+    }
+    for &(i, _, l) in &pairs { let r = find(&mut parent, i); comps.get_mut(&r).unwrap().1 += l; }
+    let mut comps: Vec<(Vec<usize>, f32)> = comps.into_values().collect();
+    comps.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    pairs.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap());
+    let pairs_j: Vec<serde_json::Value> = pairs.iter().take(200).map(|&(i, j, l)| serde_json::json!([i, j, ty[i], ty[j], l])).collect();
+    let comps_j: Vec<serde_json::Value> = comps.iter().map(|(m, l)| serde_json::json!({"items": m, "types": m.iter().map(|&i| ty[i]).collect::<Vec<_>>(), "loss": l})).collect();
+    let container_j: Vec<serde_json::Value> = (0..n).filter(|&i| sep.ct.container_collisions[i].loss > 0.0)
+        .map(|i| serde_json::json!([i, ty[i], sep.ct.container_collisions[i].loss])).collect();
+    let all_x: Vec<f32> = xy.iter().map(|p| (p.0 * 10.0).round() / 10.0).collect();
+    let v = serde_json::json!({
+        "event": "attempt", "attempt": attempt, "wall": wall, "evals": evals, "width": width,
+        "outcome": if total_loss == 0.0 { "success" } else { "fail" }, "loss": total_loss,
+        "n_pairs": n_pairs, "pairs": pairs_j, "container": container_j, "components": comps_j,
+        "all_type": ty, "all_x": all_x,
+        "start": serde_json::from_str::<serde_json::Value>(start_info).unwrap_or(serde_json::Value::Null),
+    });
+    v.to_string()
 }
 
 /// Collects all items which point of inaccessibility (POI) is contained by pk_c's shape.
