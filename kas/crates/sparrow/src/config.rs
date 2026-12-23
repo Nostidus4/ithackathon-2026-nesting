@@ -119,11 +119,14 @@ pub struct BlockSpec {
     pub pins: Option<Arc<PinSpec>>,
     /// optional shared rayon pool (used if `n_workers > 1`); `None` => a private pool per stage like the original
     pub pool: Option<Arc<ThreadPool>>,
+    /// KAS D8: the warm start may be infeasible (overlaps allowed): separate it first (widening the strip if needed)
+    /// and only then run explore/compress. The time spent counts against `explore`.
+    pub presep: bool,
 }
 
 impl BlockSpec {
     pub fn new(seed: u64, n_workers: usize, explore: Duration, compress: Duration) -> Self {
-        Self { seed, n_workers, explore, compress, warm: None, target_width: None, pins: None, pool: None }
+        Self { seed, n_workers, explore, compress, warm: None, target_width: None, pins: None, pool: None, presep: false }
     }
 
     /// The `SparrowConfig` equivalent to the CLI defaults + `-e/-c/--workers/-s` overrides.
