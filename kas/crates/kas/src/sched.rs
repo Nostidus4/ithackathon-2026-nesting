@@ -371,6 +371,15 @@ impl Snapshots {
 
 /// Block composition of an assembled layout: left to right, one entry per block.  `first_kit` is the 0-based
 /// position (by first appearance, the order of the written `set_id`s) of the block's first kit.
+/// V3-D22: block count per library key of an assembled layout, e.g. `k2s0:5 k1s1:2` (only logged with `KAS_ORIENT`).
+fn block_mix(lib: &Lib, seq: &[usize]) -> String {
+    let mut c: BTreeMap<String, u32> = BTreeMap::new();
+    for &i in seq {
+        *c.entry(lib.entries[i].name.trim_end_matches('R').to_string()).or_default() += 1;
+    }
+    c.iter().map(|(k, v)| format!("{k}:{v}")).collect::<Vec<_>>().join(" ")
+}
+
 fn blocks_info(lib: &Lib, seq: &[usize]) -> serde_json::Value {
     let mut kit = 0u32;
     let v: Vec<serde_json::Value> = seq
@@ -451,6 +460,7 @@ fn squeeze_and_commit(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, s
     let dl = clock.start + clock.hard.saturating_sub(Duration::from_millis(900));
     let mut sp = SqueezeParams::new(cfg.compact_slack, cfg.compact_time, cfg.rotations.is_none(), cfg.compact_method);
     let (rot180, want_bi, n_now) = (cfg.rot180, cfg.snapshots.is_some(), inc.n);
+    let orient_on = cfg.orient.is_some();
     let fp = slots_fingerprint(slots, inc.n);
     let slots = slots.clone();
     let memo = inc.memo.clone();
@@ -473,6 +483,13 @@ fn squeeze_and_commit(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, s
                 }
                 let mut info = vec![];
                 let res = compose_squeeze_until(&mut lib, &inst2, inst2.l, n_now, &sp, Some(dl), &mut info, Some(&mut *m));
+                if orient_on {
+                    if let Some((_, nn, seq)) = res.as_ref() {
+                        if *nn > n_now {
+                            eprintln!("kas: squeeze mix n={nn} rot180={rot}: {}", block_mix(&lib, seq));
+                        }
+                    }
+                }
                 let bi = res.as_ref().filter(|_| want_bi).map(|(_, _, seq)| blocks_info(&lib, seq));
                 (res, info, bi)
             }));
@@ -648,6 +665,7 @@ fn compose_and_commit_base(inst: &Instance, cfg: &Config, inc: &mut Incumbent, s
     if slots.is_empty() {
         return;
     }
+    let inc_n = inc.n;
     for rot in if cfg.rot180 { vec![true, false] } else { vec![false] } {
         let r = catch_unwind(AssertUnwindSafe(|| {
             let mut lib = Lib::new();
@@ -655,7 +673,12 @@ fn compose_and_commit_base(inst: &Instance, cfg: &Config, inc: &mut Incumbent, s
                 lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), rot);
             }
             let want = cfg.snapshots.is_some();
-            compose_best_until(&mut lib, inst, inst.l, 3, Some(dl)).map(|(lay, n, seq)| (lay, n, if want { Some(blocks_info(&lib, &seq)) } else { None }))
+            compose_best_until(&mut lib, inst, inst.l, 3, Some(dl)).map(|(lay, n, seq)| {
+                if cfg.orient.is_some() && n > inc_n {
+                    eprintln!("kas: [{:6.2}s] dp mix n={n} rot180={rot}: {}", clock.elapsed(), block_mix(&lib, &seq));
+                }
+                (lay, n, if want { Some(blocks_info(&lib, &seq)) } else { None })
+            })
         }));
         match r {
             Ok(Some((lay, n, bi))) => {
