@@ -31,11 +31,13 @@ pub struct LpParams {
     pub max_iters: usize,
     pub stop_at: Option<f64>,
     pub deadline: Option<Instant>,
+    /// V3-D25: inward margin (mm) of the left-wall bound (clarabel returns x=-2e-9 which the exact check rejects); env KAS_LP_WALL, default 0 = old
+    pub wall_margin: f64,
 }
 
 impl Default for LpParams {
     fn default() -> LpParams {
-        LpParams { trust: 5.0, tg: 1.002, verify_gap: 1.0015, min_gain: 0.05, max_iters: 60, stop_at: None, deadline: None }
+        LpParams { trust: 5.0, tg: 1.002, verify_gap: 1.0015, min_gain: 0.05, max_iters: 60, stop_at: None, deadline: None, wall_margin: std::env::var("KAS_LP_WALL").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0) }
     }
 }
 
@@ -306,7 +308,7 @@ pub fn lp_compact(inst: &Instance, lay: &Layout, p: &LpParams) -> (Layout, LpSta
             let lox = (-p.trust).max(-b[0]);
             let loy = (-p.trust).max(Y_MARGIN - b[1]).min(0.0);
             let hiy = p.trust.min(self_w(inst) - Y_MARGIN - b[3]).max(0.0);
-            bound(2 * i, lox.min(0.0), p.trust, &mut rows, &mut cols, &mut vals, &mut rhs);
+            bound(2 * i, if p.wall_margin > 0.0 { lox + p.wall_margin } else { lox.min(0.0) }, p.trust, &mut rows, &mut cols, &mut vals, &mut rhs);
             bound(2 * i + 1, loy, hiy, &mut rows, &mut cols, &mut vals, &mut rhs);
         }
         st.max_rows = st.max_rows.max(nrow);

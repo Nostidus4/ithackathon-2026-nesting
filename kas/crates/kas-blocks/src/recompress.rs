@@ -110,6 +110,12 @@ pub fn recompress_layout(inst: &Instance, lay: &Layout, k: u8, o: &RecompressOpt
     };
     let (x0, x1) = x_range(inst, lay);
     let before = x1 - x0;
+    // V3-D25: pitch >= 1e6 = ONE window [offset, offset + w] (arbitrary centre, e.g. on a void)
+    if pitch >= 1.0e6 {
+        let a = o.offset.min((before - w).max(0.0));
+        let r = recompress_once(inst, lay, k, o, stop, Some((a, a + w)), o.total_secs)?;
+        return Ok(r);
+    }
     let n_win = (((before - w - o.offset).max(0.0) / pitch).ceil() as usize + 1).max(1);
     let per = o.total_secs / n_win as f64;
     let mut cur = lay.clone();

@@ -242,7 +242,9 @@ fn run_compact(a: &Args) -> Result<()> {
         eprintln!("raw compacted: valid={} n={} min_gap={:?} errs={:?}", r.valid, r.n, r.min_gap, r.errors.iter().take(5).collect::<Vec<_>>());
     }
     let fin = kas_core::safety::finalize_layout(&inst, &out, a.seed);
-    io::write_atomic(a.output.as_ref().context("--out/--output required")?, fin.text.as_bytes())?;
+    // V3-D25: KAS_RAW_OUT=1 writes the raw compacted layout (needed when it is still longer than the sheet)
+    let txt = if std::env::var("KAS_RAW_OUT").is_ok() { io::output_to_string(&inst, &out, 10) } else { fin.text.clone() };
+    io::write_atomic(a.output.as_ref().context("--out/--output required")?, txt.as_bytes())?;
     println!(
         "{}",
         serde_json::json!({"n_in": lay.n_sets(), "n_out": fin.report.n, "valid": fin.report.valid, "min_gap": fin.report.min_gap,
