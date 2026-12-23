@@ -18,6 +18,34 @@ use ordered_float::OrderedFloat;
 use rand::prelude::{Distribution, IteratorRandom};
 use rand_distr::Normal;
 use std::cmp::Reverse;
+use crate::consts::LBF_SAMPLE_CONFIG;
+use crate::optimizer::lbf::LBFBuilder;
+use rand::rngs::Xoshiro256PlusPlus;
+use rand::{Rng, SeedableRng};
+
+/// V3-D32 exploration kick (env `KAS_KICK=relax|swap3|kick|restart`; unset => behaviour unchanged).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum KickMode { Relax, Swap3, Kick, Restart }
+
+#[derive(Clone, Copy)]
+struct KickCfg { mode: KickMode, relax: f32, fails: usize, log: bool }
+
+fn kick_cfg() -> Option<KickCfg> {
+    let mode = match std::env::var("KAS_KICK").ok()?.as_str() {
+        "relax" => KickMode::Relax, "swap3" => KickMode::Swap3, "kick" => KickMode::Kick, "restart" => KickMode::Restart,
+        _ => return None,
+    };
+    let f = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
+    Some(KickCfg {
+        mode,
+        relax: f("KAS_KICK_RELAX").unwrap_or(0.02),
+        fails: f("KAS_KICK_FAILS").map(|v| v as usize).unwrap_or(4).max(1),
+        log: std::env::var("KAS_KICK_LOG").map(|v| v == "1").unwrap_or(false),
+    })
+}
+
+/// A kick in flight: logged once the strip is back at (or below) `target`, or as failed at the end of the phase.
+struct KickState { t: f64, before: f32, relaxed: f32, target: f32 }
 
 /// Algorithm 12 from https://doi.org/10.48550/arXiv.2509.13329
 pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionListener, term: &impl Terminator, config: &ExplorationConfig) -> Vec<SPSolution> {
@@ -33,6 +61,15 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
     info!("[EXPL] starting optimization with initial width: {:.3} ({:.3}%)",current_width,sep.prob.density() * 100.0);
 
     let mut infeas_sol_pool: Vec<(SPSolution, f32)> = vec![];
+    let kcfg = kick_cfg();
+    let mut kick: Option<KickState> = None;
+    let mut n_kicks = 0usize;
+    let mut n_regained = 0usize;
+    let mut kick_log = |k: &KickState, after: f32, ok: bool| {
+        if kcfg.is_some_and(|c| c.log) {
+            eprintln!("[KICK] t={:.1}s before={:.3} relaxed={:.3} after={:.3} success={}", k.t, k.before, k.relaxed, after, ok);
+        }
+    };
 
     while !term.kill() {
         // Attempt to separate the current layout
@@ -59,6 +96,11 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
             }
             current_width = next_width;
             infeas_sol_pool.clear();
+            if kick.as_ref().is_some_and(|k| current_width <= k.target) {
+                let k = kick.take().unwrap();
+                n_regained += 1;
+                kick_log(&k, current_width, true);
+            }
         } else {
             info!("[EXPL] unable to reach feasibility (width: {:.3}, dens: {:.3}%, min loss: {})", current_width, sep.prob.density() * 100.0, FMT().fmt2(total_loss));
             sol_listener.report(ReportType::ExplInfeas, &local_best.0);
@@ -72,6 +114,11 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
                 info!("[EXPL] max consecutive failed attempts ({}), terminating", infeas_sol_pool.len());
                 break;
             }
+
+            // V3-D32: stall = `fails` consecutive failed separations at this width (pool is cleared on every success).
+            // Relax/swap3/kick are not re-triggered while a previous relaxation is still being regained; restart is.
+            let stalled = kcfg.is_some_and(|c| infeas_sol_pool.len() >= c.fails
+                && (c.mode == KickMode::Restart || kick.is_none()));
 
             // Restore to a random solution from the pool, with better solutions having more chance to be selected
             let selected_sol = {
@@ -87,11 +134,51 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
             };
 
             // Rollback to this solution and disrupt it.
-            sep.rollback(selected_sol, None);
-            disrupt_solution(sep, config);
+            if stalled {
+                let c = kcfg.unwrap();
+                let selected_sol = selected_sol.clone();
+                if let Some(old) = kick.take() { kick_log(&old, current_width, false); }
+                n_kicks += 1;
+                let before = current_width;
+                let t = start.elapsed().as_secs_f64();
+                if c.mode == KickMode::Restart {
+                    let inst = sep.prob.instance().clone();
+                    let rng = Xoshiro256PlusPlus::seed_from_u64(sep.rng.next_u64());
+                    match LBFBuilder::new(inst, rng, LBF_SAMPLE_CONFIG).and_then(|b| b.construct()) {
+                        Ok(b) => {
+                            sep.reset_prob(b.prob);
+                            current_width = sep.prob.strip_width();
+                            kick = Some(KickState { t, before, relaxed: current_width, target: before });
+                        }
+                        Err(_) => { sep.rollback(&selected_sol, None); disrupt_solution(sep, config); }
+                    }
+                } else {
+                    sep.rollback(&selected_sol, None);
+                    if matches!(c.mode, KickMode::Swap3 | KickMode::Kick) { disrupt_pairs(sep, config, 3); } else { disrupt_solution(sep, config); }
+                    if matches!(c.mode, KickMode::Relax | KickMode::Kick) {
+                        let relaxed = current_width * (1.0 + c.relax);
+                        if sep.resize_keep_items(relaxed).is_ok() {
+                            current_width = relaxed;
+                            kick = Some(KickState { t, before, relaxed, target: before });
+                        }
+                    }
+                }
+                infeas_sol_pool.clear();
+            } else {
+                sep.rollback(selected_sol, None);
+                disrupt_solution(sep, config);
+            }
         }
     }
 
+    if let Some(k) = kick.take() { kick_log(&k, current_width, false); }
+    if kcfg.is_some() {
+        if kcfg.unwrap().log { eprintln!("[KICK] summary kicks={} regained={}", n_kicks, n_regained); }
+        // leave the separator on the best feasible solution (it may be sitting in a relaxed/restarted state)
+        let best = feasible_sols.last().unwrap().clone();
+        if sep.prob.strip_width() != best.strip_width() && sep.resize_keep_items(best.strip_width()).is_ok() { }
+        sep.rollback(&best, None);
+    }
     let elapsed_seconds = start.elapsed().as_secs_f64();
     let total_evals = sep.total_evals - initial_eval_count;
     info!("[EXPL] finished, best feasible solution: width: {:.3} ({:.3}%), evals/s: {}, elapsed: {:.3}s",best_width,feasible_sols.last().unwrap().density() * 100.0, FMT().fmt2(total_evals as f64 / elapsed_seconds), elapsed_seconds);
@@ -100,13 +187,21 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
 }
 
 fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) {
-    for _ in 0..crate::config::knobs().disrupt_n { disrupt_once(sep, config); }
+    for _ in 0..crate::config::knobs().disrupt_n { disrupt_once(sep, config, &[]); }
 }
 
-fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {
+/// V3-D32: `n` swaps of disjoint pairs in one go.
+fn disrupt_pairs(sep: &mut Separator, config: &ExplorationConfig, n: usize) {
+    let mut touched: Vec<PItemKey> = vec![];
+    for _ in 0..n {
+        if let Some((a, b)) = disrupt_once(sep, config, &touched) { touched.push(a); touched.push(b); }
+    }
+}
+
+fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig, touched: &[PItemKey]) -> Option<(PItemKey, PItemKey)> {
     if sep.prob.layout().placed_items().len() < 2 {
         warn!("[DSRP] cannot disrupt solution with less than 2 items");
-        return;
+        return None;
     }
 
     // The general idea is to disrupt a solution by swapping two 'large' items in the layout.
@@ -154,10 +249,13 @@ fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {
     // Step 2: Select two 'large' items and 'swap' them.
 
     let large_items = sep.prob.layout().placed_items().iter()
-        .filter(|(_, pi)| pi.shape().surrogate().convex_hull_area >= ch_area_cutoff);
+        .filter(|(pk, pi)| pi.shape().surrogate().convex_hull_area >= ch_area_cutoff && !touched.contains(pk));
 
     //Choose a first item with a large enough convex hull
-    let (pk1, pi1) = large_items.clone().choose(&mut sep.rng).expect("[DSRP] failed to choose first item");
+    let Some((pk1, pi1)) = large_items.clone().choose(&mut sep.rng) else {
+        warn!("[DSRP] no untouched large item left for a further disjoint swap");
+        return None;
+    };
 
     //Choose a second item with a large enough convex hull and different enough from the first.
     //If no such item is found, choose a random one.
@@ -165,7 +263,7 @@ fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {
         // V3-D17 M5: swap with a different-type item of similar size (any item)
         let d1 = pi1.shape().diameter();
         sep.prob.layout().placed_items().iter()
-            .filter(|(pk, pi)| *pk != pk1 && pi.item().idx() != pi1.item().idx()
+            .filter(|(pk, pi)| *pk != pk1 && !touched.contains(pk) && pi.item().idx() != pi1.item().idx()
                 && pi.shape().diameter() > 0.7 * d1 && pi.shape().diameter() < 1.43 * d1)
             .choose(&mut sep.rng)
     } else { None };
@@ -178,7 +276,7 @@ fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {
         .choose(&mut sep.rng))
         .or_else(|| {
             sep.prob.layout().placed_items().iter()
-                .filter(|(pk, _)| *pk != pk1) // Ensure the second item is not the same as the first
+                .filter(|(pk, _)| *pk != pk1 && !touched.contains(pk)) // Ensure the second item is not the same as the first
                 .choose(&mut sep.rng)
         }) // As a fallback, choose any item
         .expect("[EXPL] failed to choose second item for disruption");
@@ -238,6 +336,7 @@ fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {
             sep.move_item(c2_pk, new_feasible_dt);
         }
     }
+    Some((pk1, pk2))
 }
 
 /// Collects all items which point of inaccessibility (POI) is contained by pk_c's shape.
