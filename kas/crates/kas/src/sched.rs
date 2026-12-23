@@ -77,6 +77,22 @@ pub struct Config {
     pub recompress_time: f64,
     /// only plans whose DP excess is at most this (mm) are used
     pub recompress_slack: f64,
+    /// V3-D21 `--final-k K`: the final stage works on the K best distinct n+1 plans (1 = the single plan of before)
+    pub final_k: usize,
+    /// V3-D21 `--rc-iter MM`: keep iterating sparrow/LP rounds while the residual excess is below MM (0 = single pass)
+    pub rc_iter: f64,
+    /// `--rc-iter-mode raw`: later rounds restart from the raw plan (other seed/window offset) instead of the compacted layout
+    pub rc_iter_raw: bool,
+    /// `--rc-retry`: use the V3-D21 stage (lower load separation on a failed load, next candidate) even with K = 1, no iteration
+    pub rc_retry: bool,
+    /// `--rc-slp`: after the LP also run the rotation SLP (only when the instance allows free rotation)
+    pub rc_slp: bool,
+    /// separation used by sparrow when it loads an LP-compacted layout (LP leaves gaps of about 1.002)
+    pub rc_sep2: f64,
+    /// seconds of one sparrow round in the iterating stage (0 = auto)
+    pub rc_round: f64,
+    /// `--wall-margin S`: the clock's hard limit is `time - S`
+    pub wall_margin: f64,
 }
 
 /// One block job: (k kits, seed index).
@@ -506,10 +522,19 @@ fn final_recompress(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, slo
             init_secs: Some(5.0),
             abort_on_init_fail: true,
             pool: None,
+            offset: 0.0,
+            simpl_tol: None,
         };
         let stop = std::sync::atomic::AtomicBool::new(false);
         let t0 = Instant::now();
-        let rc = kas_blocks::recompress::recompress_layout(inst, &lay, k, &o, &stop).ok()?;
+        if let Ok(dir) = std::env::var("KAS_DUMP_PLAN") {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(std::path::Path::new(&dir).join(format!("{}_n{}_ex{:.1}_rc.json", inst.name, want, hi - inst.l)), kas_core::io::output_to_string(inst, &lay, 10));
+        }
+        let rc = kas_blocks::recompress::recompress_layout(inst, &lay, k, &o, &stop).map_err(|e| eprintln!("kas: recompress: sparrow load/run error: {e:#}")).ok()?;
+        if rc.layout.is_none() {
+            eprintln!("kas: recompress: sparrow returned no layout (init_ok={}, attempts={})", rc.stats.init_ok, rc.stats.attempts);
+        }
         let lay1 = rc.layout?;
         let (lo1, hi1) = kas_compose::layout_xrange(inst, &lay1);
         eprintln!("kas: recompress: sparrow excess {:.1} -> {:.1} mm in {:.1}s (attempts={} successes={})", hi - inst.l, hi1 - inst.l, t0.elapsed().as_secs_f64(), rc.stats.attempts, rc.stats.successes);
@@ -540,6 +565,297 @@ fn final_recompress(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, slo
         }
         Err(_) => {
             eprintln!("kas: recompress panicked (ignored)");
+            false
+        }
+    }
+}
+
+/// One candidate n+1 plan of the V3-D21 final stage.
+/// Loading the raw plan: the assembled seams sit at a gap of about 1.003 mm, so the default separation 1.005 starts
+/// with overlaps that sparrow cannot always remove in the init time (seen: set_000026/000227 `plan could not be loaded`).
+const RAW_SEPS: [f32; 3] = [1.005, 1.005, 1.005];
+/// polygon simplification tolerance used with the same rung (root cause of the load failures: see the D21 write-up)
+const RAW_TOLS: [Option<f32>; 3] = [None, Some(1e-4), Some(1e-5)];
+
+pub struct Cand {
+    raw: kas_core::model::Layout,
+    /// best layout so far (raw, LP result, or a later round) and its right edge
+    cur: kas_core::model::Layout,
+    cur_hi: f64,
+    raw_hi: f64,
+    rounds: usize,
+    /// loading the compacted layout into sparrow failed once: later rounds restart from the raw plan
+    load_failed: bool,
+    /// index into `RAW_SEPS`: separation used when sparrow loads the raw plan (lowered when the load fails)
+    sep_ix: usize,
+    dead: bool,
+    label: String,
+}
+
+/// LP, then (V3-D21 `--rc-slp`, free rotation only) rotation SLP, both stopping once the right edge is <= L - 0.01.
+/// Returns the better layout and its right edge; a result that leaves the sheet on the left is discarded.
+fn polish(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadline: Instant) -> (kas_core::model::Layout, f64) {
+    let l = inst.l;
+    let (_, hi0) = kas_compose::layout_xrange(inst, lay);
+    let mut best = (lay.clone(), hi0);
+    let lpp = kas_compose::lp::LpParams { stop_at: Some(l - 0.01), deadline: Some(deadline), ..Default::default() };
+    let (l2, _) = kas_compose::lp::lp_compact(inst, lay, &lpp);
+    let (lo2, hi2) = kas_compose::layout_xrange(inst, &l2);
+    if lo2 >= -1e-6 && hi2 < best.1 {
+        best = (l2, hi2);
+    }
+    if cfg.rc_slp && cfg.rotations.is_none() && best.1 > l && Instant::now() < deadline {
+        let mut sp = kas_compose::slp::SlpParams::new(true);
+        sp.stop_at = Some(l - 0.01);
+        sp.deadline = Some(deadline);
+        let (l3, _) = kas_compose::slp::slp_compact(inst, &best.0, &sp);
+        let (lo3, hi3) = kas_compose::layout_xrange(inst, &l3);
+        if lo3 >= -1e-6 && hi3 < best.1 {
+            best = (l3, hi3);
+        }
+    }
+    best
+}
+
+/// Phases 1 and 2 of the V3-D21 stage on assembled candidates (shared by the scheduler and `kas rcstage`).  `fits` is
+/// called with every layout whose right edge is <= L and returns true when it was accepted (then the stage ends).
+fn stage_cands(inst: &Instance, cfg: &Config, st: &mut Vec<Cand>, end: Instant, clock: &Clock, fits: &mut dyn FnMut(&kas_core::model::Layout) -> bool) -> bool {
+    let l = inst.l;
+    let left = |e: Instant| e.saturating_duration_since(Instant::now()).as_secs_f64();
+    // an assembled plan that already fits
+    for c in st.iter() {
+        if c.raw_hi <= l && fits(&c.raw) {
+            return true;
+        }
+    }
+    // phase 1: cheap LP on every candidate (parallel) when there is more than one
+    if st.len() > 1 {
+        let p1 = if cfg.rc_slp { (0.25 * left(end)).clamp(10.0, 30.0) } else { (0.15 * left(end)).clamp(6.0, 20.0) };
+        let dl = Instant::now() + Duration::from_secs_f64(p1);
+        let nthr = cfg.threads.max(1);
+        for wave in st.chunks_mut(nthr) {
+            std::thread::scope(|sc| {
+                for c in wave.iter_mut() {
+                    sc.spawn(move || {
+                        let (l2, hi2) = polish(inst, cfg, &c.raw, dl.min(end));
+                        if hi2 < c.cur_hi {
+                            c.cur = l2;
+                            c.cur_hi = hi2;
+                        }
+                    });
+                }
+            });
+        }
+        for c in st.iter() {
+            eprintln!("kas: recompress2: {} LP-only residual {:.1} -> {:.1} mm", c.label, c.raw_hi - l, c.cur_hi - l);
+        }
+        st.sort_by(|a, b| a.cur_hi.total_cmp(&b.cur_hi));
+        for c in st.iter() {
+            if c.cur_hi <= l && fits(&c.cur) {
+                return true;
+            }
+        }
+    }
+    // phase 2: sparrow + LP rounds, best first
+    let planned = if cfg.rc_iter > 0.0 { 3 } else { st.len().min(2) };
+    let mut round = 0usize;
+    while left(end) > 14.0 && st.iter().any(|c| !c.dead) {
+        let rem = left(end);
+        let slice = if cfg.rc_round > 0.0 { cfg.rc_round.min(rem) } else if round + 1 >= planned { rem } else { (rem / (planned - round) as f64).max(14.0).min(rem) };
+        // choose the candidate: the best one while it is promising (small residual) or never tried, else the next untried one
+        let best_ix = (0..st.len()).filter(|&i| !st[i].dead).min_by(|&a, &b| st[a].cur_hi.total_cmp(&st[b].cur_hi)).unwrap_or(0);
+        let ix = if round == 0 || st[best_ix].cur_hi - l < cfg.rc_iter {
+            best_ix
+        } else {
+            (0..st.len()).filter(|&i| st[i].rounds == 0 && !st[i].dead).min_by(|&a, &b| st[a].cur_hi.total_cmp(&st[b].cur_hi)).unwrap_or(best_ix)
+        };
+        let c = &mut st[ix];
+        let raw_mode = c.rounds == 0 || cfg.rc_iter_raw || c.load_failed;
+        let (src, sep) = if raw_mode { (c.raw.clone(), RAW_SEPS[c.sep_ix.min(2)]) } else { (c.cur.clone(), cfg.rc_sep2 as f32) };
+        let lp_secs = if cfg.rc_slp { (0.3 * slice).clamp(8.0, 35.0) } else { (0.2 * slice).clamp(3.0, 25.0) };
+        let rc_secs = (slice - lp_secs - 2.0).max(1.0);
+        let offset = if c.rounds % 2 == 1 { 400.0 } else { 0.0 };
+        let o = kas_blocks::recompress::RecompressOpts {
+            seed: cfg.seed.wrapping_add(7919 * c.rounds as u64),
+            workers: cfg.threads.max(1),
+            target_extent: l,
+            window: None,
+            moving: Some((800.0, 800.0)),
+            attempt_secs: 4.0,
+            total_secs: rc_secs,
+            widen: 3.0,
+            sep,
+            min_step: 0.05,
+            step0: 4.0,
+            init_secs: Some(5.0),
+            // the last separation of the ladder keeps going when one window cannot be loaded (the others may be fine)
+            abort_on_init_fail: !(raw_mode && c.sep_ix + 1 >= RAW_SEPS.len()),
+            pool: None,
+            offset,
+            simpl_tol: RAW_TOLS[c.sep_ix.min(2)],
+        };
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let t0 = Instant::now();
+        let k = src.n_sets() as u8;
+        let (_, src_hi) = kas_compose::layout_xrange(inst, &src);
+        let mut new_best: Option<(kas_core::model::Layout, f64)> = None;
+        match kas_blocks::recompress::recompress_layout(inst, &src, k, &o, &stop) {
+            Ok(rc) => match rc.layout {
+                Some(lay1) => {
+                    let (lo1, hi1) = kas_compose::layout_xrange(inst, &lay1);
+                    eprintln!("kas: recompress2: round {round} {} #{} {} sparrow {:.1} -> {:.1} mm in {:.1}s (attempts={} successes={})", c.label, c.rounds, if raw_mode { "raw" } else { "lp-loaded" }, src_hi - l, hi1 - l, t0.elapsed().as_secs_f64(), rc.stats.attempts, rc.stats.successes);
+                    let mut b = (lay1.clone(), hi1);
+                    if lo1 >= -1e-6 && hi1 > l {
+                        let (l2, hi2) = polish(inst, cfg, &lay1, end.min(Instant::now() + Duration::from_secs_f64(lp_secs)));
+                        eprintln!("kas: recompress2: round {round} {} LP{} {:.1} -> {:.1} mm", c.label, if cfg.rc_slp { "+SLP" } else { "" }, hi1 - l, hi2 - l);
+                        if hi2 < hi1 {
+                            b = (l2, hi2);
+                        }
+                    }
+                    if lo1 >= -1e-6 {
+                        new_best = Some(b);
+                    }
+                }
+                None => {
+                    eprintln!("kas: recompress2: round {round} {} #{} sparrow returned no layout (init_ok={})", c.label, c.rounds, rc.stats.init_ok);
+                    if !raw_mode {
+                        c.load_failed = true;
+                    } else {
+                        c.sep_ix += 1;
+                        c.dead = c.sep_ix >= RAW_SEPS.len();
+                    }
+                }
+            },
+            Err(e) => {
+                eprintln!("kas: recompress2: round {round} {} sparrow error {e}", c.label);
+                if !raw_mode {
+                    c.load_failed = true;
+                } else {
+                    c.sep_ix += 1;
+                    c.dead = c.sep_ix >= RAW_SEPS.len();
+                }
+            }
+        }
+        if !(raw_mode && c.rounds == 0 && new_best.is_none()) {
+            c.rounds += 1;
+        }
+        if let Some((lay, hi)) = new_best {
+            if hi < c.cur_hi {
+                c.cur = lay;
+                c.cur_hi = hi;
+            }
+            if c.cur_hi <= l && fits(&c.cur) {
+                return true;
+            }
+        }
+        eprintln!("kas: recompress2: round {round} done, {} residual {:.1} mm, {:.0}s left", c.label, c.cur_hi - l, left(end));
+        round += 1;
+    }
+    let best = st.iter().map(|c| c.cur_hi - l).fold(f64::INFINITY, f64::min);
+    eprintln!("kas: recompress2: no candidate fits (best residual {best:.1} mm)");
+    false
+}
+
+/// `kas rcstage` (offline): run phases 1 and 2 on given assembled plans for `secs` seconds.  Returns the best right edge
+/// minus L and the best layout (fits = residual <= 0).
+pub fn run_rcstage(inst: &Instance, cfg: &Config, plans: Vec<kas_core::model::Layout>, secs: f64) -> (f64, kas_core::model::Layout) {
+    let clock = Clock::new(Instant::now(), secs + 1.5);
+    let end = Instant::now() + Duration::from_secs_f64(secs);
+    let mut st: Vec<Cand> = vec![];
+    for lay in plans {
+        let (lo, hi) = kas_compose::layout_xrange(inst, &lay);
+        if lo < -1e-6 {
+            continue;
+        }
+        st.push(Cand { raw: lay.clone(), cur: lay, cur_hi: hi, raw_hi: hi, rounds: 0, load_failed: false, sep_ix: 0, dead: false, label: format!("c{}", st.len()) });
+    }
+    let mut got: Option<kas_core::model::Layout> = None;
+    stage_cands(inst, cfg, &mut st, end, &clock, &mut |lay| {
+        got = Some(lay.clone());
+        true
+    });
+    let l = inst.l;
+    if let Some(g) = got {
+        let (_, hi) = kas_compose::layout_xrange(inst, &g);
+        return (hi - l, g);
+    }
+    let b = st.iter().min_by(|a, b| a.cur_hi.total_cmp(&b.cur_hi)).expect("no plan");
+    (b.cur_hi - l, b.cur.clone())
+}
+
+/// V3-D21 final stage (`--final-k K > 1` and/or `--rc-iter MM > 0`; the K = 1, no-iteration stage is
+/// `final_recompress`, unchanged).  Takes the K best distinct n+1 plans (DP length order), assembles them, runs a cheap
+/// LP on all of them in parallel, then spends the sparrow-window time best-first: the plan with the smallest residual
+/// gets a round (sparrow windows from the raw plan, then LP); while a plan's residual is below `rc_iter` mm it gets
+/// further rounds (from the compacted layout with the small separation `rc_sep2`, or from the raw plan with another seed
+/// and window offset), otherwise the next plan is tried.  Commits as soon as a layout fits (exact checks in `commit`).
+/// Returns false when nothing could be assembled (the caller then falls back to the LP-only forced attempt).
+fn final_recompress_k(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, slots: &BTreeMap<(u8, u64), Block>, clock: &Clock) -> bool {
+    let end = clock.start + clock.hard.saturating_sub(Duration::from_millis(1500));
+    let left = |e: Instant| e.saturating_duration_since(Instant::now()).as_secs_f64();
+    if left(end) < 8.0 || slots.is_empty() {
+        return false;
+    }
+    let want = inc.n + 1;
+    let kk = cfg.final_k.max(1);
+    let l = inst.l;
+    let r = catch_unwind(AssertUnwindSafe(|| -> Option<bool> {
+        let mut libs: Vec<(bool, Lib)> = vec![];
+        let mut cands: Vec<(f64, bool, kas_compose::Plan)> = vec![];
+        for rot in if cfg.rot180 { vec![true, false] } else { vec![false] } {
+            let mut lib = Lib::new();
+            for (&(k, s), b) in slots {
+                lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), rot);
+            }
+            for p in lib.k_best_plans(want, kk, l + cfg.recompress_slack) {
+                cands.push((p.length - l, rot, p));
+            }
+            libs.push((rot, lib));
+        }
+        cands.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // the old stage prefers more blocks among plans within 10 mm of the best; keep that for the first pick
+        if let Some(best) = cands.first().map(|c| c.0) {
+            if let Some(ix) = (0..cands.len()).filter(|&i| cands[i].0 <= best + 10.0).max_by_key(|&i| (cands[i].2.seq.len(), std::cmp::Reverse((cands[i].0 * 100.0) as i64))) {
+                let c = cands.remove(ix);
+                cands.insert(0, c);
+            }
+        }
+        cands.truncate(kk);
+        let mut st: Vec<Cand> = vec![];
+        for (ex, rot, p) in &cands {
+            let lib = &libs.iter().find(|(r, _)| r == rot)?.1;
+            let Some(lay) = lib.assemble_until(&p.seq, Some(end)) else { continue };
+            let (lo, hi) = kas_compose::layout_xrange(inst, &lay);
+            if let Ok(dir) = std::env::var("KAS_DUMP_PLAN") {
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::fs::write(std::path::Path::new(&dir).join(format!("{}_n{}_ex{:.1}_rc{}.json", inst.name, want, hi - l, st.len())), kas_core::io::output_to_string(inst, &lay, 10));
+            }
+            eprintln!("kas: [{:6.2}s] recompress2: cand {} n={want} plan excess~{:.1} mm (assembled {:.1}), {} blocks, rot180={rot}", clock.elapsed(), st.len(), ex, hi - l, p.seq.len());
+            let (lay, hi) = if lo < -1e-6 {
+                // a block slid left of x = 0: translate the whole plan right (rigid, geometry unchanged)
+                eprintln!("kas: recompress2: cand {} protrudes {:.2} mm left of x=0; shifted", st.len(), -lo);
+                (kas_core::model::Layout { placements: lay.placements.iter().map(|p| kas_core::model::Placement { tx: p.tx - lo, ..*p }).collect() }, hi - lo)
+            } else {
+                (lay, hi)
+            };
+            st.push(Cand { raw: lay.clone(), cur: lay, cur_hi: hi, raw_hi: hi, rounds: 0, load_failed: false, sep_ix: 0, dead: false, label: format!("c{}", st.len()) });
+        }
+        if st.is_empty() {
+            return None;
+        }
+        if stage_cands(inst, cfg, &mut st, end, clock, &mut |lay| commit(inst, cfg, inc, lay, "recompress2", clock, None)) {
+            return Some(true);
+        }
+        Some(true)
+    }));
+    match r {
+        Ok(Some(_)) => true,
+        Ok(None) => {
+            eprintln!("kas: recompress2: no plan could be assembled; falling back");
+            false
+        }
+        Err(_) => {
+            eprintln!("kas: recompress2 panicked (ignored)");
             false
         }
     }
@@ -740,7 +1056,7 @@ fn run_warm(inst: Arc<Instance>, job: WarmJob, workers: usize, clock: Clock, bas
 }
 
 pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
-    let clock = Clock::new(t0, cfg.time);
+    let clock = Clock::new(t0, cfg.time - cfg.wall_margin);
     let inst = Arc::new(inst);
     let finished = Arc::new(AtomicBool::new(false));
 
@@ -865,7 +1181,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
             }
             compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
             dirty = false;
-            if inc.n < inst.ub && !final_recompress(&inst, &cfg, &mut inc, &slots, &clock) {
+            if inc.n < inst.ub && !(if cfg.final_k > 1 || cfg.rc_iter > 0.0 || cfg.rc_retry || cfg.rc_slp { final_recompress_k(&inst, &cfg, &mut inc, &slots, &clock) } else { final_recompress(&inst, &cfg, &mut inc, &slots, &clock) }) {
                 // load failure: the existing LP-only forced attempt on the best n+1 plan
                 squeeze_and_commit(&inst, &cfg, &mut inc, &slots, &clock, true);
             }

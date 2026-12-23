@@ -186,11 +186,21 @@ impl Lib {
     /// Returns plans indexed by K (None if unreachable).  Parent pointers instead of cloned sequences
     /// (O(kmax * ne^2) time and memory), same tie-breaking as the original.
     pub fn min_extent(&mut self, kmax: u32) -> Vec<Option<Plan>> {
+        self.min_extent_masked(kmax, &[])
+    }
+
+    /// `min_extent` with some library entries excluded (`excl[i]` = entry i may not be used; shorter slice = no more
+    /// exclusions).  An empty mask is exactly `min_extent`.
+    pub fn min_extent_masked(&mut self, kmax: u32, excl: &[bool]) -> Vec<Option<Plan>> {
         let ne = self.entries.len();
+        let ex = |i: usize| excl.get(i).copied().unwrap_or(false);
         // best[K][last] = (x of last origin, parent (K', last') or none for a sequence start)
         type Cell = Option<(f64, Option<(usize, usize)>)>;
         let mut best: Vec<Vec<Cell>> = vec![vec![None; ne]; kmax as usize + 1];
         for a in 0..ne {
+            if ex(a) {
+                continue;
+            }
             let k = self.entries[a].block.k as usize;
             if k <= kmax as usize {
                 best[k][a] = Some((0.0, None));
@@ -200,6 +210,9 @@ impl Lib {
             for last in 0..ne {
                 let Some((x, _)) = best[kk][last] else { continue };
                 for b in 0..ne {
+                    if ex(b) {
+                        continue;
+                    }
                     let k2 = kk + self.entries[b].block.k as usize;
                     if k2 > kmax as usize {
                         continue;
@@ -239,6 +252,45 @@ impl Lib {
             }
         }
         res
+    }
+
+    /// V3-D21: up to `k` distinct plans (by block composition = sorted entry multiset) for exactly `want` kits whose DP
+    /// length is at most `max_len`, ordered by length.  Lawler-style partition: after taking a plan, every entry of it
+    /// is excluded in turn and the DP is re-run.  The first plan is the plain `min_extent` plan.
+    pub fn k_best_plans(&mut self, want: u32, k: usize, max_len: f64) -> Vec<Plan> {
+        let mut out: Vec<Plan> = vec![];
+        let mut seen: std::collections::HashSet<Vec<usize>> = Default::default();
+        let mut frontier: Vec<(Plan, Vec<bool>)> = vec![];
+        if let Some(p) = self.min_extent_masked(want, &[]).get(want as usize).cloned().flatten() {
+            if p.length <= max_len {
+                frontier.push((p, vec![]));
+            }
+        }
+        let mut pops = 0;
+        while out.len() < k && pops < 6 * k + 6 {
+            let Some(ix) = (0..frontier.len()).min_by(|&a, &b| frontier[a].0.length.total_cmp(&frontier[b].0.length)) else { break };
+            let (p, mask) = frontier.swap_remove(ix);
+            pops += 1;
+            let mut key = p.seq.clone();
+            key.sort_unstable();
+            if seen.insert(key.clone()) {
+                out.push(p.clone());
+            }
+            key.dedup();
+            for e in key {
+                let mut m = mask.clone();
+                if m.len() <= e {
+                    m.resize(self.entries.len(), false);
+                }
+                m[e] = true;
+                if let Some(q) = self.min_extent_masked(want, &m).get(want as usize).cloned().flatten() {
+                    if q.length <= max_len {
+                        frontier.push((q, m));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// `h3.compose` / h3f: maximal K with DP extent <= l.  Plans for K = best, next lower, ... are
@@ -357,6 +409,8 @@ pub enum SqueezeMethod {
     Slp,
     /// sequential LP with rotation
     SlpRot,
+    /// V3-D21: LP, then rotation SLP from the LP result in the remaining time
+    LpSlpRot,
 }
 
 impl std::str::FromStr for SqueezeMethod {
@@ -368,6 +422,7 @@ impl std::str::FromStr for SqueezeMethod {
             "lp+greedy" => Ok(Self::LpGreedy),
             "slp" => Ok(Self::Slp),
             "slp-rot" => Ok(Self::SlpRot),
+            "lp+slp-rot" => Ok(Self::LpSlpRot),
             o => Err(format!("unknown compact method {o} (greedy | lp | lp+greedy)")),
         }
     }
@@ -503,14 +558,27 @@ pub fn compose_squeeze_until(
         cp.deadline = Some(deadline.map_or(dl, |d| d.min(dl)));
         let t_c = std::time::Instant::now();
         let (mut out, mut stats) = (lay.clone(), compact::CompactStats::default());
-        if matches!(sp.method, SqueezeMethod::Lp | SqueezeMethod::LpGreedy) {
+        if matches!(sp.method, SqueezeMethod::Lp | SqueezeMethod::LpGreedy | SqueezeMethod::LpSlpRot) {
             let lpp = lp::LpParams { stop_at: cp.stop_at, deadline: cp.deadline, ..Default::default() };
             let (o, ls) = lp::lp_compact(inst, &lay, &lpp);
             out = o;
             stats = compact::CompactStats { extent_before: ls.extent_before, extent_after: ls.extent_after, sweeps: ls.iters, timed_out: ls.timed_out, ..Default::default() };
         }
+        if sp.method == SqueezeMethod::LpSlpRot && layout_xrange(inst, &out).1 > l && sp.allow_rot {
+            let mut sparams = slp::SlpParams::new(true);
+            sparams.stop_at = cp.stop_at;
+            sparams.deadline = cp.deadline;
+            let (o, ss) = slp::slp_compact(inst, &out, &sparams);
+            if layout_xrange(inst, &o).1 < layout_xrange(inst, &out).1 {
+                out = o;
+            }
+            stats.sweeps += ss.iters;
+            stats.timed_out |= ss.timed_out;
+            stats.extent_after = layout_xrange(inst, &out).1;
+        }
         if matches!(sp.method, SqueezeMethod::Slp | SqueezeMethod::SlpRot) {
-            let mut sparams = slp::SlpParams::new(sp.method == SqueezeMethod::SlpRot);
+            // rotation only when the instance allows free rotation
+            let mut sparams = slp::SlpParams::new(sp.method == SqueezeMethod::SlpRot && sp.allow_rot);
             sparams.stop_at = cp.stop_at;
             sparams.deadline = cp.deadline;
             let (o, ss) = slp::slp_compact(inst, &lay, &sparams);

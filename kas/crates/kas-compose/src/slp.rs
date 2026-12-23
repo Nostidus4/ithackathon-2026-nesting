@@ -178,7 +178,11 @@ pub fn slp_compact(inst: &Instance, lay: &Layout, p: &SlpParams) -> (Layout, Slp
             }
             // cross term: the foot point slides along the other piece's edge by up to 2 sqrt2 trust while it tilts
             let cross = (rot_of(ia) + rot_of(ib)) * (reach(ia) + reach(ib));
-            rw.push(&e, d - p.tg.min(d) + drift(ia) + drift(ib) + cross);
+            // V3-D21: the margins must TIGHTEN the row (the old code added them, loosening it, which is why the exact
+            // check rejected rotated steps).  A pair already at the gap (d <= tg + margin) keeps the zero step feasible
+            // (rhs >= 0), the residual second-order error is left to the verify gap / step halving.
+            let margin = drift(ia) + drift(ib) + cross;
+            rw.push(&e, (d - p.tg - margin).max((d - p.tg).min(0.0).max(0.0)));
         };
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|&a, &b| bbs[a][0].total_cmp(&bbs[b][0]));

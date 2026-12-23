@@ -147,6 +147,7 @@ impl BlockSpec {
             let p: Vec<(usize, f32)> = v.split(',').map(|x| { let (a, b) = x.split_once(':').unwrap(); (a.trim().parse().unwrap(), b.trim().parse().unwrap()) }).collect();
             c.cde_config.item_surrogate_config.n_pole_limits = [p[0], p[1], p[2]];
         }
+        if std::env::var("KAS_NO_NARROW").is_ok() { c.narrow_concavity_cutoff_ratio = None; }
         if let Ok(v) = std::env::var("KAS_SIMPL_TOL") { c.poly_simpl_tolerance = Some(v.parse().unwrap()); }
         c
     }
