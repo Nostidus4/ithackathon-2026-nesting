@@ -35,11 +35,13 @@ pub struct LpParams {
     pub wall_margin: f64,
     /// V3-D25: set by another thread to stop the iteration early (the best verified layout so far is returned)
     pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// V3-D28 diagnostic: keep the row duals of every solved LP in `LpStats::dumps` (default off)
+    pub want_duals: bool,
 }
 
 impl Default for LpParams {
     fn default() -> LpParams {
-        LpParams { trust: 5.0, tg: 1.002, verify_gap: 1.0015, min_gain: 0.05, max_iters: 60, stop_at: None, deadline: None, wall_margin: std::env::var("KAS_LP_WALL").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0), cancel: None }
+        LpParams { trust: 5.0, tg: 1.002, verify_gap: 1.0015, min_gain: 0.05, max_iters: 60, stop_at: None, deadline: None, want_duals: false, wall_margin: std::env::var("KAS_LP_WALL").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0), cancel: None }
     }
 }
 
@@ -53,6 +55,23 @@ pub struct LpStats {
     pub timed_out: bool,
     pub rejected_steps: usize,
     pub gains: Vec<f64>,
+    pub dumps: Vec<DualDump>,
+}
+
+/// V3-D28: duals (row prices) of one solved LP.  Pair rows are `nx*(txA-txB) + ny*(tyA-tyB) <= rhs` (n points A -> B).
+#[derive(Clone, Debug, Default)]
+pub struct DualDump {
+    pub extent_before: f64,
+    pub gain: f64,
+    pub n_pair_rows: usize,
+    /// (piece a, piece b, nx, ny, dual z, slack s, d0 = current distance of the two convex parts)
+    pub pairs: Vec<(u32, u32, f64, f64, f64, f64, f64)>,
+    /// per piece: dual of the extent row (0 if no row), x upper bound, x lower bound, y upper, y lower
+    pub piece: Vec<[f64; 5]>,
+    /// per piece: true if the x lower bound is the left wall (not the trust region)
+    pub xlo_wall: Vec<bool>,
+    /// sum of the duals of the extent rows
+    pub z_ext_sum: f64,
 }
 
 fn cross(o: P2, a: P2, b: P2) -> f64 {
@@ -246,6 +265,7 @@ pub fn lp_compact(inst: &Instance, lay: &Layout, p: &LpParams) -> (Layout, LpSta
         let bbs: Vec<[f64; 4]> = (0..n).map(|i| cur_bb(&off, i)).collect();
         let (mut rows, mut cols, mut vals, mut rhs) = (vec![], vec![], vec![], vec![]);
         let mut nrow = 0usize;
+        let mut pair_meta: Vec<(u32, u32, f64, f64, f64)> = vec![];
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|&a, &b| bbs[a][0].total_cmp(&bbs[b][0]));
         for (ka, &i) in order.iter().enumerate() {
@@ -276,6 +296,9 @@ pub fn lp_compact(inst: &Instance, lay: &Layout, p: &LpParams) -> (Layout, LpSta
                         cols.extend_from_slice(&[2 * a, 2 * a + 1, 2 * b, 2 * b + 1]);
                         vals.extend_from_slice(&[nx, ny, -nx, -ny]);
                         rhs.push(d0 - p.tg.min(d0));
+                        if p.want_duals {
+                            pair_meta.push((a as u32, b as u32, nx, ny, d0));
+                        }
                         nrow += 1;
                     }
                 }
@@ -283,8 +306,11 @@ pub fn lp_compact(inst: &Instance, lay: &Layout, p: &LpParams) -> (Layout, LpSta
         }
         // extent rows: tx_i - E <= -xmax_i for pieces that can still define the extent
         let ev = 2 * n;
+        let n_pair_rows = nrow;
+        let mut ext_rows: Vec<usize> = vec![];
         for i in 0..n {
             if bbs[i][2] >= ext - 2.0 * p.trust - 1e-6 {
+                ext_rows.push(i);
                 rows.extend_from_slice(&[nrow; 2]);
                 cols.extend_from_slice(&[2 * i, ev]);
                 vals.extend_from_slice(&[1.0, -1.0]);
@@ -335,7 +361,37 @@ pub fn lp_compact(inst: &Instance, lay: &Layout, p: &LpParams) -> (Layout, LpSta
             break;
         }
         let x = solver.solution.x.clone();
+        let mut pending_dump = if p.want_duals {
+            let (z, sl) = (&solver.solution.z, &solver.solution.s);
+            let bstart = n_pair_rows + ext_rows.len();
+            let mut piece = vec![[0.0f64; 5]; n];
+            let mut xlo_wall = vec![false; n];
+            for (k, &i) in ext_rows.iter().enumerate() {
+                piece[i][0] = z[n_pair_rows + k];
+            }
+            for i in 0..n {
+                for t in 0..4 {
+                    piece[i][1 + t] = z[bstart + 4 * i + t];
+                }
+                xlo_wall[i] = -bbs[i][0] > -p.trust + 1e-9;
+            }
+            Some(DualDump {
+                extent_before: ext,
+                gain: 0.0,
+                n_pair_rows,
+                pairs: pair_meta.iter().enumerate().map(|(r, m)| (m.0, m.1, m.2, m.3, z[r], sl[r], m.4)).collect(),
+                piece,
+                xlo_wall,
+                z_ext_sum: ext_rows.iter().enumerate().map(|(k, _)| z[n_pair_rows + k]).sum(),
+            })
+        } else {
+            None
+        };
         // ---- apply with exact verification (halve the step if needed)
+        if let Some(mut d) = pending_dump.take() {
+            d.gain = f64::NAN; // set after a successful (verified) step; NaN = step rejected
+            st.dumps.push(d);
+        }
         let mut alpha = 1.0;
         for _try in 0..3 {
             let new_off: Vec<(f64, f64)> = (0..n).map(|i| (off[i].0 + alpha * x[2 * i], off[i].1 + alpha * x[2 * i + 1])).collect();
@@ -343,6 +399,9 @@ pub fn lp_compact(inst: &Instance, lay: &Layout, p: &LpParams) -> (Layout, LpSta
                 let ne = extent(&new_off);
                 let gain = ext - ne;
                 st.gains.push(gain);
+                if let Some(d) = st.dumps.last_mut() {
+                    d.gain = gain;
+                }
                 st.iters += 1;
                 if gain > 0.0 {
                     off = new_off;
@@ -382,6 +441,9 @@ fn verify(pieces: &[Piece], off: &[(f64, f64)], gap: f64, inst: &Instance) -> bo
     for (ka, &i) in order.iter().enumerate() {
         let b = bbs[i];
         if b[0] < -1e-9 || b[1] < Y_MARGIN - 1e-6 || b[3] > inst.w - Y_MARGIN + 1e-6 {
+            if std::env::var("KAS_LPX_DEBUG").is_ok() {
+                eprintln!("verify: piece {i} outside sheet bb={b:?}");
+            }
             return false;
         }
         for &j in &order[ka + 1..] {
@@ -391,7 +453,11 @@ fn verify(pieces: &[Piece], off: &[(f64, f64)], gap: f64, inst: &Instance) -> bo
             if bbox_dist(&b, &bbs[j]) >= gap {
                 continue;
             }
-            if exact_polygon_distance(&polys[i], &polys[j], gap) < gap {
+            let dd = exact_polygon_distance(&polys[i], &polys[j], gap);
+            if dd < gap {
+                if std::env::var("KAS_LPX_DEBUG").is_ok() {
+                    eprintln!("verify: pair {i},{j} dist {dd}");
+                }
                 return false;
             }
         }

@@ -348,7 +348,94 @@ fn run_recompress(a: &Args) -> Result<()> {
     Ok(())
 }
 
+/// V3-D28 diagnostic: `kas lpx --instance I --layout L.json --out O.json [--drop IDX.json] [--slp] [--time S]
+/// [--dump-duals D.json] [--trust MM] [--perturb MM --seed S]`.  Drops the listed placement indices, LP-compacts
+/// (optionally followed by rotation SLP), writes the RAW layout (no finalize, incomplete kits allowed) and, if asked,
+/// the row duals of every LP iteration (indices into the kept layout + `orig` map, no geometry besides bbox centres).
+fn run_lpx() -> Result<()> {
+    use serde_json::json;
+    let mut it = std::env::args().skip(2);
+    let (mut inst_p, mut lay_p, mut out_p, mut drop_p, mut dump_p) = (None, None, None, None, None);
+    let (mut slp, mut time, mut trust, mut perturb, mut seed) = (false, 600.0f64, 5.0f64, 0.0f64, 0u64);
+    while let Some(k) = it.next() {
+        let mut v = || it.next().context("missing value");
+        match k.as_str() {
+            "--instance" => inst_p = Some(v()?),
+            "--layout" => lay_p = Some(v()?),
+            "--out" => out_p = Some(v()?),
+            "--drop" => drop_p = Some(v()?),
+            "--dump-duals" => dump_p = Some(v()?),
+            "--slp" => slp = true,
+            "--time" => time = v()?.parse()?,
+            "--trust" => trust = v()?.parse()?,
+            "--perturb" => perturb = v()?.parse()?,
+            "--seed" => seed = v()?.parse()?,
+            o => bail!("unknown lpx argument {o}"),
+        }
+    }
+    let inst = io::load_instance(std::path::Path::new(&inst_p.context("--instance")?))?;
+    let doc: serde_json::Value = io::parse_output_json(&std::fs::read(lay_p.context("--layout")?)?)?;
+    let (pls, errs) = validate::recover_placements(&inst, &doc);
+    anyhow::ensure!(errs.is_empty(), "layout does not parse: {:?}", errs.first());
+    anyhow::ensure!(pls.len() == doc["placements"].as_array().map_or(0, |a| a.len()), "placement count mismatch");
+    let drop: std::collections::HashSet<usize> = match drop_p {
+        Some(f) => serde_json::from_slice::<Vec<usize>>(&std::fs::read(f)?)?.into_iter().collect(),
+        None => Default::default(),
+    };
+    let orig: Vec<usize> = (0..pls.len()).filter(|i| !drop.contains(i)).collect();
+    let mut lay = kas_core::model::Layout { placements: orig.iter().map(|&i| pls[i]).collect() };
+    if perturb > 0.0 {
+        // deterministic tiny translation noise (xorshift), then the LP starts from a slightly different point
+        let mut s = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1;
+        let mut rnd = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        for pl in lay.placements.iter_mut() {
+            pl.tx += 2.0 * perturb * rnd();
+            pl.ty += 2.0 * perturb * rnd();
+        }
+    }
+    let t0 = Instant::now();
+    let dl = t0 + std::time::Duration::from_secs_f64(time);
+    let lpp = kas_compose::lp::LpParams { deadline: Some(dl), want_duals: dump_p.is_some(), trust, wall_margin: 2e-6, ..Default::default() };
+    let (mut l2, ls) = kas_compose::lp::lp_compact(&inst, &lay, &lpp);
+    let mut slp_info = serde_json::Value::Null;
+    if slp {
+        let mut sp = kas_compose::slp::SlpParams::new(true);
+        sp.deadline = Some(dl);
+        let (l3, ss) = kas_compose::slp::slp_compact(&inst, &l2, &sp);
+        slp_info = json!({"before": ss.extent_before, "after": ss.extent_after, "secs": ss.secs, "iters": ss.iters});
+        l2 = l3;
+    }
+    let ext = kas_compose::layout_xrange(&inst, &l2).1;
+    if let Some(o) = out_p {
+        io::write_atomic(std::path::Path::new(&o), io::output_to_string(&inst, &l2, 10).as_bytes())?;
+    }
+    if let Some(f) = dump_p {
+        let bbc: Vec<[f64; 2]> = lay.placements.iter().map(|p| {
+            let m = kas_core::model::materialise_proxy(&inst, p);
+            let b = kas_core::geom::bbox(&m);
+            [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]
+        }).collect();
+        let types: Vec<&str> = lay.placements.iter().map(|p| inst.pieces[p.type_index as usize].id.as_str()).collect();
+        let dumps: Vec<serde_json::Value> = ls.dumps.iter().map(|d| json!({
+            "extent_before": d.extent_before, "gain": d.gain, "z_ext_sum": d.z_ext_sum,
+            "pairs": d.pairs, "piece": d.piece, "xlo_wall": d.xlo_wall })).collect();
+        // bbox centres of the START layout of the LAST dump are enough for the cut analysis; types and orig map once
+        std::fs::write(f, serde_json::to_vec(&json!({"orig": orig, "types": types, "start_bbox_centre": bbc, "dumps": dumps, "trust": trust}))?)?;
+    }
+    println!("{}", json!({"n": lay.placements.len(), "extent_start": ls.extent_before, "extent_after": ext, "iters": ls.iters, "gains": ls.gains,
+        "rejected": ls.rejected_steps, "timed_out": ls.timed_out, "secs": t0.elapsed().as_secs_f64(), "slp": slp_info}));
+    Ok(())
+}
+
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("lpx") {
+        return run_lpx();
+    }
     let t0 = Instant::now();
     let mut a = parse_args()?;
     if a.target && !a.job_frac_set {
