@@ -80,6 +80,17 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
     };
 
     let mut lns_pending = false;
+    // V3-D33/D34 knobs (env; unset => identical behaviour)
+    let split_mode = std::env::var("KAS_SPLIT").unwrap_or_else(|_| "mid".to_string());
+    let split_log = std::env::var("KAS_SPLIT_LOG").map(|v| v == "1").unwrap_or(false);
+    let sub_m: f32 = std::env::var("KAS_SHRINK_SUB").ok().and_then(|v| v.parse().ok()).filter(|m: &f32| *m >= 1.0).unwrap_or(1.0);
+    let shrink_step = config.shrink_step / sub_m;
+    // (chosen frac, chosen (viol,loss), mid (viol,loss), evals at shrink)
+    let mut pending: Option<(f32, (usize, f32), (usize, f32), usize)> = None;
+    let (mut n_att, mut n_ok, mut n_shr, mut ev_since_shrink) = (0usize, 0usize, 0usize, 0usize);
+    let mut last_eval_mark = sep.total_evals;
+    let (mut sum_v_ch, mut sum_v_mid, mut sum_l_ch, mut sum_l_mid) = (0usize, 0usize, 0f64, 0f64);
+
     while !term.kill() {
         // Attempt to separate the current layout
         let local_best = sep.separate(term, sol_listener);
@@ -92,6 +103,20 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
             collog_write(path, &line);
         }
         attempt_idx += 1;
+        let used = sep.total_evals - last_eval_mark;
+        last_eval_mark = sep.total_evals;
+        ev_since_shrink += used;
+        n_att += 1;
+        if total_loss == 0.0 { n_ok += 1; }
+        if split_log {
+            if let Some((fr, c, m, _)) = pending.take() {
+                eprintln!("SPLITLOG shrink={} frac={:.3} viol_ch={} loss_ch={:.4} viol_mid={} loss_mid={:.4} first_attempt_ok={} evals_first={}",
+                    n_shr, fr, c.0, c.1, m.0, m.1, (total_loss == 0.0) as u8, used);
+            }
+            if total_loss == 0.0 {
+                eprintln!("SPLITLOG success_after_shrink evals_total={}", ev_since_shrink);
+            }
+        }
 
         if total_loss == 0.0 {
             // If successfully separated
@@ -109,15 +134,24 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
                 kick_log(&k, current_width, true);
             }
             // Shrink the strip width and clear the infeasible solution pool
-            let next_width = current_width * (1.0 - config.shrink_step);
+            ev_since_shrink = 0;
+            let next_width = current_width * (1.0 - shrink_step);
             if next_width < width_lower_bound || next_width >= current_width {
                 info!("[EXPL] stopping at strip width lower bound: {:.3}", width_lower_bound);
                 break;
             }
             info!("[EXPL] shrinking strip by {}%: {:.3} -> {:.3}", config.shrink_step * 100.0, current_width, next_width);
-            if sep.change_strip_width(next_width, None).is_err() {
-                break;
+            match sep.change_strip_width_mode(next_width, &split_mode, split_log) {
+                Err(_) => break,
+                Ok(info) => {
+                    n_shr += 1;
+                    if let Some((fr, c, m)) = info {
+                        sum_v_ch += c.0; sum_v_mid += m.0; sum_l_ch += c.1 as f64; sum_l_mid += m.1 as f64;
+                        pending = Some((fr, c, m, sep.total_evals));
+                    }
+                }
             }
+            last_eval_mark = sep.total_evals;
             current_width = next_width;
             infeas_sol_pool.clear();
             pool_ids.clear();
@@ -210,6 +244,11 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
         sep.rollback(&best, None);
     }
     let elapsed_seconds = start.elapsed().as_secs_f64();
+    if split_log || split_mode != "mid" || sub_m > 1.0 {
+        eprintln!("SPLITSUM mode={} sub={} shrinks={} attempts={} ok={} sum_viol_ch={} sum_viol_mid={} sum_loss_ch={:.3} sum_loss_mid={:.3} sel_s={:.3} expl_s={:.3} evals={}",
+            split_mode, sub_m, n_shr, n_att, n_ok, sum_v_ch, sum_v_mid, sum_l_ch, sum_l_mid,
+            sep.sel_ns as f64 * 1e-9, elapsed_seconds, sep.total_evals - initial_eval_count);
+    }
     let total_evals = sep.total_evals - initial_eval_count;
     info!("[EXPL] finished, best feasible solution: width: {:.3} ({:.3}%), evals/s: {}, elapsed: {:.3}s",best_width,feasible_sols.last().unwrap().density() * 100.0, FMT().fmt2(total_evals as f64 / elapsed_seconds), elapsed_seconds);
 

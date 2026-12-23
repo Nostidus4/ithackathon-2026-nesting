@@ -43,6 +43,8 @@ pub struct Separator {
     pub prof: ProfCounters,
     /// KAS D19: free window (see `SeparatorWorker::free_x`)
     pub free_x: Option<(f32, f32)>,
+    /// V3-D33: ns spent scoring candidate split positions
+    pub sel_ns: u64,
 }
 
 impl Separator {
@@ -87,6 +89,7 @@ impl Separator {
             thread_pool: pool,
             prof: ProfCounters::default(),
             free_x: None,
+            sel_ns: 0,
         }
     }
 
@@ -330,6 +333,28 @@ impl Separator {
     pub fn change_strip_width(&mut self, new_width: f32, split_position: Option<f32>) -> anyhow::Result<()> {
         //if no split position is provided, use the center of the strip
         let split_position = split_position.unwrap_or(self.prob.strip_width() / 2.0);
+        self.shift_to_width(new_width, split_position)?;
+
+        //rebuild the collision tracker
+        self.ct = CollisionTracker::new(self.prob.layout());
+
+        //rebuild the workers
+        self.workers.iter_mut().for_each(|opt| {
+            *opt = SeparatorWorker {
+                prob: self.prob.clone(),
+                ct: self.ct.clone(),
+                rng: Xoshiro256PlusPlus::seed_from_u64(self.rng.random()),
+                sample_config: self.config.sample_config,
+                free_x: self.free_x,
+                voids: vec![],
+            };
+        });
+        debug!("[SEP] changed strip width to {:.3}", new_width);
+        Ok(())
+    }
+
+    /// Problem-only part of `change_strip_width` (no tracker / worker rebuild).
+    fn shift_to_width(&mut self, new_width: f32, split_position: f32) -> anyhow::Result<()> {
         let delta = new_width - self.prob.strip_width();
 
         //shift all items right of the split position
@@ -351,22 +376,55 @@ impl Separator {
                 d_transf: new_transf.decompose(),
             });
         }
-
-        //rebuild the collision tracker
-        self.ct = CollisionTracker::new(self.prob.layout());
-
-        //rebuild the workers
-        self.workers.iter_mut().for_each(|opt| {
-            *opt = SeparatorWorker {
-                prob: self.prob.clone(),
-                ct: self.ct.clone(),
-                rng: Xoshiro256PlusPlus::seed_from_u64(self.rng.random()),
-                sample_config: self.config.sample_config,
-                free_x: self.free_x,
-                voids: vec![],
-            };
-        });
-        debug!("[SEP] changed strip width to {:.3}", new_width);
         Ok(())
+    }
+
+    /// V3-D33: (violating pairs incl. container, total loss) right after shrinking to `new_width` with `split`.
+    fn trial_split(&mut self, base: &SPSolution, new_width: f32, split: f32) -> Option<(usize, f32)> {
+        self.prob.restore(base);
+        self.shift_to_width(new_width, split).ok()?;
+        let ct = CollisionTracker::new(self.prob.layout());
+        let n = ct.pair_collisions.data.iter().filter(|e| e.loss > 0.0).count()
+            + ct.container_collisions.iter().filter(|e| e.loss > 0.0).count();
+        Some((n, ct.get_total_loss()))
+    }
+
+    /// V3-D33 exploration shrink: choose the split position according to `mode`
+    /// (mid | rand | minviol | minloss), then do the normal shrink. Returns (chosen fraction, (viol, loss) chosen,
+    /// (viol, loss) of mid) when `log` is set (mid trial only computed when logging or needed).
+    pub fn change_strip_width_mode(&mut self, new_width: f32, mode: &str, log: bool) -> anyhow::Result<Option<(f32, (usize, f32), (usize, f32))>> {
+        let w = self.prob.strip_width();
+        if mode == "mid" && !log {
+            self.change_strip_width(new_width, None)?;
+            return Ok(None);
+        }
+        let fracs: Vec<f32> = match std::env::var("KAS_SPLIT_N").ok().and_then(|v| v.parse::<usize>().ok()) {
+            Some(n) if n >= 2 => (0..n).map(|i| 0.2 + 0.6 * i as f32 / (n - 1) as f32).collect(),
+            _ => vec![0.20, 0.35, 0.50, 0.65, 0.80],
+        };
+        let base = self.prob.save();
+        let t0 = Instant::now();
+        let mut scores: Vec<(usize, f32)> = vec![];
+        let need_all = mode == "minviol" || mode == "minloss" || log;
+        let pick: usize = match mode {
+            "rand" => self.rng.random_range(0..fracs.len()),
+            _ => fracs.iter().position(|f| (*f - 0.5).abs() < 1e-6).unwrap_or(fracs.len() / 2),
+        };
+        if need_all {
+            for f in &fracs {
+                scores.push(self.trial_split(&base, new_width, f * w).unwrap_or((usize::MAX, f32::MAX)));
+            }
+        }
+        let mid_i = fracs.iter().position(|f| (*f - 0.5).abs() < 1e-6).unwrap_or(fracs.len() / 2);
+        let chosen = match mode {
+            "minviol" => (0..fracs.len()).min_by(|&a, &b| (scores[a].0, OrderedFloat(scores[a].1)).cmp(&(scores[b].0, OrderedFloat(scores[b].1)))).unwrap(),
+            "minloss" => (0..fracs.len()).min_by(|&a, &b| OrderedFloat(scores[a].1).cmp(&OrderedFloat(scores[b].1))).unwrap(),
+            _ => pick,
+        };
+        // restore the base layout, then apply the real shrink with the chosen split
+        self.prob.restore(&base);
+        self.sel_ns += t0.elapsed().as_nanos() as u64;
+        self.change_strip_width(new_width, Some(fracs[chosen] * w))?;
+        Ok(if log { Some((fracs[chosen], scores[chosen], scores[mid_i])) } else { None })
     }
 }
