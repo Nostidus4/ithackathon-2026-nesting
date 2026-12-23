@@ -306,6 +306,27 @@ impl Separator {
         new_pk
     }
 
+    /// V3-D32: replace the whole problem (fresh constructive start); rebuilds tracker and workers.
+    pub fn reset_prob(&mut self, prob: SPProblem) {
+        self.prob = prob;
+        self.ct = CollisionTracker::new(self.prob.layout());
+        self.workers.iter_mut().for_each(|opt| {
+            *opt = SeparatorWorker {
+                prob: self.prob.clone(),
+                ct: self.ct.clone(),
+                rng: Xoshiro256PlusPlus::seed_from_u64(self.rng.random()),
+                sample_config: self.config.sample_config,
+                free_x: self.free_x,
+                voids: vec![],
+            };
+        });
+    }
+
+    /// V3-D32: resize the container WITHOUT moving any item (split position at +inf).
+    pub fn resize_keep_items(&mut self, new_width: f32) -> anyhow::Result<()> {
+        self.change_strip_width(new_width, Some(f32::INFINITY))
+    }
+
     pub fn change_strip_width(&mut self, new_width: f32, split_position: Option<f32>) -> anyhow::Result<()> {
         //if no split position is provided, use the center of the strip
         let split_position = split_position.unwrap_or(self.prob.strip_width() / 2.0);
