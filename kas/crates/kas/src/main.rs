@@ -284,7 +284,7 @@ fn sched_cfg_for_offline(a: &Args, inst: &kas_core::model::Instance) -> sched::C
         tail_blocks: 1, tail_chain: false, rotations: a.rotations.clone(), final_compact: false, compact_slack: a.compact_slack, compact_time: a.compact_time,
         compact_method: a.compact_method, compact_frac: a.compact_frac, final_recompress: true, recompress_time: 90.0, recompress_slack: a.recompress_slack,
         final_k: a.final_k, rc_iter: a.rc_iter, rc_iter_raw: a.rc_iter_raw, rc_retry: a.rc_retry, rc_slp: a.rc_slp, rc_sep2: a.rc_sep2, rc_round: a.rc_round,
-        wall_margin: 0.0, instance_stem: String::new(),
+        wall_margin: 0.0, instance_stem: String::new(), orient: None,
     }
 }
 
