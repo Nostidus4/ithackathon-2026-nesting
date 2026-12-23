@@ -49,13 +49,20 @@ ok = lambda x, y: cmp(x, y)[1] < 1
 print("== pre-registered criteria (D vs A): median improvement >= 0.5 %:", m <= 0.995, "| wins >= 6/8:", w >= 6,
       "| D better than B:", ok("D", "B"), "| D better than C:", ok("D", "C"), "| (E vs D):", "D better" if ok("D", "E") else "E at least as good")
 print("only if all hold: check kit counts on full layouts.")
-# kick log summary
+# kick log summary (per run: sum of the `summary kicks=` lines)
 import re
 for arm in "BCDE":
-    k = rg = 0; nf = 0
-    for f in (root / arm).glob("*.kicklog"):
-        nf += 1
+    per = []; rg = 0
+    for f in sorted((root / arm).glob("*.kicklog")):
+        k = r_ = 0
         for l in f.read_text().splitlines():
             m2 = re.match(r"\[KICK\] summary kicks=(\d+) regained=(\d+)", l)
-            if m2: k += int(m2[1]); rg += int(m2[2])
-    print(f"arm {arm}: runs={nf} kicks={k} regained={rg}")
+            if m2: k += int(m2[1]); r_ += int(m2[2])
+        per.append(k); rg += r_
+    z = sum(1 for k in per if k == 0)
+    print(f"arm {arm}: runs={len(per)} runs_with_0_kicks={z} kicks median={st.median(per) if per else 0} total={sum(per)} regained={rg}")
+cl = root / "cpu.log"
+if cl.exists():
+    low = [l for l in cl.read_text().splitlines() if "LOW_CPU_SHARE" in l]
+    print(f"cpu.log: {len(cl.read_text().splitlines())} runs, {len(low)} with CPU share < 0.7")
+    for l in low: print("  ", l)

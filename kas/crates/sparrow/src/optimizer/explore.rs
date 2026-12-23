@@ -84,6 +84,13 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
                 feasible_sols.push(local_best.0.clone());
                 sol_listener.report(ReportType::ExplFeas, &local_best.0);
             }
+            // V3-D32: a kick counts as regained only when separation SUCCEEDED at a width <= the pre-kick width
+            // (checked before moving on to the next, untested width).
+            if kick.as_ref().is_some_and(|k| current_width <= k.target) {
+                let k = kick.take().unwrap();
+                n_regained += 1;
+                kick_log(&k, current_width, true);
+            }
             // Shrink the strip width and clear the infeasible solution pool
             let next_width = current_width * (1.0 - config.shrink_step);
             if next_width < width_lower_bound || next_width >= current_width {
@@ -96,11 +103,7 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
             }
             current_width = next_width;
             infeas_sol_pool.clear();
-            if kick.as_ref().is_some_and(|k| current_width <= k.target) {
-                let k = kick.take().unwrap();
-                n_regained += 1;
-                kick_log(&k, current_width, true);
-            }
+
         } else {
             info!("[EXPL] unable to reach feasibility (width: {:.3}, dens: {:.3}%, min loss: {})", current_width, sep.prob.density() * 100.0, FMT().fmt2(total_loss));
             sol_listener.report(ReportType::ExplInfeas, &local_best.0);
