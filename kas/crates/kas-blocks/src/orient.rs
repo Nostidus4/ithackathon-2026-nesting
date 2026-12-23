@@ -99,30 +99,155 @@ pub fn with_offsets(map: &[Option<Vec<f32>>], offsets: &[f64]) -> Vec<Option<Vec
     })).collect()
 }
 
-/// One schedule stage: (fraction of the job budget, rot_map; `None` = free rotation).
-pub type Stage = (f64, Option<std::sync::Arc<Vec<Option<Vec<f32>>>>>);
+/// What a schedule stage allows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    /// S3 angle +{-t,-t/2,0,t/2,t} degrees (t = 0: pure S3), minus the types already released
+    Tol(f64),
+    /// all types free
+    Free,
+    /// selective release (E4): probe each still-restricted type (short compress with only that type free), then free the `m`
+    /// types with the largest width gain and keep compressing; released types stay released in later stages
+    Sel(usize),
+}
 
-/// Parse `"0.5:0,0.2:2,0.15:5,0.15:free"` (fraction:tolerance deg | free) into stages. Tolerance `t` widens every S3 angle
-/// `a` to `a + {-t,-t/2,0,t/2,t}`, cumulatively over the stages so every stage contains the previous one.
-/// Fractions are normalised. Returns `None` if the string has no valid stage.
-pub fn build_stages(map: &[Option<Vec<f32>>], spec: &str) -> Option<Vec<Stage>> {
-    let p: Vec<(f64, Option<f64>)> = spec.split(',').filter_map(|x| {
-        let (f, t) = x.split_once(':')?;
-        let t = if t.trim() == "free" { None } else { Some(t.trim().parse::<f64>().ok()?) };
-        Some((f.trim().parse::<f64>().ok()?, t))
-    }).collect();
-    if p.is_empty() {
+/// One schedule stage: fraction of the job budget, what is allowed, and whether it is a full search (explore + compress,
+/// from the previous best as warm start) or compress-only. Stage 1 is always a full search from scratch.
+#[derive(Clone, Copy, Debug)]
+pub struct StageSpec {
+    pub frac: f64,
+    pub kind: Kind,
+    pub full: bool,
+}
+
+/// Parse `"0.5:0,0.2:2,0.15:5,0.15:free"`; each item `fraction:tol[:full]`, tol = degrees | `free` | `sel<m>`. Fractions are normalised.
+pub fn parse_sched(spec: &str) -> Option<Vec<StageSpec>> {
+    let mut v: Vec<StageSpec> = vec![];
+    for x in spec.split(',') {
+        let parts: Vec<&str> = x.trim().split(':').collect();
+        if parts.len() < 2 {
+            continue;
+        }
+        let frac = parts[0].trim().parse::<f64>().ok()?;
+        let t = parts[1].trim();
+        let kind = if t == "free" { Kind::Free } else if let Some(m) = t.strip_prefix("sel") { Kind::Sel(m.parse().ok()?) } else { Kind::Tol(t.parse().ok()?) };
+        v.push(StageSpec { frac, kind, full: parts.get(2).is_some_and(|m| *m == "full") });
+    }
+    let tot: f64 = v.iter().map(|s| s.frac).sum();
+    if v.is_empty() || tot <= 0.0 {
         return None;
     }
-    let tot: f64 = p.iter().map(|s| s.0).sum();
+    for s in v.iter_mut() {
+        s.frac /= tot;
+    }
+    Some(v)
+}
+
+/// Run a whole schedule as one block job of `budget` seconds. Later stages warm-start from the best layout so far; the result
+/// is the narrowest layout over all stages (trace times are cumulative). `cb` receives every improving layout of the main stages.
+pub fn run_schedule(inst: &Instance, base: &crate::run::BlockSpec, map: &[Option<Vec<f32>>], sched: &[StageSpec], budget: f64, explore_frac: f64,
+                    stop: &std::sync::atomic::AtomicBool, deadline: Option<jagua_rs::Instant>, mut cb: Option<&mut dyn FnMut(&crate::BlockLayout)>)
+                    -> anyhow::Result<crate::BlockResult> {
+    use crate::run::{run_block, split_budget, BlockSpec};
+    use std::sync::Arc;
+    use std::time::Duration;
+    let mut released: Vec<bool> = vec![false; map.len()];
     let mut offs = vec![0.0f64];
-    Some(p.into_iter().map(|(f, t)| {
-        let m = t.map(|t| {
-            offs.extend([-t, -t / 2.0, t / 2.0, t]);
-            std::sync::Arc::new(with_offsets(map, &offs))
-        });
-        (f / tot, m)
-    }).collect())
+    let mut best: Option<crate::BlockResult> = None;
+    let mut trace: Vec<(f32, f32)> = vec![];
+    let mut off = 0.0f64;
+    let cur_map = |kind: Kind, offs: &[f64], released: &[bool]| -> Option<Arc<Vec<Option<Vec<f32>>>>> {
+        match kind {
+            Kind::Free => None,
+            _ => {
+                let mut m = with_offsets(map, offs);
+                for (i, r) in released.iter().enumerate() {
+                    if *r {
+                        m[i] = None;
+                    }
+                }
+                Some(Arc::new(m))
+            }
+        }
+    };
+    for (si, st) in sched.iter().enumerate() {
+        let b = budget * st.frac;
+        if si > 0 && (b < 1.0 || stop.load(std::sync::atomic::Ordering::Relaxed)) {
+            break;
+        }
+        let mut spec: BlockSpec = base.clone();
+        let mut b_main = b;
+        match st.kind {
+            Kind::Tol(t) => {
+                if t > 0.0 {
+                    offs.extend([-t, -t / 2.0, t / 2.0, t]);
+                }
+            }
+            Kind::Free => {}
+            Kind::Sel(m) => {
+                // probes: 30 % of the stage budget, split over the still-restricted types
+                let cand: Vec<usize> = (0..map.len()).filter(|&i| map[i].is_some() && !released[i]).collect();
+                let Some(b1) = best.as_ref().and_then(|r| r.best.clone()) else { continue };
+                if cand.is_empty() {
+                    continue;
+                }
+                let pb = (0.3 * b / cand.len() as f64).max(0.5);
+                let mut gains: Vec<(f32, usize)> = vec![];
+                for &i in &cand {
+                    if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    let mut rel = released.clone();
+                    rel[i] = true;
+                    let mut sp = base.clone();
+                    sp.rot_map = cur_map(Kind::Tol(0.0), &offs, &rel);
+                    sp.explore = Duration::ZERO;
+                    sp.compress = Duration::from_secs_f64(pb);
+                    sp.warm = Some(Arc::new(b1.clone()));
+                    sp.seed = base.seed + 7919 * (i as u64 + 1);
+                    let w = run_block(inst, &sp, stop, deadline, None).ok().and_then(|r| r.best).map_or(b1.strip_width, |x| x.strip_width);
+                    gains.push((b1.strip_width - w, i));
+                }
+                gains.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+                for &(g, i) in gains.iter().take(m) {
+                    if g > 0.0 {
+                        released[i] = true;
+                    }
+                }
+                eprintln!("kas: orient sel: gains {:?} -> released {:?}", gains.iter().map(|g| (g.1, (g.0 * 10.0).round() / 10.0)).collect::<Vec<_>>(), released.iter().enumerate().filter(|x| *x.1).map(|x| x.0).collect::<Vec<_>>());
+                b_main = b - pb * cand.len() as f64;
+                if b_main < 1.0 {
+                    continue;
+                }
+            }
+        }
+        spec.rot_map = cur_map(st.kind, &offs, &released);
+        if si == 0 {
+            let (e, c) = split_budget(b_main, explore_frac);
+            spec.explore = e;
+            spec.compress = c;
+        } else {
+            let (e, c) = if st.full { split_budget(b_main, explore_frac) } else { (Duration::ZERO, Duration::from_secs_f64(b_main)) };
+            spec.explore = e;
+            spec.compress = c;
+            spec.warm = best.as_ref().and_then(|r| r.best.clone()).map(Arc::new);
+            spec.seed = base.seed + 104729 * si as u64;
+        }
+        let r = run_block(inst, &spec, stop, deadline, cb.as_mut().map(|c| &mut **c as &mut dyn FnMut(&crate::BlockLayout)))?;
+        trace.extend(r.trace.iter().map(|&(t, w)| (t + off as f32, w)));
+        off += b;
+        let better = match (&best, &r.best) {
+            (None, _) => true,
+            (Some(o), Some(n)) => o.best.as_ref().is_none_or(|ob| n.strip_width <= ob.strip_width),
+            _ => false,
+        };
+        if better {
+            best = Some(r);
+        }
+    }
+    let mut r = best.ok_or_else(|| anyhow::anyhow!("empty schedule"))?;
+    r.trace = trace;
+    Ok(r)
 }
 
 #[cfg(test)]
@@ -132,6 +257,15 @@ mod tests {
     fn rect(w: f64, h: f64, rot_deg: f64) -> Vec<P2> {
         let (c, s) = (rot_deg.to_radians().cos(), rot_deg.to_radians().sin());
         [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].iter().map(|&(x, y)| P2::new(x * c - y * s, x * s + y * c)).collect()
+    }
+
+    #[test]
+    fn parse_schedule() {
+        let v = parse_sched("1:0,1:sel2,2:free:full").unwrap();
+        assert_eq!(v.len(), 3);
+        assert!((v[2].frac - 0.5).abs() < 1e-12 && v[2].full && v[2].kind == Kind::Free);
+        assert_eq!(v[1].kind, Kind::Sel(2));
+        assert!(parse_sched("junk").is_none());
     }
 
     #[test]

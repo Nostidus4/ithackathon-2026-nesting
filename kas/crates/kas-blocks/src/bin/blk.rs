@@ -77,28 +77,8 @@ fn batch(a: &[String]) -> Result<()> {
                     None => run_block(&inst, &spec, &stop, None, None)?,
                     Some(sp) => {
                         let map = kas_blocks::orient::s3_map(&inst);
-                        let stages = kas_blocks::orient::build_stages(&map, sp).ok_or_else(|| anyhow::anyhow!("bad --orient"))?;
-                        let tot = t as f64;
-                        let (e1, c1) = match explore_frac { None => kas_blocks::split_budget(tot * stages[0].0, 0.5), Some(f) => kas_blocks::split_budget(tot * stages[0].0, f) };
-                        let mut s1 = BlockSpec::new(k, sd, workers, e1, c1);
-                        s1.rotations = rots.clone();
-                        s1.rot_map = stages[0].1.clone();
-                        let mut r = run_block(&inst, &s1, &stop, None, None)?;
-                        let mut trace = r.trace.clone();
-                        let mut off = tot * stages[0].0;
-                        for (f, m) in stages.iter().skip(1) {
-                            let Some(b1) = r.best.clone() else { break };
-                            let mut s2 = BlockSpec::new(k, sd, workers, Duration::ZERO, Duration::from_secs_f64(tot * f));
-                            s2.rotations = rots.clone();
-                            s2.rot_map = m.clone();
-                            s2.warm = Some(Arc::new(b1.clone()));
-                            let r2 = run_block(&inst, &s2, &stop, None, None)?;
-                            trace.extend(r2.trace.iter().map(|&(t, w)| (t + off as f32, w)));
-                            off += tot * f;
-                            if r2.best.as_ref().is_some_and(|b| b.strip_width <= b1.strip_width) { r = r2; }
-                        }
-                        r.trace = trace;
-                        r
+                        let sched = kas_blocks::orient::parse_sched(sp).ok_or_else(|| anyhow::anyhow!("bad --orient"))?;
+                        kas_blocks::orient::run_schedule(&inst, &spec, &map, &sched, t as f64, explore_frac.unwrap_or(0.5), &stop, None, None)?
                     }
                 };
                 let wall = t0.elapsed().as_secs_f64();

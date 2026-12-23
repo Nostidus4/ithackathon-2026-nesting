@@ -18,17 +18,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// V3-D22 `KAS_ORIENT=s3`: orientation restriction (strategy S3) for the block runs of selected jobs, released by a
-/// generic schedule of (time fraction, angular tolerance) stages. Env knobs (nothing changes without `KAS_ORIENT`):
-/// `KAS_ORIENT_SCHED="0.5:0,0.2:2,0.15:5,0.15:free"` stages of each restricted phase-A job; tolerance `t` = large types
-/// may take S3 angle + {-t,-t/2,0,t/2,t} (cumulative over stages), `free` = release; stage 1 = explore+compress, later
-/// stages compress from the previous best (default `1:0` = plain S3),
-/// `KAS_ORIENT_STAGE2=f` sugar for `(1-f):0,f:free` (two-stage),
+/// generic schedule of stages. Env knobs (nothing changes without `KAS_ORIENT`):
+/// `KAS_ORIENT_SCHED="0.5:0,0.2:2,0.15:5,0.15:free"`: items `fraction:tol[:full]`, tol = degrees (S3 angle +{-t,-t/2,0,t/2,t},
+/// cumulative) | `free` | `sel<m>` (release the m restricted types with the largest probed gain); later stages compress from the
+/// previous best, `:full` = explore + compress instead. Default `1:0` = plain S3. `KAS_ORIENT_STAGE2=f` = `(1-f):0,f:free`,
 /// `KAS_ORIENT_K=2,1` only jobs of these k restrict (default all), `KAS_ORIENT_SEEDS=0,1` only these seed indices,
-/// `KAS_ORIENT_TAIL=free` phase-B warm jobs run free (default: stage-1 restriction if the schedule is a single stage, else free).
+/// `KAS_ORIENT_TAIL=free` phase-B warm jobs run free (default: S3 if the schedule is the single stage `1:0`, else free).
 #[derive(Clone, Debug)]
 pub struct Orient {
-    /// (fraction of the job budget, rot_map of the stage; `None` = free)
-    pub stages: Vec<(f64, Option<Arc<Vec<Option<Vec<f32>>>>>)>,
+    pub map: Arc<Vec<Option<Vec<f32>>>>,
+    pub sched: Vec<kas_blocks::orient::StageSpec>,
     pub ks: Option<Vec<u8>>,
     pub seeds: Option<Vec<u64>>,
     pub tail_free: bool,
@@ -60,10 +59,11 @@ impl Orient {
         let spec = std::env::var("KAS_ORIENT_SCHED").ok().or_else(|| {
             std::env::var("KAS_ORIENT_STAGE2").ok().and_then(|v| v.parse::<f64>().ok()).map(|f2| { let f2 = f2.clamp(0.0, 0.9); format!("{}:0,{}:free", 1.0 - f2, f2) })
         });
-        let stages = spec.and_then(|sp| kas_blocks::orient::build_stages(&map, &sp)).unwrap_or_else(|| vec![(1.0, Some(Arc::new(map.clone())))]);
-        eprintln!("kas: orient schedule: {:?}", stages.iter().map(|(f, m)| (*f, m.is_some())).collect::<Vec<_>>());
+        let sched = spec.and_then(|sp| kas_blocks::orient::parse_sched(&sp)).unwrap_or_else(|| kas_blocks::orient::parse_sched("1:0").unwrap());
+        eprintln!("kas: orient schedule: {:?}", sched);
         Some(Orient {
-            stages,
+            map: Arc::new(map),
+            sched,
             ks: list("KAS_ORIENT_K").map(|v| v.into_iter().map(|x| x as u8).collect()),
             seeds: list("KAS_ORIENT_SEEDS"),
             tail_free: std::env::var("KAS_ORIENT_TAIL").map(|v| v == "free").unwrap_or(false),
@@ -71,6 +71,10 @@ impl Orient {
     }
     pub fn applies(&self, k: u8, seed_ix: u64) -> bool {
         self.ks.as_ref().is_none_or(|v| v.contains(&k)) && self.seeds.as_ref().is_none_or(|v| v.contains(&(seed_ix % ROUND_SEED_STRIDE)))
+    }
+    /// plain S3 (single stage, tolerance 0): the only case where the tail keeps the restriction
+    pub fn plain(&self) -> bool {
+        self.sched.len() == 1 && matches!(self.sched[0].kind, kas_blocks::orient::Kind::Tol(t) if t == 0.0)
     }
 }
 
@@ -254,13 +258,11 @@ fn run_slot(inst: Arc<Instance>, slot: Vec<JobPlan>, workers: usize, clock: Cloc
                 break;
             }
             let ori = orient.as_ref().filter(|o| o.applies(jp.k, jp.seed_ix));
-            let f1 = ori.map_or(1.0, |o| o.stages[0].0);
-            let (expl, cmpr) = kas_blocks::split_budget(budget * f1, explore_frac);
+            let (expl, cmpr) = kas_blocks::split_budget(budget, explore_frac);
             let seed = base_seed * 1000 + jp.seed_ix + 100 * seed_try;
             let mut spec = BlockSpec::new(jp.k, seed, workers, expl, cmpr);
             spec.rotations = rotations.clone();
-            spec.rot_map = ori.and_then(|o| o.stages[0].1.clone());
-            let t0 = Instant::now();
+                        let t0 = Instant::now();
             let inj = inject_panic_target(jp.k, jp.seed_ix) && seed_try == 0;
             let (k, six) = (jp.k, jp.seed_ix);
             let txc = tx.clone();
@@ -273,35 +275,10 @@ fn run_slot(inst: Arc<Instance>, slot: Vec<JobPlan>, workers: usize, clock: Cloc
                     panic!("injected panic (k{k}s{six})");
                 }
             };
-            let r = catch_unwind(AssertUnwindSafe(|| {
-                let r1 = run_block(&inst, &spec, &stop, Some(clock.job_deadline()), Some(&mut cb));
-                // V3-D22 schedule: later stages relax the restriction and compress from the best so far
-                let mut best_res = r1;
-                if let Some(o) = ori {
-                    for (f, m) in o.stages.iter().skip(1) {
-                        let prev = match &best_res {
-                            Ok(res) => res.best.clone(),
-                            Err(_) => None,
-                        };
-                        let Some(b1) = prev else { break };
-                        let b2 = (budget * f).min(clock.remaining_to_jobs());
-                        if b2 < 1.0 || stop.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        let mut sp2 = BlockSpec::new(jp.k, seed, workers, Duration::ZERO, Duration::from_secs_f64(b2));
-                        sp2.rotations = rotations.clone();
-                        sp2.rot_map = m.clone();
-                        sp2.warm = Some(Arc::new(b1.clone()));
-                        if let Ok(res2) = run_block(&inst, &sp2, &stop, Some(clock.job_deadline()), Some(&mut cb)) {
-                            if let Some(b) = &res2.best {
-                                if b.strip_width <= b1.strip_width {
-                                    best_res = Ok(res2);
-                                }
-                            }
-                        }
-                    }
-                }
-                best_res
+            let r = catch_unwind(AssertUnwindSafe(|| match ori {
+                // V3-D22: S3 + relaxation schedule (the whole job budget is split over the stages)
+                Some(o) => kas_blocks::orient::run_schedule(&inst, &spec, &o.map, &o.sched, budget, explore_frac, &stop, Some(clock.job_deadline()), Some(&mut cb)),
+                None => run_block(&inst, &spec, &stop, Some(clock.job_deadline()), Some(&mut cb)),
             }));
             let mut panicked = false;
             match r {
@@ -795,7 +772,7 @@ fn run_warm(inst: Arc<Instance>, job: WarmJob, workers: usize, clock: Clock, bas
         let seed = base_seed * 1000 + 500 + jix.max(job.attempt);
         let mut spec = BlockSpec::new(k, seed, workers, Duration::ZERO, Duration::from_secs_f64(budget));
         spec.rotations = rotations;
-        spec.rot_map = orient.filter(|o| !o.tail_free && o.stages.len() == 1 && o.applies(k, six)).and_then(|o| o.stages[0].1.clone());
+        spec.rot_map = orient.filter(|o| !o.tail_free && o.plain() && o.applies(k, six)).map(|o| o.map.clone());
         spec.warm = Some(Arc::new(to_sparrow_layout(&inst, &job.base.lay, strip_width_from_block_width(job.base.width) + 0.01)));
         spec.target = job.cell.clone();
         let t0 = Instant::now();
