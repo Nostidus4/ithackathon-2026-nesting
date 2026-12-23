@@ -34,10 +34,13 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
 
     let mut infeas_sol_pool: Vec<(SPSolution, f32)> = vec![];
 
+    let mut lns_pending = false;
     while !term.kill() {
         // Attempt to separate the current layout
         let local_best = sep.separate(term, sol_listener);
         let total_loss = local_best.1.get_total_loss();
+        if lns_pending && total_loss == 0.0 { super::structure::LNS_EXPL_OK.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
+        lns_pending = false;
 
         if total_loss == 0.0 {
             // If successfully separated
@@ -88,7 +91,7 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
 
             // Rollback to this solution and disrupt it.
             sep.rollback(selected_sol, None);
-            disrupt_solution(sep, config);
+            lns_pending = disrupt_solution(sep, config);
         }
     }
 
@@ -99,8 +102,18 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
     feasible_sols
 }
 
-fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) {
-    for _ in 0..crate::config::knobs().disrupt_n { disrupt_once(sep, config); }
+/// Returns true if a V3-D23 group ruin-and-recreate move was used instead of the pairwise swap.
+fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) -> bool {
+    let kn = crate::config::knobs();
+    if kn.lns_n > 0 && rand::RngExt::random::<f32>(&mut sep.rng) < kn.struct_p_expl() {
+        if super::structure::lns_perturb(sep, kn.lns_n) {
+            info!("[EXPL] disrupting by group ruin-and-recreate ({} neighbours)", kn.lns_n);
+            super::structure::LNS_EXPL_TRIED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return true;
+        }
+    }
+    for _ in 0..kn.disrupt_n { disrupt_once(sep, config); }
+    false
 }
 
 fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {

@@ -81,6 +81,7 @@ pub fn compression_phase(
     let kn = *crate::config::knobs();
     if kn.fit { best_sol = jam_and_fit(sep, &best_sol, kn.jam); }
     let mut mult = 1.0f32; // adaptive step multiplier (KAS_ADAPT)
+    let mut consec_fail = 0usize; // V3-D23: consecutive failed attempts (stall detector)
 
     // Create the function to calculate the shrink step size.
     let shrink_step_size = |n_failed_attempts: i32| -> f32 {
@@ -107,8 +108,16 @@ pub fn compression_phase(
             break;
         }
         sol_listener.report_compression_progress(step);
-        match attempt_to_compress(sep, &best_sol, step, term, sol_listener) {
+        // V3-D23: structure move on stall (flags off => no RNG draw, identical behaviour)
+        let mode = if (kn.lns_n > 0 || kn.raster_n > 0) && consec_fail >= kn.struct_stall && rand::RngExt::random::<f32>(&mut sep.rng) < kn.struct_p {
+            if kn.lns_n > 0 && (kn.raster_n == 0 || rand::RngExt::random::<bool>(&mut sep.rng)) { Mode::Lns } else { Mode::Raster }
+        } else { Mode::Plain };
+        let t_att = Instant::now();
+        let res = attempt_to_compress(sep, &best_sol, step, term, sol_listener, mode);
+        if mode != Mode::Plain { super::structure::STRUCT_ATTEMPT_NS.fetch_add(t_att.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); }
+        match res {
             Some(compacted_sol) => {
+                consec_fail = 0;
                 info!("[CMPR] success at {:.3}% ({:.3} | {:.3}%)", step * 100.0, compacted_sol.strip_width(), compacted_sol.density() * 100.0);
                 sol_listener.report(ReportType::CmprFeas, &compacted_sol);
                 best_sol = if kn.fit { jam_and_fit(sep, &compacted_sol, kn.jam) } else { compacted_sol };
@@ -117,6 +126,7 @@ pub fn compression_phase(
             None => {
                 info!("[CMPR] failed at {:.3}%", step * 100.0);
                 n_failed_attempts += 1;
+                consec_fail += 1;
                 if kn.adapt { mult = (mult * 0.8).max(0.3); }
             }
         }
@@ -131,7 +141,12 @@ pub fn compression_phase(
 }
 
 
-fn attempt_to_compress(sep: &mut Separator, init_sol: &SPSolution, r_shrink: f32, term: &impl Terminator, sol_listener: &mut impl SolutionListener) -> Option<SPSolution> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode { Plain, Lns, Raster }
+
+fn attempt_to_compress(sep: &mut Separator, init_sol: &SPSolution, r_shrink: f32, term: &impl Terminator, sol_listener: &mut impl SolutionListener, mode: Mode) -> Option<SPSolution> {
+    use std::sync::atomic::Ordering::Relaxed;
+    use super::structure as st;
     // Restore to the initial solution and width
     sep.change_strip_width(init_sol.strip_width(), None).ok()?;
     sep.rollback(init_sol, None);
@@ -141,10 +156,41 @@ fn attempt_to_compress(sep: &mut Separator, init_sol: &SPSolution, r_shrink: f32
     let split_pos = sep.rng.random_range(0.0..sep.prob.strip_width());
     sep.change_strip_width(new_width, Some(split_pos)).ok()?;
 
-    // Try to separate layout, if all collisions are eliminated, return the solution
-    let (compacted_sol, ot) = sep.separate(term, sol_listener);
-    match ot.get_total_loss() == 0.0 {
-        true => Some(compacted_sol),
-        false => None,
+    let finish = |sep: &mut Separator, sol_listener: &mut _| -> Option<SPSolution> {
+        let (compacted_sol, ot) = sep.separate(term, sol_listener);
+        match ot.get_total_loss() == 0.0 {
+            true => Some(compacted_sol),
+            false => None,
+        }
+    };
+    match mode {
+        Mode::Plain => finish(sep, sol_listener),
+        Mode::Lns => {
+            st::LNS_CMPR_TRIED.fetch_add(1, Relaxed);
+            st::lns_perturb(sep, crate::config::knobs().lns_n);
+            let r = finish(sep, sol_listener);
+            if r.is_some() { st::LNS_CMPR_OK.fetch_add(1, Relaxed); }
+            r
+        }
+        Mode::Raster => {
+            let kn = crate::config::knobs();
+            let shrunk = sep.prob.save();
+            let plan = st::raster_candidates(sep, kn.raster_n, kn.raster_cell)?;
+            let mut best: Option<SPSolution> = None;
+            for dt in plan.cands.iter() {
+                if term.kill() { break; }
+                st::RAS_CAND.fetch_add(1, Relaxed);
+                sep.rollback(&shrunk, None);
+                let Some(pk) = st::find_key(sep, plan.item_idx, &plan.old_dt) else { continue };
+                sep.move_item(pk, *dt);
+                if let Some(sol) = finish(sep, sol_listener) {
+                    // keep the narrowest feasible (all candidates share the strip width => first success wins)
+                    best = Some(sol);
+                    st::RAS_OK.fetch_add(1, Relaxed);
+                    break;
+                }
+            }
+            best
+        }
     }
 }
