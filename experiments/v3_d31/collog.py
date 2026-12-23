@@ -103,15 +103,49 @@ def analyse(segs, rng):
     res["verdict_items"] = verdict
     return res
 
+def activity(segs):
+    """attempt outcome shares, time/evals in failed vs successful attempts, how each phase ends."""
+    na = nf = 0; tf = ts = ef = es = 0.0; ends = Counter(); per_run_fail = []
+    trail = []
+    for sg in segs:
+        pw = pe = 0.0; nfail = 0
+        att = sg["att"]
+        for r in att:
+            dw, de = r["wall"] - pw, r["evals"] - pe; pw, pe = r["wall"], r["evals"]
+            na += 1
+            if r["outcome"] == "fail": nf += 1; nfail += 1; tf += dw; ef += de
+            else: ts += dw; es += de
+        per_run_fail.append(nfail)
+        if not att: continue
+        last = att[-1]
+        k = 0
+        for r in reversed(att):
+            if r["outcome"] == "fail": k += 1
+            else: break
+        # the last attempt is cut by the time limit; "stuck" = it and >=1 earlier ones failed at the final width
+        ends["last_attempt_success(timeout while succeeding)" if last["outcome"] == "success" else ("last_attempt_fail_only_1(cut by timeout)" if k == 1 else "stuck_failing(>=2 trailing fails)")] += 1
+        trail.append(k)
+    f = lambda a, b: (a / b if b else float("nan"))
+    return {"n_attempts": na, "n_fail_attempts": nf, "frac_attempts_fail": f(nf, na),
+            "failures_per_segment": per_run_fail,
+            "time_share_failed": f(tf, tf + ts), "evals_share_failed": f(ef, ef + es),
+            "time_failed_s": tf, "time_success_s": ts,
+            "phase_end": dict(ends), "trailing_fail_run_len": dict(sorted(Counter(trail).items()))}
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("files", nargs="+"); ap.add_argument("--json"); ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args(); rng = random.Random(a.seed)
     segs = list(segments(a.files))
-    out = {"pooled": analyse(segs, rng), "per_file": {}}
+    import re
+    out = {"pooled": analyse(segs, rng), "pooled_activity": activity(segs), "by_cfg": {}, "per_file": {}}
+    for c in sorted({(re.search(r"collog_([A-Za-z]+)_", x) or [0, "all"])[1] for x in a.files}):
+        ss = [g for g in segs if (re.search(r"collog_([A-Za-z]+)_", g["file"]) or [0, "all"])[1] == c]
+        out["by_cfg"][c] = {"analysis": analyse(ss, rng), "activity": activity(ss)}
     for p in a.files:
         out["per_file"][p] = analyse([s for s in segs if s["file"] == p], rng)
-    for k, v in [("pooled", out["pooled"])] + list(out["per_file"].items()):
-        print(k); [print(f"  {kk}: {vv}") for kk, vv in v.items()]
+    for c, v in out["by_cfg"].items():
+        print("== cfg", c)
+        for kk, vv in {**v["analysis"], **v["activity"]}.items(): print(f"  {kk}: {vv}")
     if a.json: json.dump(out, open(a.json, "w"), indent=1)
 
 if __name__ == "__main__": main()
