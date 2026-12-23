@@ -37,11 +37,14 @@ pub struct BlockSpec {
     pub pool: Option<Arc<ThreadPool>>,
     /// allowed piece orientations in degrees (grain constraint, `--rotations`); `None` = continuous rotation
     pub rotations: Option<Vec<f32>>,
+    /// V3-D22: per-type orientation override, indexed like `inst.pieces`: `Some(angles)` = discrete set (degrees),
+    /// `None` = keep `rotations` (free by default). See `orient::s3_map`.
+    pub rot_map: Option<Arc<Vec<Option<Vec<f32>>>>>,
 }
 
 impl BlockSpec {
     pub fn new(k: u8, seed: u64, workers: usize, explore: Duration, compress: Duration) -> Self {
-        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None }
+        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None, rot_map: None }
     }
 }
 
@@ -153,7 +156,14 @@ pub fn run_block(
     deadline: Option<Instant>,
     on_improve: Option<&mut dyn FnMut(&BlockLayout)>,
 ) -> Result<BlockResult> {
-    let ext = to_sparrow_instance_rot(inst, spec.k, spec.rotations.as_deref())?;
+    let mut ext = to_sparrow_instance_rot(inst, spec.k, spec.rotations.as_deref())?;
+    if let Some(m) = &spec.rot_map {
+        for (it, r) in ext.items.iter_mut().zip(m.iter()) {
+            if let Some(a) = r {
+                it.base.orientation.rotation = ExtRotation::Discrete { angles: a.clone() };
+            }
+        }
+    }
     let cfg = SpBlockSpec::new(spec.seed, spec.workers, spec.explore, spec.compress).sparrow_config();
     let importer = Importer::new(cfg.cde_config, cfg.poly_simpl_tolerance, cfg.narrow_concavity_cutoff_ratio);
     let sp_inst = import_instance(&importer, &ext)?;

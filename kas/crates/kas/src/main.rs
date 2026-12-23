@@ -302,6 +302,7 @@ fn main() -> Result<()> {
         tail_blocks: a.tail_blocks,
         tail_chain: a.tail_chain,
         rotations: a.rotations.clone(),
+        orient: if a.rotations.is_none() { sched::Orient::from_env(&inst) } else { None },
         final_compact: a.final_compact,
         compact_slack: a.compact_slack,
         compact_time: a.compact_time,
