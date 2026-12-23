@@ -33,12 +33,13 @@ pub struct SlpParams {
     pub rotate: bool,
     pub stop_at: Option<f64>,
     pub deadline: Option<Instant>,
+    pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl SlpParams {
     pub fn new(rotate: bool) -> SlpParams {
         let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
-        SlpParams { trust: env("KAS_SLP_TRUST", 3.0), rot_trust: env("KAS_SLP_ROT_DEG", 0.15).to_radians(), tg: 1.002, verify_gap: 1.0015, min_gain: 0.05, max_iters: 80, rotate, stop_at: None, deadline: None }
+        SlpParams { trust: env("KAS_SLP_TRUST", 3.0), rot_trust: env("KAS_SLP_ROT_DEG", 0.15).to_radians(), tg: 1.002, verify_gap: 1.0015, min_gain: 0.05, max_iters: 80, rotate, stop_at: None, deadline: None, cancel: None }
     }
 }
 
@@ -144,7 +145,7 @@ pub fn slp_compact(inst: &Instance, lay: &Layout, p: &SlpParams) -> (Layout, Slp
     let col = |i: usize, k: usize| nv * i + k;
 
     'iter: for _ in 0..p.max_iters {
-        if p.stop_at.is_some_and(|s| ext <= s) {
+        if p.stop_at.is_some_and(|s| ext <= s) || p.cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
             break;
         }
         let remaining = p.deadline.map(|d| d.saturating_duration_since(Instant::now()).as_secs_f64());

@@ -150,6 +150,10 @@ pub struct Config {
     pub rc_retry: bool,
     /// `--rc-slp`: after the LP also run the rotation SLP (only when the instance allows free rotation)
     pub rc_slp: bool,
+    /// V3-D25 `--rc-lp-first`: the final stage runs LP+SLP chains (portfolio over left-wall margins `rc_margins`, up to 3
+    /// passes each, one thread per margin) on the raw plan BEFORE sparrow, and after every sparrow round
+    pub rc_lp_first: bool,
+    pub rc_margins: Vec<f64>,
     /// separation used by sparrow when it loads an LP-compacted layout (LP leaves gaps of about 1.002)
     pub rc_sep2: f64,
     /// seconds of one sparrow round in the iterating stage (0 = auto)
@@ -513,8 +517,8 @@ fn squeeze_and_commit(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, s
                 Ok((res, info, bi)) => {
                     for i in &info {
                         eprintln!(
-                            "kas: compact n={} excess {:.2} -> {:.2} mm (sweeps={} rounds={} dy={} rot={} {:.2}s{})",
-                            i.n, i.excess_before, i.excess_after, i.stats.sweeps, i.stats.rounds, i.stats.dy_moves, i.stats.rot_moves, i.stats.secs,
+                            "kas: compact n={} excess {:.2} -> {:.2} mm (sweeps={} rounds={} dy={} rot={} rej={} {:.2}s{})",
+                            i.n, i.excess_before, i.excess_after, i.stats.sweeps, i.stats.rounds, i.stats.dy_moves, i.stats.rot_moves, i.stats.lp_rejected, i.stats.secs,
                             if i.stats.timed_out { " TIMEOUT" } else { "" }
                         );
                     }
@@ -677,7 +681,84 @@ pub struct Cand {
 
 /// LP, then (V3-D21 `--rc-slp`, free rotation only) rotation SLP, both stopping once the right edge is <= L - 0.01.
 /// Returns the better layout and its right edge; a result that leaves the sheet on the left is discarded.
+pub const DEFAULT_MARGINS: [f64; 5] = [5e-5, 1e-4, 5e-4, 7e-4, 1e-3];
+
+/// V3-D25: LP (+ rotation SLP when `rc_slp`) chains in parallel, one per left-wall margin (mm), up to 3 passes each (a
+/// pass starts from the verified result of the previous one; stops when a pass gains < 0.05 mm).  The margin only
+/// tightens the LP's left-wall bound; every accepted step of LP/SLP is still gated by the exact check (`verify`), and
+/// the caller commits through `commit`/`finalize_layout`.  The first chain that reaches the right edge <= L - 0.01
+/// cancels the others.  Returns the best layout and its right edge (never worse than the input).
+fn portfolio(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadline: Instant) -> (kas_core::model::Layout, f64) {
+    let l = inst.l;
+    let (_, hi0) = kas_compose::layout_xrange(inst, lay);
+    let margins: Vec<f64> = if cfg.rc_margins.is_empty() { DEFAULT_MARGINS.to_vec() } else { cfg.rc_margins.clone() };
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let t0 = Instant::now();
+    let res: Vec<(f64, kas_core::model::Layout, f64, usize)> = std::thread::scope(|sc| {
+        let hs: Vec<_> = margins
+            .iter()
+            .map(|&m| {
+                let cancel = cancel.clone();
+                sc.spawn(move || {
+                    let mut cur = lay.clone();
+                    let mut hi = hi0;
+                    let mut rej = 0usize;
+                    for _pass in 0..3 {
+                        if cancel.load(Ordering::Relaxed) || Instant::now() >= deadline || hi <= l - 0.01 {
+                            break;
+                        }
+                        let before = hi;
+                        let lpp = kas_compose::lp::LpParams { stop_at: Some(l - 0.01), deadline: Some(deadline), wall_margin: m, cancel: Some(cancel.clone()), ..Default::default() };
+                        let (l2, ls) = kas_compose::lp::lp_compact(inst, &cur, &lpp);
+                        rej += ls.rejected_steps;
+                        let (lo2, hi2) = kas_compose::layout_xrange(inst, &l2);
+                        if lo2 >= -1e-6 && hi2 < hi {
+                            cur = l2;
+                            hi = hi2;
+                        }
+                        if cfg.rc_slp && cfg.rotations.is_none() && hi > l - 0.01 && Instant::now() < deadline && !cancel.load(Ordering::Relaxed) {
+                            let mut sp = kas_compose::slp::SlpParams::new(true);
+                            sp.stop_at = Some(l - 0.01);
+                            sp.deadline = Some(deadline);
+                            sp.cancel = Some(cancel.clone());
+                            let (l3, ss) = kas_compose::slp::slp_compact(inst, &cur, &sp);
+                            rej += ss.rejected_steps;
+                            let (lo3, hi3) = kas_compose::layout_xrange(inst, &l3);
+                            if lo3 >= -1e-6 && hi3 < hi {
+                                cur = l3;
+                                hi = hi3;
+                            }
+                        }
+                        if hi <= l - 0.01 {
+                            cancel.store(true, Ordering::Relaxed);
+                        }
+                        if before - hi < 0.05 {
+                            break;
+                        }
+                    }
+                    (m, cur, hi, rej)
+                })
+            })
+            .collect();
+        hs.into_iter().filter_map(|h| h.join().ok()).collect()
+    });
+    let mut best = (lay.clone(), hi0);
+    let mut win = f64::NAN;
+    for (m, cur, hi, rej) in &res {
+        eprintln!("kas: portfolio margin {m:e}: residual {:.2} mm (rejected steps {rej})", hi - l);
+        if *hi < best.1 {
+            best = (cur.clone(), *hi);
+            win = *m;
+        }
+    }
+    eprintln!("kas: portfolio {:.1} -> {:.2} mm (winner margin {win:e}, {:.1}s, {} chains)", hi0 - l, best.1 - l, t0.elapsed().as_secs_f64(), margins.len());
+    best
+}
+
 fn polish(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadline: Instant) -> (kas_core::model::Layout, f64) {
+    if cfg.rc_lp_first {
+        return portfolio(inst, cfg, lay, deadline);
+    }
     let l = inst.l;
     let (_, hi0) = kas_compose::layout_xrange(inst, lay);
     let mut best = (lay.clone(), hi0);
@@ -711,8 +792,30 @@ fn stage_cands(inst: &Instance, cfg: &Config, st: &mut Vec<Cand>, end: Instant, 
             return true;
         }
     }
+    // phase 0 (V3-D25 `--rc-lp-first`): LP+SLP portfolio on the raw plans, best plan first, before any sparrow time
+    if cfg.rc_lp_first {
+        let mut order: Vec<usize> = (0..st.len()).collect();
+        order.sort_by(|&a, &b| st[a].raw_hi.total_cmp(&st[b].raw_hi));
+        let kc = order.len().max(1) as f64;
+        for ix in order {
+            if left(end) < 6.0 {
+                break;
+            }
+            let cap = (0.6 * left(end) / kc).clamp(8.0, 50.0);
+            let (lay2, hi2) = portfolio(inst, cfg, &st[ix].raw, end.min(Instant::now() + Duration::from_secs_f64(cap)));
+            let c = &mut st[ix];
+            eprintln!("kas: recompress2: {} LP-first residual {:.1} -> {:.1} mm", c.label, c.raw_hi - l, hi2 - l);
+            if hi2 < c.cur_hi {
+                c.cur = lay2;
+                c.cur_hi = hi2;
+            }
+            if c.cur_hi <= l && fits(&c.cur) {
+                return true;
+            }
+        }
+    }
     // phase 1: cheap LP on every candidate (parallel) when there is more than one
-    if st.len() > 1 {
+    if st.len() > 1 && !cfg.rc_lp_first {
         let p1 = if cfg.rc_slp { (0.25 * left(end)).clamp(10.0, 30.0) } else { (0.15 * left(end)).clamp(6.0, 20.0) };
         let dl = Instant::now() + Duration::from_secs_f64(p1);
         let nthr = cfg.threads.max(1);
@@ -1272,7 +1375,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
             }
             compose_and_commit(&inst, &cfg, &mut inc, &slots, &clock);
             dirty = false;
-            if inc.n < inst.ub && !(if cfg.final_k > 1 || cfg.rc_iter > 0.0 || cfg.rc_retry || cfg.rc_slp { final_recompress_k(&inst, &cfg, &mut inc, &slots, &clock) } else { final_recompress(&inst, &cfg, &mut inc, &slots, &clock) }) {
+            if inc.n < inst.ub && !(if cfg.final_k > 1 || cfg.rc_iter > 0.0 || cfg.rc_retry || cfg.rc_slp || cfg.rc_lp_first { final_recompress_k(&inst, &cfg, &mut inc, &slots, &clock) } else { final_recompress(&inst, &cfg, &mut inc, &slots, &clock) }) {
                 // load failure: the existing LP-only forced attempt on the best n+1 plan
                 squeeze_and_commit(&inst, &cfg, &mut inc, &slots, &clock, true);
             }

@@ -49,6 +49,8 @@ struct Args {
     rc_iter_raw: bool,
     rc_retry: bool,
     rc_slp: bool,
+    rc_lp_first: bool,
+    rc_margins: Vec<f64>,
     rc_sep2: f64,
     rc_round: f64,
     rc_offset: f64,
@@ -69,7 +71,7 @@ struct Args {
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, explore_frac: 0.5, workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, compact_frac: 0.15, final_recompress: false, recompress_time: None, recompress_slack: 100.0, final_k: 1, rc_iter: 0.0, rc_iter_raw: false, rc_retry: false, rc_slp: false, rc_sep2: 1.0015, rc_round: 0.0, rc_offset: 0.0, wall_margin: 0.0, mode_compact: false, mode_recompress: false, mode_rcstage: false, window: None, rc_attempt: 8.0, rc_then_lp: false, rc_step0: 10.0, win_width: None, win_pitch: 800.0, rc_widen: 3.0, rc_sep: 1.005, layout: None, compact_mode: "full".into() };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, explore_frac: 0.5, workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, compact_frac: 0.15, final_recompress: false, recompress_time: None, recompress_slack: 100.0, final_k: 1, rc_iter: 0.0, rc_iter_raw: false, rc_retry: false, rc_slp: false, rc_lp_first: false, rc_margins: vec![], rc_sep2: 1.0015, rc_round: 0.0, rc_offset: 0.0, wall_margin: 0.0, mode_compact: false, mode_recompress: false, mode_rcstage: false, window: None, rc_attempt: 8.0, rc_then_lp: false, rc_step0: 10.0, win_width: None, win_pitch: 800.0, rc_widen: 3.0, rc_sep: 1.005, layout: None, compact_mode: "full".into() };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
@@ -123,6 +125,10 @@ fn parse_args() -> Result<Args> {
             "--rc-iter" => a.rc_iter = val(&k)?.parse()?,
             "--rc-iter-mode" => a.rc_iter_raw = match val(&k)?.as_str() { "raw" => true, "lp" => false, o => bail!("--rc-iter-mode lp|raw, got {o}") },
             "--rc-slp" => a.rc_slp = true,
+            "--rc-lp-first" => a.rc_lp_first = true,
+            "--rc-margins" => a.rc_margins = val(&k)?.split(',').map(|x| x.parse()).collect::<Result<_, _>>()?,
+            // V3-D25: left-wall margin (mm) of every LP that does not set its own (background squeeze, polish, compact)
+            "--lp-wall" => { let v = val(&k)?; unsafe { std::env::set_var("KAS_LP_WALL", v) } }
             "--rc-retry" => a.rc_retry = true,
             "--rc-sep2" => a.rc_sep2 = val(&k)?.parse()?,
             "--rc-round" => a.rc_round = val(&k)?.parse()?,
@@ -285,7 +291,7 @@ fn sched_cfg_for_offline(a: &Args, inst: &kas_core::model::Instance) -> sched::C
         workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false,
         tail_blocks: 1, tail_chain: false, rotations: a.rotations.clone(), final_compact: false, compact_slack: a.compact_slack, compact_time: a.compact_time,
         compact_method: a.compact_method, compact_frac: a.compact_frac, final_recompress: true, recompress_time: 90.0, recompress_slack: a.recompress_slack,
-        final_k: a.final_k, rc_iter: a.rc_iter, rc_iter_raw: a.rc_iter_raw, rc_retry: a.rc_retry, rc_slp: a.rc_slp, rc_sep2: a.rc_sep2, rc_round: a.rc_round,
+        final_k: a.final_k, rc_iter: a.rc_iter, rc_iter_raw: a.rc_iter_raw, rc_retry: a.rc_retry, rc_slp: a.rc_slp, rc_lp_first: a.rc_lp_first, rc_margins: a.rc_margins.clone(), rc_sep2: a.rc_sep2, rc_round: a.rc_round,
         wall_margin: 0.0, instance_stem: String::new(), orient: None,
     }
 }
@@ -382,6 +388,8 @@ fn main() -> Result<()> {
         rc_iter_raw: a.rc_iter_raw,
         rc_retry: a.rc_retry,
         rc_slp: a.rc_slp,
+        rc_lp_first: a.rc_lp_first,
+        rc_margins: a.rc_margins.clone(),
         rc_sep2: a.rc_sep2,
         rc_round: a.rc_round,
         wall_margin: a.wall_margin,

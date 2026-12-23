@@ -562,7 +562,7 @@ pub fn compose_squeeze_until(
             let lpp = lp::LpParams { stop_at: cp.stop_at, deadline: cp.deadline, ..Default::default() };
             let (o, ls) = lp::lp_compact(inst, &lay, &lpp);
             out = o;
-            stats = compact::CompactStats { extent_before: ls.extent_before, extent_after: ls.extent_after, sweeps: ls.iters, timed_out: ls.timed_out, ..Default::default() };
+            stats = compact::CompactStats { extent_before: ls.extent_before, extent_after: ls.extent_after, sweeps: ls.iters, timed_out: ls.timed_out, lp_rejected: ls.rejected_steps, ..Default::default() };
         }
         if sp.method == SqueezeMethod::LpSlpRot && layout_xrange(inst, &out).1 > l && sp.allow_rot {
             let mut sparams = slp::SlpParams::new(true);
@@ -573,6 +573,7 @@ pub fn compose_squeeze_until(
                 out = o;
             }
             stats.sweeps += ss.iters;
+            stats.lp_rejected += ss.rejected_steps;
             stats.timed_out |= ss.timed_out;
             stats.extent_after = layout_xrange(inst, &out).1;
         }
