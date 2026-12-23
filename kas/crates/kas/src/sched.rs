@@ -738,8 +738,13 @@ fn portfolio(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadl
     let res: Vec<(f64, kas_core::model::Layout, f64, usize)> = std::thread::scope(|sc| {
         let hs: Vec<_> = margins
             .iter()
-            .map(|&(m, swap)| {
+            .enumerate()
+            .map(|(ci, &(m, swap))| {
                 let cancel = cancel.clone();
+                // V4 (c): later rounds perturb the step sizes of the LP/SLP (trust regions, rotation trust) and use a finer
+                // stopping gain, so a chain restarted from a converged layout does not retrace the same path
+                let pf = if round == 0 { 1.0 } else { [0.5, 2.0, 1.0, 3.0, 0.3, 1.5][(ci + round) % 6] };
+                let min_gain = if round == 0 { 0.05 } else { 0.01 };
                 sc.spawn(move || {
                     let mut cur = lay.clone();
                     let mut hi = hi0;
@@ -754,7 +759,8 @@ fn portfolio(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadl
                                 if hi <= l - 0.01 || Instant::now() >= deadline || cancel.load(Ordering::Relaxed) {
                                     continue;
                                 }
-                                let lpp = kas_compose::lp::LpParams { stop_at: Some(l - 0.01), deadline: Some(deadline), wall_margin: m, cancel: Some(cancel.clone()), ..Default::default() };
+                                let base = kas_compose::lp::LpParams::default();
+                                let lpp = kas_compose::lp::LpParams { stop_at: Some(l - 0.01), deadline: Some(deadline), wall_margin: m, cancel: Some(cancel.clone()), trust: base.trust * pf, min_gain, ..base };
                                 let (l2, ls) = kas_compose::lp::lp_compact(inst, &cur, &lpp);
                                 rej += ls.rejected_steps;
                                 let (lo2, hi2) = kas_compose::layout_xrange(inst, &l2);
@@ -767,6 +773,9 @@ fn portfolio(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadl
                                 sp.stop_at = Some(l - 0.01);
                                 sp.deadline = Some(deadline);
                                 sp.cancel = Some(cancel.clone());
+                                sp.trust *= pf;
+                                sp.rot_trust *= pf;
+                                sp.min_gain = min_gain;
                                 let (l3, ss) = kas_compose::slp::slp_compact(inst, &cur, &sp);
                                 rej += ss.rejected_steps;
                                 let (lo3, hi3) = kas_compose::layout_xrange(inst, &l3);
@@ -779,7 +788,7 @@ fn portfolio(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadl
                         if hi <= l - 0.01 {
                             cancel.store(true, Ordering::Relaxed);
                         }
-                        if before - hi < 0.05 {
+                        if before - hi < min_gain {
                             break;
                         }
                     }
