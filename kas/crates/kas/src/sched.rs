@@ -154,6 +154,19 @@ pub struct Config {
     /// passes each, one thread per margin) on the raw plan BEFORE sparrow, and after every sparrow round
     pub rc_lp_first: bool,
     pub rc_margins: Vec<f64>,
+    /// V4 `--rc-max-excess MM` (0 = off): final-stage candidates with raw excess above MM are skipped while any plan
+    /// at or below it exists; the smallest raw excess is always tried first
+    pub rc_max_excess: f64,
+    /// V4 `--rc-wide-margins 1`: LP/SLP chains over `WIDE_MARGINS`, one per thread (evenly spaced subset when fewer)
+    pub rc_wide: bool,
+    /// V4 `--rc-near MM` (0 = off): a plan that ends within MM of fitting gets a second (third) portfolio round from the
+    /// best chain's output (remaining margins, swapped pass order) before the next plan is tried
+    pub rc_near: f64,
+    /// V4 `--rc-adaptive 1`: the stage may start at `max(recompress_time, 2 * rc_chain_est + 20)` s before the end once a
+    /// plan within `rc_max_excess` exists
+    pub rc_adaptive: bool,
+    /// V4 `--rc-chain-est S`: estimate of one LP+SLP chain (s); measured offline 18-50 s on 5 threads
+    pub rc_chain_est: f64,
     /// separation used by sparrow when it loads an LP-compacted layout (LP leaves gaps of about 1.002)
     pub rc_sep2: f64,
     /// seconds of one sparrow round in the iterating stage (0 = auto)
@@ -682,22 +695,50 @@ pub struct Cand {
 /// LP, then (V3-D21 `--rc-slp`, free rotation only) rotation SLP, both stopping once the right edge is <= L - 0.01.
 /// Returns the better layout and its right edge; a result that leaves the sheet on the left is discarded.
 pub const DEFAULT_MARGINS: [f64; 5] = [5e-5, 1e-4, 5e-4, 7e-4, 1e-3];
+/// V4: wider left-wall margin portfolio (`--rc-wide-margins 1`)
+pub const WIDE_MARGINS: [f64; 8] = [2e-6, 5e-5, 1e-4, 2e-4, 5e-4, 7e-4, 1e-3, 2e-3];
+
+/// V4: (margin, swapped pass order) of every chain of portfolio round `round` (0 = first).  Round 0 takes `threads`
+/// evenly spaced margins of the wide set; later rounds take the margins not used so far (padded to `threads` chains
+/// with swapped-order repeats of the first round), or all of them swapped when none are left.
+fn wide_chains(threads: usize, round: usize) -> Vec<(f64, bool)> {
+    let w = WIDE_MARGINS.len();
+    let t = threads.clamp(1, w);
+    let first: Vec<usize> = if t == 1 { vec![2] } else { (0..t).map(|i| ((i * (w - 1)) as f64 / (t - 1) as f64).round() as usize).collect() };
+    if round == 0 {
+        return first.iter().map(|&i| (WIDE_MARGINS[i], false)).collect();
+    }
+    let swap = round % 2 == 1;
+    let rest: Vec<usize> = (0..w).filter(|i| !first.contains(i)).collect();
+    let mut out: Vec<(f64, bool)> = rest.iter().map(|&i| (WIDE_MARGINS[i], swap)).collect();
+    for &i in first.iter().cycle().take(threads.saturating_sub(out.len()).min(w)) {
+        out.push((WIDE_MARGINS[i], !swap));
+    }
+    out.truncate(threads.max(1));
+    out
+}
 
 /// V3-D25: LP (+ rotation SLP when `rc_slp`) chains in parallel, one per left-wall margin (mm), up to 3 passes each (a
 /// pass starts from the verified result of the previous one; stops when a pass gains < 0.05 mm).  The margin only
 /// tightens the LP's left-wall bound; every accepted step of LP/SLP is still gated by the exact check (`verify`), and
 /// the caller commits through `commit`/`finalize_layout`.  The first chain that reaches the right edge <= L - 0.01
 /// cancels the others.  Returns the best layout and its right edge (never worse than the input).
-fn portfolio(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadline: Instant) -> (kas_core::model::Layout, f64) {
+fn portfolio(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadline: Instant, round: usize) -> (kas_core::model::Layout, f64) {
     let l = inst.l;
     let (_, hi0) = kas_compose::layout_xrange(inst, lay);
-    let margins: Vec<f64> = if cfg.rc_margins.is_empty() { DEFAULT_MARGINS.to_vec() } else { cfg.rc_margins.clone() };
+    let margins: Vec<(f64, bool)> = if !cfg.rc_margins.is_empty() {
+        cfg.rc_margins.iter().map(|&m| (m, round % 2 == 1)).collect()
+    } else if cfg.rc_wide {
+        wide_chains(cfg.threads, round)
+    } else {
+        DEFAULT_MARGINS.iter().map(|&m| (m, false)).collect()
+    };
     let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let t0 = Instant::now();
     let res: Vec<(f64, kas_core::model::Layout, f64, usize)> = std::thread::scope(|sc| {
         let hs: Vec<_> = margins
             .iter()
-            .map(|&m| {
+            .map(|&(m, swap)| {
                 let cancel = cancel.clone();
                 sc.spawn(move || {
                     let mut cur = lay.clone();
@@ -708,25 +749,31 @@ fn portfolio(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadl
                             break;
                         }
                         let before = hi;
-                        let lpp = kas_compose::lp::LpParams { stop_at: Some(l - 0.01), deadline: Some(deadline), wall_margin: m, cancel: Some(cancel.clone()), ..Default::default() };
-                        let (l2, ls) = kas_compose::lp::lp_compact(inst, &cur, &lpp);
-                        rej += ls.rejected_steps;
-                        let (lo2, hi2) = kas_compose::layout_xrange(inst, &l2);
-                        if lo2 >= -1e-6 && hi2 < hi {
-                            cur = l2;
-                            hi = hi2;
-                        }
-                        if cfg.rc_slp && cfg.rotations.is_none() && hi > l - 0.01 && Instant::now() < deadline && !cancel.load(Ordering::Relaxed) {
-                            let mut sp = kas_compose::slp::SlpParams::new(true);
-                            sp.stop_at = Some(l - 0.01);
-                            sp.deadline = Some(deadline);
-                            sp.cancel = Some(cancel.clone());
-                            let (l3, ss) = kas_compose::slp::slp_compact(inst, &cur, &sp);
-                            rej += ss.rejected_steps;
-                            let (lo3, hi3) = kas_compose::layout_xrange(inst, &l3);
-                            if lo3 >= -1e-6 && hi3 < hi {
-                                cur = l3;
-                                hi = hi3;
+                        for step in 0..2 {
+                            if (step == 0) != swap {
+                                if hi <= l - 0.01 || Instant::now() >= deadline || cancel.load(Ordering::Relaxed) {
+                                    continue;
+                                }
+                                let lpp = kas_compose::lp::LpParams { stop_at: Some(l - 0.01), deadline: Some(deadline), wall_margin: m, cancel: Some(cancel.clone()), ..Default::default() };
+                                let (l2, ls) = kas_compose::lp::lp_compact(inst, &cur, &lpp);
+                                rej += ls.rejected_steps;
+                                let (lo2, hi2) = kas_compose::layout_xrange(inst, &l2);
+                                if lo2 >= -1e-6 && hi2 < hi {
+                                    cur = l2;
+                                    hi = hi2;
+                                }
+                            } else if cfg.rc_slp && cfg.rotations.is_none() && hi > l - 0.01 && Instant::now() < deadline && !cancel.load(Ordering::Relaxed) {
+                                let mut sp = kas_compose::slp::SlpParams::new(true);
+                                sp.stop_at = Some(l - 0.01);
+                                sp.deadline = Some(deadline);
+                                sp.cancel = Some(cancel.clone());
+                                let (l3, ss) = kas_compose::slp::slp_compact(inst, &cur, &sp);
+                                rej += ss.rejected_steps;
+                                let (lo3, hi3) = kas_compose::layout_xrange(inst, &l3);
+                                if lo3 >= -1e-6 && hi3 < hi {
+                                    cur = l3;
+                                    hi = hi3;
+                                }
                             }
                         }
                         if hi <= l - 0.01 {
@@ -745,19 +792,19 @@ fn portfolio(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadl
     let mut best = (lay.clone(), hi0);
     let mut win = f64::NAN;
     for (m, cur, hi, rej) in &res {
-        eprintln!("kas: portfolio margin {m:e}: residual {:.2} mm (rejected steps {rej})", hi - l);
+        eprintln!("kas: portfolio round {round} margin {m:e}: residual {:.2} mm (rejected steps {rej})", hi - l);
         if *hi < best.1 {
             best = (cur.clone(), *hi);
             win = *m;
         }
     }
-    eprintln!("kas: portfolio {:.1} -> {:.2} mm (winner margin {win:e}, {:.1}s, {} chains)", hi0 - l, best.1 - l, t0.elapsed().as_secs_f64(), margins.len());
+    eprintln!("kas: portfolio round {round} {:.1} -> {:.2} mm (winner margin {win:e}, {:.1}s, {} chains)", hi0 - l, best.1 - l, t0.elapsed().as_secs_f64(), margins.len());
     best
 }
 
 fn polish(inst: &Instance, cfg: &Config, lay: &kas_core::model::Layout, deadline: Instant) -> (kas_core::model::Layout, f64) {
     if cfg.rc_lp_first {
-        return portfolio(inst, cfg, lay, deadline);
+        return portfolio(inst, cfg, lay, deadline, 0);
     }
     let l = inst.l;
     let (_, hi0) = kas_compose::layout_xrange(inst, lay);
@@ -796,21 +843,54 @@ fn stage_cands(inst: &Instance, cfg: &Config, st: &mut Vec<Cand>, end: Instant, 
     if cfg.rc_lp_first {
         let mut order: Vec<usize> = (0..st.len()).collect();
         order.sort_by(|&a, &b| st[a].raw_hi.total_cmp(&st[b].raw_hi));
+        // V4 (a): skip plans with raw excess above `rc_max_excess` unless nothing else exists (smallest excess first either way)
+        if cfg.rc_max_excess > 0.0 && order.iter().any(|&i| st[i].raw_hi - l <= cfg.rc_max_excess) {
+            let before = order.len();
+            order.retain(|&i| st[i].raw_hi - l <= cfg.rc_max_excess);
+            if order.len() < before {
+                eprintln!("kas: recompress2: {} of {before} plans above rc-max-excess {:.0} mm skipped", before - order.len(), cfg.rc_max_excess);
+            }
+        }
         let kc = order.len().max(1) as f64;
-        for ix in order {
+        for (pos, &ix) in order.iter().enumerate() {
             if left(end) < 6.0 {
                 break;
             }
-            let cap = (0.6 * left(end) / kc).clamp(8.0, 50.0);
-            let (lay2, hi2) = portfolio(inst, cfg, &st[ix].raw, end.min(Instant::now() + Duration::from_secs_f64(cap)));
-            let c = &mut st[ix];
-            eprintln!("kas: recompress2: {} LP-first residual {:.1} -> {:.1} mm", c.label, c.raw_hi - l, hi2 - l);
-            if hi2 < c.cur_hi {
-                c.cur = lay2;
-                c.cur_hi = hi2;
+            let cap = if cfg.rc_wide { (0.6 * left(end) / kc.min(2.0)).clamp(18.0, 60.0) } else { (0.6 * left(end) / kc).clamp(8.0, 50.0) };
+            let (lay2, hi2) = portfolio(inst, cfg, &st[ix].raw, end.min(Instant::now() + Duration::from_secs_f64(cap)), 0);
+            {
+                let c = &mut st[ix];
+                eprintln!("kas: recompress2: {} LP-first residual {:.1} -> {:.1} mm", c.label, c.raw_hi - l, hi2 - l);
+                if hi2 < c.cur_hi {
+                    c.cur = lay2;
+                    c.cur_hi = hi2;
+                }
+                if c.cur_hi <= l && fits(&c.cur) {
+                    return true;
+                }
             }
-            if c.cur_hi <= l && fits(&c.cur) {
-                return true;
+            // V4 (c): within `rc_near` mm of fitting: more portfolio rounds from the best chain's output (other margins,
+            // swapped pass order) instead of moving to a worse plan
+            let mut round = 1;
+            while cfg.rc_near > 0.0 && round <= 2 && st[ix].cur_hi > l && st[ix].cur_hi - l <= cfg.rc_near && left(end) >= 8.0 {
+                let more = pos + 1 < order.len();
+                let dl = if more { end.min(Instant::now() + Duration::from_secs_f64(0.7 * left(end))) } else { end };
+                let src = st[ix].cur.clone();
+                let before = st[ix].cur_hi;
+                let (lay2, hi2) = portfolio(inst, cfg, &src, dl, round);
+                let c = &mut st[ix];
+                eprintln!("kas: recompress2: {} near-miss round {round}: {:.2} -> {:.2} mm", c.label, before - l, hi2 - l);
+                if hi2 < c.cur_hi {
+                    c.cur = lay2;
+                    c.cur_hi = hi2;
+                }
+                if c.cur_hi <= l && fits(&c.cur) {
+                    return true;
+                }
+                if before - hi2 < 0.05 && round >= 2 {
+                    break;
+                }
+                round += 1;
             }
         }
     }
@@ -999,8 +1079,12 @@ fn final_recompress_k(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, s
             libs.push((rot, lib));
         }
         cands.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // V4 (a): plans above `rc_max_excess` only when nothing else exists; smallest excess first (no block-count preference)
+        if cfg.rc_max_excess > 0.0 && cands.iter().any(|c| c.0 <= cfg.rc_max_excess) {
+            cands.retain(|c| c.0 <= cfg.rc_max_excess);
+        }
         // the old stage prefers more blocks among plans within 10 mm of the best; keep that for the first pick
-        if let Some(best) = cands.first().map(|c| c.0) {
+        if let Some(best) = cands.first().map(|c| c.0).filter(|_| cfg.rc_max_excess <= 0.0) {
             if let Some(ix) = (0..cands.len()).filter(|&i| cands[i].0 <= best + 10.0).max_by_key(|&i| (cands[i].2.seq.len(), std::cmp::Reverse((cands[i].0 * 100.0) as i64))) {
                 let c = cands.remove(ix);
                 cands.insert(0, c);
@@ -1047,7 +1131,7 @@ fn final_recompress_k(inst: &Arc<Instance>, cfg: &Config, inc: &mut Incumbent, s
     }
 }
 
-fn recompress_plan_exists(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Block>, want: u32) -> bool {
+fn recompress_plan_exists(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Block>, want: u32, slack: f64) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
         for rot in if cfg.rot180 { vec![true, false] } else { vec![false] } {
             let mut lib = Lib::new();
@@ -1055,7 +1139,7 @@ fn recompress_plan_exists(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u
                 lib.add_with_rot(inst, &format!("k{k}s{s}"), b.clone(), rot);
             }
             let r = lib.min_extent(inst.ub + 2);
-            if r.get(want as usize).and_then(|p| p.as_ref()).is_some_and(|p| p.length - inst.l <= cfg.recompress_slack) {
+            if r.get(want as usize).and_then(|p| p.as_ref()).is_some_and(|p| p.length - inst.l <= slack) {
                 return true;
             }
         }
@@ -1345,8 +1429,21 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
             Err(RecvTimeoutError::Disconnected) => {}
         }
         let term = TERM.load(Ordering::Relaxed);
-        if cfg.final_recompress && !rc_done && Instant::now() >= rc_next && !term && inc.n < inst.ub && !slots.is_empty() && Instant::now() + Duration::from_secs_f64(cfg.recompress_time) >= clock.start + clock.hard.saturating_sub(Duration::from_millis(1500)) {
-            if !recompress_plan_exists(&inst, &cfg, &slots, inc.n + 1) {
+        // V4 (d): adaptive start; the window grows to max(recompress_time, 2 * chain estimate + 20 s) once a plan within
+        // rc_max_excess exists (re-checked every 3 s); the normal window and its slack are unchanged
+        let hard_end = clock.start + clock.hard.saturating_sub(Duration::from_millis(1500));
+        let normal_zone = Instant::now() + Duration::from_secs_f64(cfg.recompress_time) >= hard_end;
+        let early_zone = cfg.rc_adaptive && !normal_zone && Instant::now() + Duration::from_secs_f64(2.0 * cfg.rc_chain_est + 20.0) >= hard_end;
+        let early_ok = early_zone && !rc_done && Instant::now() >= rc_next && !term && inc.n < inst.ub && !slots.is_empty() && {
+            rc_next = Instant::now() + Duration::from_secs(3);
+            let ok = recompress_plan_exists(&inst, &cfg, &slots, inc.n + 1, if cfg.rc_max_excess > 0.0 { cfg.rc_max_excess.min(cfg.recompress_slack) } else { cfg.recompress_slack });
+            if ok {
+                eprintln!("kas: [{:6.2}s] recompress: adaptive early start (plan within {:.0} mm exists)", clock.elapsed(), cfg.rc_max_excess);
+            }
+            ok
+        };
+        if cfg.final_recompress && !rc_done && (early_ok || (normal_zone && Instant::now() >= rc_next)) && !term && inc.n < inst.ub && !slots.is_empty() {
+            if !early_ok && !recompress_plan_exists(&inst, &cfg, &slots, inc.n + 1, cfg.recompress_slack) {
                 if !rc_logged {
                     rc_logged = true;
                     eprintln!("kas: [{:6.2}s] recompress: no n={} plan within {:.0} mm now; stage not started, solver continues (re-checked every 3 s, logged once)", clock.elapsed(), inc.n + 1, cfg.recompress_slack);

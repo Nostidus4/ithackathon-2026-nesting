@@ -51,6 +51,11 @@ struct Args {
     rc_slp: bool,
     rc_lp_first: bool,
     rc_margins: Vec<f64>,
+    rc_max_excess: f64,
+    rc_wide: bool,
+    rc_near: f64,
+    rc_adaptive: bool,
+    rc_chain_est: f64,
     rc_sep2: f64,
     rc_round: f64,
     rc_offset: f64,
@@ -71,8 +76,16 @@ struct Args {
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, explore_frac: 0.5, workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, compact_frac: 0.15, final_recompress: false, recompress_time: None, recompress_slack: 100.0, final_k: 1, rc_iter: 0.0, rc_iter_raw: false, rc_retry: false, rc_slp: false, rc_lp_first: false, rc_margins: vec![], rc_sep2: 1.0015, rc_round: 0.0, rc_offset: 0.0, wall_margin: 0.0, mode_compact: false, mode_recompress: false, mode_rcstage: false, window: None, rc_attempt: 8.0, rc_then_lp: false, rc_step0: 10.0, win_width: None, win_pitch: 800.0, rc_widen: 3.0, rc_sep: 1.005, layout: None, compact_mode: "full".into() };
-    let mut it = std::env::args().skip(1).peekable();
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, explore_frac: 0.5, workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, compact_frac: 0.15, final_recompress: false, recompress_time: None, recompress_slack: 100.0, final_k: 1, rc_iter: 0.0, rc_iter_raw: false, rc_retry: false, rc_slp: false, rc_lp_first: false, rc_margins: vec![], rc_max_excess: 0.0, rc_wide: false, rc_near: 0.0, rc_adaptive: false, rc_chain_est: 35.0, rc_sep2: 1.0015, rc_round: 0.0, rc_offset: 0.0, wall_margin: 0.0, mode_compact: false, mode_recompress: false, mode_rcstage: false, window: None, rc_attempt: 8.0, rc_then_lp: false, rc_step0: 10.0, win_width: None, win_pitch: 800.0, rc_widen: 3.0, rc_sep: 1.005, layout: None, compact_mode: "full".into() };
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    // V4 preset: `--preset v4` or KAS_PRESET=v4.  It only supplies defaults: every flag/env given explicitly overrides it.
+    let preset = argv.windows(2).find(|w| w[0] == "--preset").map(|w| w[1].clone()).or_else(|| std::env::var("KAS_PRESET").ok());
+    match preset.as_deref() {
+        None | Some("") | Some("none") => {}
+        Some("v4") => apply_preset_v4(&mut a),
+        Some(o) => bail!("unknown preset {o} (known: v4)"),
+    }
+    let mut it = argv.into_iter().peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
         it.next();
@@ -126,6 +139,14 @@ fn parse_args() -> Result<Args> {
             "--rc-iter-mode" => a.rc_iter_raw = match val(&k)?.as_str() { "raw" => true, "lp" => false, o => bail!("--rc-iter-mode lp|raw, got {o}") },
             "--rc-slp" => a.rc_slp = true,
             "--rc-lp-first" => a.rc_lp_first = true,
+            "--preset" => {
+                val(&k)?;
+            }
+            "--rc-max-excess" => a.rc_max_excess = val(&k)?.parse()?,
+            "--rc-wide-margins" => a.rc_wide = val(&k)? != "0",
+            "--rc-near" => a.rc_near = val(&k)?.parse()?,
+            "--rc-adaptive" => a.rc_adaptive = val(&k)? != "0",
+            "--rc-chain-est" => a.rc_chain_est = val(&k)?.parse()?,
             "--rc-margins" => a.rc_margins = val(&k)?.split(',').map(|x| x.parse()).collect::<Result<_, _>>()?,
             // V3-D25: left-wall margin (mm) of every LP that does not set its own (background squeeze, polish, compact)
             "--lp-wall" => { let v = val(&k)?; unsafe { std::env::set_var("KAS_LP_WALL", v) } }
@@ -153,6 +174,49 @@ fn parse_args() -> Result<Args> {
         }
     }
     Ok(a)
+}
+
+/// V4: sets `a` and the env knobs to the tuned combination (env only when not already set by the caller; flags parsed
+/// afterwards override `a`).  Equivalent command line: see research/exp_V4_combined.md.
+fn apply_preset_v4(a: &mut Args) {
+    for (k, v) in [
+        ("KAS_ROTBIAS", "8"),
+        ("KAS_POLES", "32:0,8:0.8,4:0.9"),
+        ("KAS_ORIENT", "s3"),
+        ("KAS_ORIENT_SCHED", "0.7:0,0.3:free"),
+        ("KAS_EXPLORE_STALL", "3"),
+        ("KAS_LP_WALL", "1e-4"),
+    ] {
+        if std::env::var_os(k).is_none() {
+            unsafe { std::env::set_var(k, v) }
+        }
+    }
+    a.final_compact = true;
+    a.compact_slack = 120.0;
+    a.compact_time = 20.0;
+    a.compact_method = kas_compose::SqueezeMethod::Lp;
+    a.final_recompress = true;
+    a.recompress_time = Some(110.0);
+    a.recompress_slack = 120.0;
+    a.rc_retry = true;
+    a.rc_slp = true;
+    a.rc_lp_first = true;
+    a.wall_margin = 5.0;
+    a.final_k = 3;
+    a.rc_max_excess = 80.0;
+    a.rc_wide = true;
+    a.rc_near = 15.0;
+    a.rc_adaptive = true;
+}
+
+/// One line with the effective configuration (stderr, once, preset or not only when a preset is active).
+fn print_effective(a: &Args) {
+    let e = |k: &str| std::env::var(k).unwrap_or_else(|_| "-".into());
+    eprintln!(
+        "kas: preset v4 effective: KAS_ROTBIAS={} KAS_POLES={} KAS_ORIENT={} KAS_ORIENT_SCHED={} KAS_EXPLORE_STALL={} KAS_LP_WALL={} | final_compact={} compact_slack={} compact_time={} compact_method={:?} final_recompress={} recompress_time={:?} recompress_slack={} rc_retry={} rc_slp={} rc_lp_first={} wall_margin={} final_k={} rc_max_excess={} rc_wide={} rc_near={} rc_adaptive={} rc_chain_est={} rc_margins={:?}",
+        e("KAS_ROTBIAS"), e("KAS_POLES"), e("KAS_ORIENT"), e("KAS_ORIENT_SCHED"), e("KAS_EXPLORE_STALL"), e("KAS_LP_WALL"),
+        a.final_compact, a.compact_slack, a.compact_time, a.compact_method, a.final_recompress, a.recompress_time, a.recompress_slack, a.rc_retry, a.rc_slp, a.rc_lp_first, a.wall_margin, a.final_k, a.rc_max_excess, a.rc_wide, a.rc_near, a.rc_adaptive, a.rc_chain_est, a.rc_margins
+    );
 }
 
 /// `--rotations 0,180`: allowed piece orientations in degrees, normalised to [0,360), deduplicated, non-empty.
@@ -291,7 +355,7 @@ fn sched_cfg_for_offline(a: &Args, inst: &kas_core::model::Instance) -> sched::C
         workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false,
         tail_blocks: 1, tail_chain: false, rotations: a.rotations.clone(), final_compact: false, compact_slack: a.compact_slack, compact_time: a.compact_time,
         compact_method: a.compact_method, compact_frac: a.compact_frac, final_recompress: true, recompress_time: 90.0, recompress_slack: a.recompress_slack,
-        final_k: a.final_k, rc_iter: a.rc_iter, rc_iter_raw: a.rc_iter_raw, rc_retry: a.rc_retry, rc_slp: a.rc_slp, rc_lp_first: a.rc_lp_first, rc_margins: a.rc_margins.clone(), rc_sep2: a.rc_sep2, rc_round: a.rc_round,
+        final_k: a.final_k, rc_iter: a.rc_iter, rc_iter_raw: a.rc_iter_raw, rc_retry: a.rc_retry, rc_slp: a.rc_slp, rc_lp_first: a.rc_lp_first, rc_margins: a.rc_margins.clone(), rc_max_excess: a.rc_max_excess, rc_wide: a.rc_wide, rc_near: a.rc_near, rc_adaptive: a.rc_adaptive, rc_chain_est: a.rc_chain_est, rc_sep2: a.rc_sep2, rc_round: a.rc_round,
         wall_margin: 0.0, instance_stem: String::new(), orient: None,
     }
 }
@@ -338,6 +402,9 @@ fn run_recompress(a: &Args) -> Result<()> {
 fn main() -> Result<()> {
     let t0 = Instant::now();
     let a = parse_args()?;
+    if std::env::args().any(|x| x == "--preset") || std::env::var("KAS_PRESET").is_ok() {
+        print_effective(&a);
+    }
     if a.mode_validate {
         return run_validate(&a);
     }
@@ -390,6 +457,11 @@ fn main() -> Result<()> {
         rc_slp: a.rc_slp,
         rc_lp_first: a.rc_lp_first,
         rc_margins: a.rc_margins.clone(),
+        rc_max_excess: a.rc_max_excess,
+        rc_wide: a.rc_wide,
+        rc_near: a.rc_near,
+        rc_adaptive: a.rc_adaptive,
+        rc_chain_est: a.rc_chain_est,
         rc_sep2: a.rc_sep2,
         rc_round: a.rc_round,
         wall_margin: a.wall_margin,

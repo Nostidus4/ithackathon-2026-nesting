@@ -19,9 +19,16 @@ use rand::prelude::{Distribution, IteratorRandom};
 use rand_distr::Normal;
 use std::cmp::Reverse;
 
+thread_local! {
+    /// V4: seconds of exploration budget left unused by the last stall cut on this thread (0 = no cut)
+    pub static STALL_SAVED_SECS: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
 /// Algorithm 12 from https://doi.org/10.48550/arXiv.2509.13329
 pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionListener, term: &impl Terminator, config: &ExplorationConfig) -> Vec<SPSolution> {
     let start = Instant::now();
+    STALL_SAVED_SECS.with(|c| c.set(0.0));
+    let stall_n = crate::config::knobs().explore_stall;
     let initial_eval_count = sep.total_evals;
     let width_lower_bound = super::strip_width_lower_bound(&sep.prob);
     let mut current_width = sep.prob.strip_width();
@@ -70,6 +77,17 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
 
             if infeas_sol_pool.len() >= config.max_conseq_failed_attempts.unwrap_or(usize::MAX) {
                 info!("[EXPL] max consecutive failed attempts ({}), terminating", infeas_sol_pool.len());
+                break;
+            }
+
+            if stall_n > 0 && infeas_sol_pool.len() >= stall_n && !term.kill() {
+                // V4 (E2): n consecutive failures at this width: the rest of the exploration time is handed to compression
+                let used = start.elapsed().as_secs_f64();
+                let saved = (config.time_limit.as_secs_f64() - used).max(0.0);
+                STALL_SAVED_SECS.with(|c| c.set(saved));
+                if crate::config::knobs().explore_stall_log {
+                    eprintln!("[EXPL-STALL] cut after {} consecutive failures at width {:.3}: used {:.1}s of {:.1}s, {:.1}s moved to compression", infeas_sol_pool.len(), current_width, used, config.time_limit.as_secs_f64(), saved);
+                }
                 break;
             }
 

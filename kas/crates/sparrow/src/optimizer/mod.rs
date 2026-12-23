@@ -259,8 +259,14 @@ pub fn run_block(
     let (expl_sep, final_explore_sol, p1) =
         explore_stage(start_prob, &mut rng, &mut lis, &mut term, &cfg.expl_cfg, spec.pool.clone());
     let t_expl = t0.elapsed();
+    // V4 (E2): exploration time left unused by a stall cut is added to the compression budget (same total job time)
+    let mut cmpr_cfg = cfg.cmpr_cfg;
+    let saved = explore::STALL_SAVED_SECS.with(|c| c.replace(0.0));
+    if saved > 0.0 {
+        cmpr_cfg.time_limit += std::time::Duration::from_secs_f64(saved);
+    }
     let (cmpr_sol, p2) = compress_stage(
-        expl_sep.prob, &final_explore_sol, &mut rng, &mut lis, &mut term, &cfg.cmpr_cfg, spec.pool.clone());
+        expl_sep.prob, &final_explore_sol, &mut rng, &mut lis, &mut term, &cmpr_cfg, spec.pool.clone());
     lis.report(ReportType::Final, &cmpr_sol);
     let hit_target = term.target_hit();
 

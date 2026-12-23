@@ -181,6 +181,11 @@ pub struct Knobs {
     pub contact_frac: f32,
     /// KAS_VOID_FRAC=f: fraction of container samples drawn inside the largest empty discs of the layout (M7)
     pub void_frac: f32,
+    /// V4 KAS_EXPLORE_STALL=n: end exploration after n consecutive separation failures at the same width and give the
+    /// unused exploration time to compression (0 = off)
+    pub explore_stall: usize,
+    /// KAS_EXPLORE_STALL_LOG=1: eprintln every stall cut
+    pub explore_stall_log: bool,
 }
 
 fn env_f(k: &str) -> Option<f32> { std::env::var(k).ok().and_then(|v| v.parse().ok()) }
@@ -201,5 +206,7 @@ pub fn knobs() -> &'static Knobs {
         fit_log: env_u("KAS_FITLOG") > 0,
         contact_frac: env_f("KAS_CONTACT_FRAC").unwrap_or(0.0),
         void_frac: env_f("KAS_VOID_FRAC").unwrap_or(0.0),
+        explore_stall: env_u("KAS_EXPLORE_STALL"),
+        explore_stall_log: env_u("KAS_EXPLORE_STALL_LOG") > 0,
     })
 }
