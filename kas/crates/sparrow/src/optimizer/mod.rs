@@ -28,6 +28,7 @@ mod worker;
 pub mod explore;
 pub mod compress;
 pub mod recompress;
+pub mod structure;
 
 /// Algorithm 11 from https://doi.org/10.48550/arXiv.2509.13329
 ///
@@ -259,8 +260,10 @@ pub fn run_block(
     let (expl_sep, final_explore_sol, p1) =
         explore_stage(start_prob, &mut rng, &mut lis, &mut term, &cfg.expl_cfg, spec.pool.clone());
     let t_expl = t0.elapsed();
+    structure::log_counters("explore");
     let (cmpr_sol, p2) = compress_stage(
         expl_sep.prob, &final_explore_sol, &mut rng, &mut lis, &mut term, &cfg.cmpr_cfg, spec.pool.clone());
+    structure::log_counters("compress");
     lis.report(ReportType::Final, &cmpr_sol);
     let hit_target = term.target_hit();
 

@@ -181,6 +181,23 @@ pub struct Knobs {
     pub contact_frac: f32,
     /// KAS_VOID_FRAC=f: fraction of container samples drawn inside the largest empty discs of the layout (M7)
     pub void_frac: f32,
+    /// V3-D23 A: KAS_LNS=g: group ruin-and-recreate (seed piece + g nearest neighbours); 0 = off
+    pub lns_n: usize,
+    /// V3-D23: KAS_STRUCT_P=p: probability that a stalled compression attempt / a disruption uses a structure move (default 0.25)
+    pub struct_p: f32,
+    /// V3-D23: KAS_STRUCT_STALL=n: consecutive failed compression attempts before structure moves are tried (default 3)
+    pub struct_stall: usize,
+    /// V3-D23 B: KAS_RASTER=n: raster-map global relocation with n candidate positions; 0 = off
+    pub raster_n: usize,
+    /// V3-D23 B: KAS_RASTER_CELL=mm grid cell (default 8)
+    pub raster_cell: f32,
+    /// V3-D23: KAS_STRUCT_LOG=1: eprintln counters at the end of each stage
+    pub struct_log: bool,
+}
+
+impl Knobs {
+    /// probability that a disruption in exploration is a group move (exploration is "stalled" by definition)
+    pub fn struct_p_expl(&self) -> f32 { std::env::var("KAS_LNS_EXPL_P").ok().and_then(|v| v.parse().ok()).unwrap_or(0.5) }
 }
 
 fn env_f(k: &str) -> Option<f32> { std::env::var(k).ok().and_then(|v| v.parse().ok()) }
@@ -201,5 +218,11 @@ pub fn knobs() -> &'static Knobs {
         fit_log: env_u("KAS_FITLOG") > 0,
         contact_frac: env_f("KAS_CONTACT_FRAC").unwrap_or(0.0),
         void_frac: env_f("KAS_VOID_FRAC").unwrap_or(0.0),
+        lns_n: env_u("KAS_LNS"),
+        struct_p: env_f("KAS_STRUCT_P").unwrap_or(0.25),
+        struct_stall: std::env::var("KAS_STRUCT_STALL").ok().and_then(|v| v.parse().ok()).unwrap_or(3),
+        raster_n: env_u("KAS_RASTER"),
+        raster_cell: env_f("KAS_RASTER_CELL").unwrap_or(8.0),
+        struct_log: env_u("KAS_STRUCT_LOG") > 0,
     })
 }
