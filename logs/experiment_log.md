@@ -116,3 +116,4 @@ Block level, 6 dev50 sets x seeds 0,1, k=2, T=120 s, 2 workers. explore-frac 0.2
 
 ## V3-D9 final (2026-12-23)
 poles_lo (KAS_POLES=32:0,8:0.8,4:0.9) replicates interleaved: pooled 24 pairs -1.09% width/kit [-1.68,-0.49], 17/24. simpl003 and samples_hi do not add on top; very-low poles no better; explore-frac, SIMD within noise; k=3@180 / k=4@240 about -1% per kit vs k=2@120 (sequential, load-confounded). Full-solver step not run (CPU cap). See research/exp_V3_D9_engine_flags.md.
+- V3-D17 search mods (knobs, PR #41, issue #31): KAS_ROTBIAS=8 -> width ratio 0.988 (k2 T60, 15/18) and 0.991 (k3 T180, 9/12); pose clone 0.994, contact-guided sampling 0.996, void-guided 1.008 (halves evals/s), jam/adapt/size-weights worse; see research/exp_V3_D17_search_mods.md

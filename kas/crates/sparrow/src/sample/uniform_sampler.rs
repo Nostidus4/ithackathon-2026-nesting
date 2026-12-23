@@ -29,6 +29,11 @@ struct PoseEntry {
 
 impl UniformBBoxSampler {
     pub fn new(sample_bbox: Rect, item: &Item, container_bbox: Rect) -> Option<Self> {
+        Self::new_with_rots(sample_bbox, item, container_bbox, &[])
+    }
+
+    /// V3-D17: like `new`, with extra (reflected = false) rotations added to the pose set.
+    pub fn new_with_rots(sample_bbox: Rect, item: &Item, container_bbox: Rect, extra_rots: &[f32]) -> Option<Self> {
         let mut shape_buffer = item.shape_cd().as_ref().clone();
 
         let sample_x_range = sample_bbox.x_min..sample_bbox.x_max;
@@ -37,6 +42,7 @@ impl UniformBBoxSampler {
         // for each allowed pose, calculate the sample ranges (x and y)
         // where the item resides fully inside the container and is within the sample bounding box
         let pose_entries = allowed_poses(item)
+            .chain(extra_rots.iter().map(|r| (false, normalize_rotation(*r))))
             .filter_map(|(reflected, r)| {
                 let pose = DTransformation::new(r, (0.0, 0.0)).with_reflection(reflected);
                 let shape_bbox = shape_buffer.transform_from(item.shape_cd().as_ref(), &pose.compose()).bbox();

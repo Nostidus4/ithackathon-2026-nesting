@@ -186,11 +186,21 @@ impl Lib {
     /// Returns plans indexed by K (None if unreachable).  Parent pointers instead of cloned sequences
     /// (O(kmax * ne^2) time and memory), same tie-breaking as the original.
     pub fn min_extent(&mut self, kmax: u32) -> Vec<Option<Plan>> {
+        self.min_extent_masked(kmax, &[])
+    }
+
+    /// `min_extent` with some library entries excluded (`excl[i]` = entry i may not be used; shorter slice = no more
+    /// exclusions).  An empty mask is exactly `min_extent`.
+    pub fn min_extent_masked(&mut self, kmax: u32, excl: &[bool]) -> Vec<Option<Plan>> {
         let ne = self.entries.len();
+        let ex = |i: usize| excl.get(i).copied().unwrap_or(false);
         // best[K][last] = (x of last origin, parent (K', last') or none for a sequence start)
         type Cell = Option<(f64, Option<(usize, usize)>)>;
         let mut best: Vec<Vec<Cell>> = vec![vec![None; ne]; kmax as usize + 1];
         for a in 0..ne {
+            if ex(a) {
+                continue;
+            }
             let k = self.entries[a].block.k as usize;
             if k <= kmax as usize {
                 best[k][a] = Some((0.0, None));
@@ -200,6 +210,9 @@ impl Lib {
             for last in 0..ne {
                 let Some((x, _)) = best[kk][last] else { continue };
                 for b in 0..ne {
+                    if ex(b) {
+                        continue;
+                    }
                     let k2 = kk + self.entries[b].block.k as usize;
                     if k2 > kmax as usize {
                         continue;
@@ -239,6 +252,45 @@ impl Lib {
             }
         }
         res
+    }
+
+    /// V3-D21: up to `k` distinct plans (by block composition = sorted entry multiset) for exactly `want` kits whose DP
+    /// length is at most `max_len`, ordered by length.  Lawler-style partition: after taking a plan, every entry of it
+    /// is excluded in turn and the DP is re-run.  The first plan is the plain `min_extent` plan.
+    pub fn k_best_plans(&mut self, want: u32, k: usize, max_len: f64) -> Vec<Plan> {
+        let mut out: Vec<Plan> = vec![];
+        let mut seen: std::collections::HashSet<Vec<usize>> = Default::default();
+        let mut frontier: Vec<(Plan, Vec<bool>)> = vec![];
+        if let Some(p) = self.min_extent_masked(want, &[]).get(want as usize).cloned().flatten() {
+            if p.length <= max_len {
+                frontier.push((p, vec![]));
+            }
+        }
+        let mut pops = 0;
+        while out.len() < k && pops < 6 * k + 6 {
+            let Some(ix) = (0..frontier.len()).min_by(|&a, &b| frontier[a].0.length.total_cmp(&frontier[b].0.length)) else { break };
+            let (p, mask) = frontier.swap_remove(ix);
+            pops += 1;
+            let mut key = p.seq.clone();
+            key.sort_unstable();
+            if seen.insert(key.clone()) {
+                out.push(p.clone());
+            }
+            key.dedup();
+            for e in key {
+                let mut m = mask.clone();
+                if m.len() <= e {
+                    m.resize(self.entries.len(), false);
+                }
+                m[e] = true;
+                if let Some(q) = self.min_extent_masked(want, &m).get(want as usize).cloned().flatten() {
+                    if q.length <= max_len {
+                        frontier.push((q, m));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// `h3.compose` / h3f: maximal K with DP extent <= l.  Plans for K = best, next lower, ... are
@@ -357,6 +409,8 @@ pub enum SqueezeMethod {
     Slp,
     /// sequential LP with rotation
     SlpRot,
+    /// V3-D21: LP, then rotation SLP from the LP result in the remaining time
+    LpSlpRot,
 }
 
 impl std::str::FromStr for SqueezeMethod {
@@ -368,6 +422,7 @@ impl std::str::FromStr for SqueezeMethod {
             "lp+greedy" => Ok(Self::LpGreedy),
             "slp" => Ok(Self::Slp),
             "slp-rot" => Ok(Self::SlpRot),
+            "lp+slp-rot" => Ok(Self::LpSlpRot),
             o => Err(format!("unknown compact method {o} (greedy | lp | lp+greedy)")),
         }
     }
@@ -388,6 +443,46 @@ pub struct SqueezeInfo {
     pub stats: compact::CompactStats,
 }
 
+/// Policy state of the squeeze step across calls (no repeated or hopeless compactions, time cap).
+#[derive(Clone, Debug)]
+pub struct SqueezeMemo {
+    /// fingerprint of every compacted plan -> whether that attempt hit its time limit
+    pub seen: HashMap<u64, bool>,
+    /// largest observed gain (mm) per plan size n
+    pub max_gain: HashMap<u32, f64>,
+    /// total compaction seconds used so far
+    pub secs_used: f64,
+    /// cap on `secs_used` (seconds); ignored when `force`
+    pub cap_secs: f64,
+    /// final attempt: ignore the cap and the hopeless rule, try only the best n+1 plan
+    pub force: bool,
+    pub calls: u32,
+    pub skipped_memo: u32,
+    pub skipped_hopeless: u32,
+    pub skipped_cap: u32,
+}
+
+/// Gain (mm) assumed for an attempt that hit its time limit (its observed gain underestimates what it could do).
+pub const PRIOR_GAIN: f64 = 60.0;
+/// Skip when the excess is more than this times the largest gain seen for that n.
+pub const HOPELESS_FACTOR: f64 = 1.3;
+
+impl SqueezeMemo {
+    pub fn new(cap_secs: f64) -> SqueezeMemo {
+        SqueezeMemo { seen: HashMap::new(), max_gain: HashMap::new(), secs_used: 0.0, cap_secs, force: false, calls: 0, skipped_memo: 0, skipped_hopeless: 0, skipped_cap: 0 }
+    }
+    fn fingerprint(n: u32, seq: &[usize], excess: f64) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut v = seq.to_vec();
+        v.sort_unstable();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        n.hash(&mut h);
+        v.hash(&mut h);
+        ((excess * 2.0).round() as i64).hash(&mut h);
+        h.finish()
+    }
+}
+
 /// Plans for `n > min_n` kits (up to `slack` mm too long) are assembled and compacted; the first one whose compacted
 /// extent is <= `l` is returned (largest n first).  Never returns a layout that does not fit.  `info` collects one
 /// entry per attempted compaction (also failed ones).
@@ -399,6 +494,7 @@ pub fn compose_squeeze_until(
     sp: &SqueezeParams,
     deadline: Option<std::time::Instant>,
     info: &mut Vec<SqueezeInfo>,
+    mut memo: Option<&mut SqueezeMemo>,
 ) -> Option<(Layout, u32, Vec<usize>)> {
     let kmax = inst.ub + 2;
     let r = lib.min_extent(kmax);
@@ -407,6 +503,35 @@ pub fn compose_squeeze_until(
         let Some(p) = r[k].as_ref().filter(|p| p.length <= l + sp.slack) else { continue };
         if tried >= sp.tries {
             break;
+        }
+        let mut budget = sp.budget;
+        let mut fp = 0u64;
+        if let Some(m) = memo.as_deref_mut() {
+            let est = p.length - l;
+            fp = SqueezeMemo::fingerprint(p.n, &p.seq, est);
+            if let Some(&timed_out) = m.seen.get(&fp) {
+                if !(m.force && timed_out) {
+                    m.skipped_memo += 1;
+                    eprintln!("kas: compact skip n={} excess~{:.1} (already compacted)", p.n, est);
+                    continue;
+                }
+            }
+            if !m.force {
+                if let Some(&g) = m.max_gain.get(&p.n) {
+                    if est > HOPELESS_FACTOR * g.max(10.0) {
+                        m.skipped_hopeless += 1;
+                        eprintln!("kas: compact skip n={} excess~{:.1} (hopeless: best gain so far {:.1} mm)", p.n, est, g);
+                        continue;
+                    }
+                }
+                let left = m.cap_secs - m.secs_used;
+                if left < 1.0 {
+                    m.skipped_cap += 1;
+                    eprintln!("kas: compact skip n={} excess~{:.1} (time cap, used {:.1}s of {:.1}s)", p.n, est, m.secs_used, m.cap_secs);
+                    continue;
+                }
+                budget = budget.min(left);
+            }
         }
         tried += 1;
         let lay = lib.assemble_until(&p.seq, deadline)?;
@@ -429,18 +554,32 @@ pub fn compose_squeeze_until(
         }
         let mut cp = sp.compact.clone();
         cp.stop_at = Some(l - 0.01);
-        let dl = std::time::Instant::now() + std::time::Duration::from_secs_f64(sp.budget);
+        let dl = std::time::Instant::now() + std::time::Duration::from_secs_f64(budget);
         cp.deadline = Some(deadline.map_or(dl, |d| d.min(dl)));
         let t_c = std::time::Instant::now();
         let (mut out, mut stats) = (lay.clone(), compact::CompactStats::default());
-        if matches!(sp.method, SqueezeMethod::Lp | SqueezeMethod::LpGreedy) {
+        if matches!(sp.method, SqueezeMethod::Lp | SqueezeMethod::LpGreedy | SqueezeMethod::LpSlpRot) {
             let lpp = lp::LpParams { stop_at: cp.stop_at, deadline: cp.deadline, ..Default::default() };
             let (o, ls) = lp::lp_compact(inst, &lay, &lpp);
             out = o;
-            stats = compact::CompactStats { extent_before: ls.extent_before, extent_after: ls.extent_after, sweeps: ls.iters, timed_out: ls.timed_out, ..Default::default() };
+            stats = compact::CompactStats { extent_before: ls.extent_before, extent_after: ls.extent_after, sweeps: ls.iters, timed_out: ls.timed_out, lp_rejected: ls.rejected_steps, ..Default::default() };
+        }
+        if sp.method == SqueezeMethod::LpSlpRot && layout_xrange(inst, &out).1 > l && sp.allow_rot {
+            let mut sparams = slp::SlpParams::new(true);
+            sparams.stop_at = cp.stop_at;
+            sparams.deadline = cp.deadline;
+            let (o, ss) = slp::slp_compact(inst, &out, &sparams);
+            if layout_xrange(inst, &o).1 < layout_xrange(inst, &out).1 {
+                out = o;
+            }
+            stats.sweeps += ss.iters;
+            stats.lp_rejected += ss.rejected_steps;
+            stats.timed_out |= ss.timed_out;
+            stats.extent_after = layout_xrange(inst, &out).1;
         }
         if matches!(sp.method, SqueezeMethod::Slp | SqueezeMethod::SlpRot) {
-            let mut sparams = slp::SlpParams::new(sp.method == SqueezeMethod::SlpRot);
+            // rotation only when the instance allows free rotation
+            let mut sparams = slp::SlpParams::new(sp.method == SqueezeMethod::SlpRot && sp.allow_rot);
             sparams.stop_at = cp.stop_at;
             sparams.deadline = cp.deadline;
             let (o, ss) = slp::slp_compact(inst, &lay, &sparams);
@@ -459,6 +598,15 @@ pub fn compose_squeeze_until(
         }
         stats.secs = t_c.elapsed().as_secs_f64();
         let (lo2, hi2) = layout_xrange(inst, &out);
+        if let Some(m) = memo.as_deref_mut() {
+            m.calls += 1;
+            m.secs_used += stats.secs;
+            m.seen.insert(fp, stats.timed_out);
+            let gain = (hi - hi2).max(0.0);
+            let g = if stats.timed_out { gain.max(PRIOR_GAIN) } else { gain };
+            let e = m.max_gain.entry(p.n).or_insert(0.0);
+            *e = e.max(g);
+        }
         info.push(SqueezeInfo { n: p.n, excess_before: hi - l, excess_after: hi2 - l, stats });
         if hi2 <= l && lo2 >= -1e-6 {
             return Some((out, p.n, p.seq.clone()));

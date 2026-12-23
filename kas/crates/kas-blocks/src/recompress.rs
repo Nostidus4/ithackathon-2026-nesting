@@ -35,7 +35,16 @@ pub struct RecompressOpts {
     pub sep: f32,
     pub min_step: f32,
     pub step0: f32,
+    /// cap (s) of the initial feasibility separation per window (`None` = 6 x attempt)
+    pub init_secs: Option<f64>,
+    /// moving windows: give up at once when the first window cannot be loaded
+    pub abort_on_init_fail: bool,
     pub pool: Option<Arc<ThreadPool>>,
+    /// V3-D21: x offset (mm) of the first moving window (0 = as before); windows start at `offset + i * pitch`
+    pub offset: f64,
+    /// V3-D21: polygon simplification tolerance for the import (`None` = sparrow default 0.001).  The default makes some
+    /// assembled seams infeasible for sparrow (conservative hulls swallow the 0.003 mm slack); 1e-4 / 1e-5 load them.
+    pub simpl_tol: Option<f32>,
 }
 
 struct Term<'a> {
@@ -67,7 +76,7 @@ fn recompress_once(inst: &Instance, lay: &Layout, k: u8, o: &RecompressOpts, sto
     let mut ext = to_sparrow_instance_rot(inst, k, None)?;
     ext.min_item_separation = o.sep;
     let cfg = SpBlockSpec::new(o.seed, o.workers, Duration::ZERO, Duration::ZERO).sparrow_config();
-    let importer = Importer::new(cfg.cde_config, cfg.poly_simpl_tolerance, cfg.narrow_concavity_cutoff_ratio);
+    let importer = Importer::new(cfg.cde_config, o.simpl_tol.or(cfg.poly_simpl_tolerance), cfg.narrow_concavity_cutoff_ratio);
     let sp_inst = import_instance(&importer, &ext)?;
     let warm_layout = to_sparrow_layout(inst, &shifted, strip_width_from_block_width(extent));
     let warm = import_solution(&sp_inst, &warm_layout.to_ext())?;
@@ -80,6 +89,7 @@ fn recompress_once(inst: &Instance, lay: &Layout, k: u8, o: &RecompressOpts, sto
         widen: o.widen,
         min_step: o.min_step,
         step0: o.step0,
+        init_cap: o.init_secs.map(Duration::from_secs_f64),
         pool: o.pool.clone(),
     };
     let term = Term { stop, deadline: Instant::now() + Duration::from_secs_f64(total_secs) };
@@ -100,7 +110,13 @@ pub fn recompress_layout(inst: &Instance, lay: &Layout, k: u8, o: &RecompressOpt
     };
     let (x0, x1) = x_range(inst, lay);
     let before = x1 - x0;
-    let n_win = (((before - w).max(0.0) / pitch).ceil() as usize + 1).max(1);
+    // V3-D25: pitch >= 1e6 = ONE window [offset, offset + w] (arbitrary centre, e.g. on a void)
+    if pitch >= 1.0e6 {
+        let a = o.offset.min((before - w).max(0.0));
+        let r = recompress_once(inst, lay, k, o, stop, Some((a, a + w)), o.total_secs)?;
+        return Ok(r);
+    }
+    let n_win = (((before - w - o.offset).max(0.0) / pitch).ceil() as usize + 1).max(1);
     let per = o.total_secs / n_win as f64;
     let mut cur = lay.clone();
     let mut cur_ext = before;
@@ -111,11 +127,14 @@ pub fn recompress_layout(inst: &Instance, lay: &Layout, k: u8, o: &RecompressOpt
         if stop.load(Ordering::Relaxed) || t0.elapsed().as_secs_f64() > o.total_secs {
             break;
         }
-        let a = (i as f64 * pitch).min((cur_ext - w).max(0.0));
+        let a = (o.offset + i as f64 * pitch).min((cur_ext - w).max(0.0));
         let r = recompress_once(inst, &cur, k, o, stop, Some((a, a + w)), per)?;
         stats.attempts += r.stats.attempts;
         stats.successes += r.stats.successes;
         stats.init_ok &= r.stats.init_ok;
+        if i == 0 && o.abort_on_init_fail && !r.stats.init_ok {
+            return Ok(RecompressOut { layout: None, extent_before: before, extent_after: None, stats });
+        }
         if let (Some(l), Some(e)) = (r.layout, r.extent_after) {
             if e < cur_ext {
                 stats.trace.push((t0.elapsed().as_secs_f32(), (cur_ext - e) as f32));

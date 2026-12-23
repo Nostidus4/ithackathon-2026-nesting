@@ -30,6 +30,8 @@ pub struct RecompressSpec {
     pub min_step: f32,
     /// first shrink step (mm), then x1.5 on success / x0.5 on failure
     pub step0: f32,
+    /// wall cap of the initial feasibility separation (`None` = 6 x `attempt`)
+    pub init_cap: Option<Duration>,
     pub pool: Option<Arc<ThreadPool>>,
 }
 
@@ -80,7 +82,7 @@ pub fn recompress(
     if spec.widen > 0.0 {
         sep.change_strip_width(w0 + spec.widen, Some(f32::MAX))?;
     }
-    let at = AttemptTerm { inner: term, deadline: Instant::now() + spec.attempt * 6 };
+    let at = AttemptTerm { inner: term, deadline: Instant::now() + spec.init_cap.unwrap_or(spec.attempt * 6) };
     let (sol, ot) = sep.separate(&at, &mut dl);
     if ot.get_total_loss() != 0.0 {
         if std::env::var("KAS_RC_DEBUG").is_ok() {

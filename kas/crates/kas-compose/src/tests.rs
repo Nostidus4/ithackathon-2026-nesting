@@ -47,3 +47,28 @@ fn dp_and_assembly_with_k_up_to_6() {
         }
     }
 }
+
+/// V3-D21: `k_best_plans` returns distinct compositions in non-decreasing length, the first one is the DP plan, and an
+/// empty exclusion mask is the plain DP.
+#[test]
+fn k_best_plans_distinct_and_ordered() {
+    let mut lib = Lib::new();
+    for k in 1..=3u8 {
+        lib.add(entry(k));
+    }
+    let plain = lib.min_extent(7)[7].clone().unwrap();
+    assert_eq!(lib.min_extent_masked(7, &[])[7].as_ref().unwrap().seq, plain.seq);
+    let v = lib.k_best_plans(7, 4, 1e9);
+    assert!(v.len() >= 2 && v.len() <= 4, "{}", v.len());
+    assert_eq!(v[0].seq, plain.seq);
+    let mut keys = std::collections::HashSet::new();
+    for (i, p) in v.iter().enumerate() {
+        let mut k = p.seq.clone();
+        k.sort_unstable();
+        assert!(keys.insert(k), "duplicate composition");
+        assert_eq!(p.seq.iter().map(|&j| lib.entries[j].block.k as usize).sum::<usize>(), 7);
+        if i > 0 {
+            assert!(p.length >= v[i - 1].length - 1e-9);
+        }
+    }
+}

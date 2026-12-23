@@ -89,6 +89,8 @@ pub struct CompactStats {
     pub timed_out: bool,
     /// the final self-check found a pair closer than `gap` (should never happen): the input was returned unchanged
     pub rejected: bool,
+    /// V3-D25: LP + SLP steps rejected by the exact check (diagnostic)
+    pub lp_rejected: usize,
 }
 
 struct State<'a> {

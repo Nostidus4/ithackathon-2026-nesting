@@ -33,12 +33,13 @@ pub struct SlpParams {
     pub rotate: bool,
     pub stop_at: Option<f64>,
     pub deadline: Option<Instant>,
+    pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl SlpParams {
     pub fn new(rotate: bool) -> SlpParams {
         let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
-        SlpParams { trust: env("KAS_SLP_TRUST", 3.0), rot_trust: env("KAS_SLP_ROT_DEG", 0.15).to_radians(), tg: 1.002, verify_gap: 1.0015, min_gain: 0.05, max_iters: 80, rotate, stop_at: None, deadline: None }
+        SlpParams { trust: env("KAS_SLP_TRUST", 3.0), rot_trust: env("KAS_SLP_ROT_DEG", 0.15).to_radians(), tg: 1.002, verify_gap: 1.0015, min_gain: 0.05, max_iters: 80, rotate, stop_at: None, deadline: None, cancel: None }
     }
 }
 
@@ -144,7 +145,7 @@ pub fn slp_compact(inst: &Instance, lay: &Layout, p: &SlpParams) -> (Layout, Slp
     let col = |i: usize, k: usize| nv * i + k;
 
     'iter: for _ in 0..p.max_iters {
-        if p.stop_at.is_some_and(|s| ext <= s) {
+        if p.stop_at.is_some_and(|s| ext <= s) || p.cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
             break;
         }
         let remaining = p.deadline.map(|d| d.saturating_duration_since(Instant::now()).as_secs_f64());
@@ -178,7 +179,11 @@ pub fn slp_compact(inst: &Instance, lay: &Layout, p: &SlpParams) -> (Layout, Slp
             }
             // cross term: the foot point slides along the other piece's edge by up to 2 sqrt2 trust while it tilts
             let cross = (rot_of(ia) + rot_of(ib)) * (reach(ia) + reach(ib));
-            rw.push(&e, d - p.tg.min(d) + drift(ia) + drift(ib) + cross);
+            // V3-D21: the margins must TIGHTEN the row (the old code added them, loosening it, which is why the exact
+            // check rejected rotated steps).  A pair already at the gap (d <= tg + margin) keeps the zero step feasible
+            // (rhs >= 0), the residual second-order error is left to the verify gap / step halving.
+            let margin = drift(ia) + drift(ib) + cross;
+            rw.push(&e, (d - p.tg - margin).max((d - p.tg).min(0.0).max(0.0)));
         };
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by(|&a, &b| bbs[a][0].total_cmp(&bbs[b][0]));

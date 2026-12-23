@@ -147,7 +147,59 @@ impl BlockSpec {
             let p: Vec<(usize, f32)> = v.split(',').map(|x| { let (a, b) = x.split_once(':').unwrap(); (a.trim().parse().unwrap(), b.trim().parse().unwrap()) }).collect();
             c.cde_config.item_surrogate_config.n_pole_limits = [p[0], p[1], p[2]];
         }
+        if std::env::var("KAS_NO_NARROW").is_ok() { c.narrow_concavity_cutoff_ratio = None; }
         if let Ok(v) = std::env::var("KAS_SIMPL_TOL") { c.poly_simpl_tolerance = Some(v.parse().unwrap()); }
         c
     }
+}
+
+
+/// V3-D17 search-modification knobs (env vars; all absent => behaviour identical to the previous default).
+#[derive(Debug, Clone, Copy)]
+pub struct Knobs {
+    /// KAS_PEN_EXP: exponent e of the collision shape penalty (A1*A2)^e (hull areas); `None` => historical 0.25
+    pub pen_exp: Option<f32>,
+    /// KAS_ORDER=large|small: order in which colliding items are moved (0 = random, 1 = large first, 2 = small first)
+    pub order: u8,
+    /// KAS_CLONE=n: max "pose clone" candidates added per item move (M1a)
+    pub clone_n: usize,
+    /// KAS_ROTBIAS=n: rotations of n random same-type copies (and +180) added to the sampler's pose set (M4)
+    pub rot_bias: usize,
+    /// KAS_FIT=1: after each compression success push items left (exact) and fit the strip to the item extent
+    pub fit: bool,
+    /// KAS_JAM=1: as FIT, plus a final jam + shrink-again loop at the end of compression
+    pub jam: bool,
+    /// KAS_ADAPT=1: success-adaptive shrink step in compression
+    pub adapt: bool,
+    /// KAS_SWAPSIM=1: disruption swaps an item with a different-type item of similar size (any item, not just large)
+    pub swap_sim: bool,
+    /// KAS_DISRUPT_N=n: number of swaps per disruption (default 1)
+    pub disrupt_n: usize,
+    /// KAS_FITLOG=1: eprintln the width/extent slack at the end of compression
+    pub fit_log: bool,
+    /// KAS_CONTACT_FRAC=f: fraction of container samples replaced by contact-guided candidates (M6)
+    pub contact_frac: f32,
+    /// KAS_VOID_FRAC=f: fraction of container samples drawn inside the largest empty discs of the layout (M7)
+    pub void_frac: f32,
+}
+
+fn env_f(k: &str) -> Option<f32> { std::env::var(k).ok().and_then(|v| v.parse().ok()) }
+fn env_u(k: &str) -> usize { std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(0) }
+
+pub fn knobs() -> &'static Knobs {
+    static K: std::sync::OnceLock<Knobs> = std::sync::OnceLock::new();
+    K.get_or_init(|| Knobs {
+        pen_exp: env_f("KAS_PEN_EXP"),
+        order: match std::env::var("KAS_ORDER").as_deref() { Ok("large") => 1, Ok("small") => 2, _ => 0 },
+        clone_n: env_u("KAS_CLONE"),
+        rot_bias: env_u("KAS_ROTBIAS"),
+        fit: env_u("KAS_FIT") > 0 || env_u("KAS_JAM") > 0,
+        jam: env_u("KAS_JAM") > 0,
+        adapt: env_u("KAS_ADAPT") > 0,
+        swap_sim: env_u("KAS_SWAPSIM") > 0,
+        disrupt_n: env_u("KAS_DISRUPT_N").max(1),
+        fit_log: env_u("KAS_FITLOG") > 0,
+        contact_frac: env_f("KAS_CONTACT_FRAC").unwrap_or(0.0),
+        void_frac: env_f("KAS_VOID_FRAC").unwrap_or(0.0),
+    })
 }

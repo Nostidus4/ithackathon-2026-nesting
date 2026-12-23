@@ -43,8 +43,24 @@ struct Args {
     compact_slack: f64,
     compact_time: f64,
     compact_method: kas_compose::SqueezeMethod,
+    compact_frac: f64,
+    final_recompress: bool,
+    recompress_time: Option<f64>,
+    recompress_slack: f64,
+    final_k: usize,
+    rc_iter: f64,
+    rc_iter_raw: bool,
+    rc_retry: bool,
+    rc_slp: bool,
+    rc_lp_first: bool,
+    rc_margins: Vec<f64>,
+    rc_sep2: f64,
+    rc_round: f64,
+    rc_offset: f64,
+    wall_margin: f64,
     mode_compact: bool,
     mode_recompress: bool,
+    mode_rcstage: bool,
     window: Option<f64>,
     rc_attempt: f64,
     rc_then_lp: bool,
@@ -58,13 +74,16 @@ struct Args {
 }
 
 fn parse_args() -> Result<Args> {
-    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, explore_frac: 0.5, workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, target: false, round_secs: 30.0, job_frac_set: false, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, mode_compact: false, mode_recompress: false, window: None, rc_attempt: 8.0, rc_then_lp: false, rc_step0: 10.0, win_width: None, win_pitch: 800.0, rc_widen: 3.0, rc_sep: 1.005, layout: None, compact_mode: "full".into() };
+    let mut a = Args { input: None, output: None, seed: 0, time: 110.0, threads: 0, mode_validate: false, instance: None, json: false, rot180: true, job_frac: 0.8, explore_frac: 0.5, workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false, tail_blocks: 1, tail_chain: false, rotations: None, target: false, round_secs: 30.0, job_frac_set: false, final_compact: false, compact_slack: 60.0, compact_time: 12.0, compact_method: kas_compose::SqueezeMethod::Lp, compact_frac: 0.15, final_recompress: false, recompress_time: None, recompress_slack: 100.0, final_k: 1, rc_iter: 0.0, rc_iter_raw: false, rc_retry: false, rc_slp: false, rc_lp_first: false, rc_margins: vec![], rc_sep2: 1.0015, rc_round: 0.0, rc_offset: 0.0, wall_margin: 0.0, mode_compact: false, mode_recompress: false, mode_rcstage: false, window: None, rc_attempt: 8.0, rc_then_lp: false, rc_step0: 10.0, win_width: None, win_pitch: 800.0, rc_widen: 3.0, rc_sep: 1.005, layout: None, compact_mode: "full".into() };
     let mut it = std::env::args().skip(1).peekable();
     if it.peek().map(|s| s.as_str()) == Some("validate") {
         a.mode_validate = true;
         it.next();
     } else if it.peek().map(|s| s.as_str()) == Some("compact") {
         a.mode_compact = true;
+        it.next();
+    } else if it.peek().map(|s| s.as_str()) == Some("rcstage") {
+        a.mode_rcstage = true;
         it.next();
     } else if it.peek().map(|s| s.as_str()) == Some("recompress") {
         a.mode_recompress = true;
@@ -113,6 +132,23 @@ fn parse_args() -> Result<Args> {
             "--rotations" => a.rotations = Some(parse_rotations(&val("--rotations")?)?),
             "--final-compact" => a.final_compact = true,
             "--compact-slack" => a.compact_slack = val(&k)?.parse()?,
+            "--final-recompress" => a.final_recompress = true,
+            "--recompress-time" => a.recompress_time = Some(val(&k)?.parse()?),
+            "--final-k" => a.final_k = val(&k)?.parse::<usize>()?.max(1),
+            "--rc-iter" => a.rc_iter = val(&k)?.parse()?,
+            "--rc-iter-mode" => a.rc_iter_raw = match val(&k)?.as_str() { "raw" => true, "lp" => false, o => bail!("--rc-iter-mode lp|raw, got {o}") },
+            "--rc-slp" => a.rc_slp = true,
+            "--rc-lp-first" => a.rc_lp_first = true,
+            "--rc-margins" => a.rc_margins = val(&k)?.split(',').map(|x| x.parse()).collect::<Result<_, _>>()?,
+            // V3-D25: left-wall margin (mm) of every LP that does not set its own (background squeeze, polish, compact)
+            "--lp-wall" => { let v = val(&k)?; unsafe { std::env::set_var("KAS_LP_WALL", v) } }
+            "--rc-retry" => a.rc_retry = true,
+            "--rc-sep2" => a.rc_sep2 = val(&k)?.parse()?,
+            "--rc-round" => a.rc_round = val(&k)?.parse()?,
+            "--rc-offset" => a.rc_offset = val(&k)?.parse()?,
+            "--wall-margin" => a.wall_margin = val(&k)?.parse()?,
+            "--recompress-slack" => a.recompress_slack = val(&k)?.parse()?,
+            "--compact-frac" => a.compact_frac = val(&k)?.parse()?,
             "--compact-time" => a.compact_time = val(&k)?.parse()?,
             "--compact-method" => a.compact_method = val(&k)?.parse().map_err(|e: String| anyhow::anyhow!(e))?,
             "--window" => a.window = Some(val(&k)?.parse()?),
@@ -184,30 +220,35 @@ fn run_compact(a: &Args) -> Result<()> {
     let dl = Instant::now() + std::time::Duration::from_secs_f64(a.compact_time);
     let mut p = match a.compact_mode.as_str() {
         "xpush" => CompactParams::xpush(),
-        "full" | "lp" | "lp+full" | "slp" | "slp-rot" => CompactParams::full(),
+        "full" | "lp" | "lp+full" | "lp+slp-rot" | "slp" | "slp-rot" => CompactParams::full(),
         o => bail!("unknown --compact-mode {o}"),
     };
     p.deadline = Some(dl);
     let mut lp_info = serde_json::Value::Null;
     let mut lay_in = lay.clone();
     let mut lp_before = None;
-    if a.compact_mode == "lp" || a.compact_mode == "lp+full" {
+    if a.compact_mode == "lp" || a.compact_mode == "lp+full" || a.compact_mode == "lp+slp-rot" {
         let lpp = kas_compose::lp::LpParams { deadline: Some(dl), ..Default::default() };
         let (l2, ls) = kas_compose::lp::lp_compact(&inst, &lay, &lpp);
         lp_before = Some(ls.extent_before);
         lp_info = serde_json::json!({"iters": ls.iters, "rows": ls.max_rows, "secs": ls.secs, "timed_out": ls.timed_out, "rejected_steps": ls.rejected_steps, "extent": ls.extent_after});
         lay_in = l2;
     }
-    if a.compact_mode == "slp" || a.compact_mode == "slp-rot" {
-        let mut sp = kas_compose::slp::SlpParams::new(a.compact_mode == "slp-rot");
+    if a.compact_mode == "slp" || a.compact_mode == "slp-rot" || a.compact_mode == "lp+slp-rot" {
+        let mut sp = kas_compose::slp::SlpParams::new(a.compact_mode != "slp");
         sp.deadline = Some(dl);
-        let (l2, ss) = kas_compose::slp::slp_compact(&inst, &lay, &sp);
-        lp_before = Some(ss.extent_before);
+        let src = if a.compact_mode == "lp+slp-rot" { lay_in.clone() } else { lay.clone() };
+        let (l2, ss) = kas_compose::slp::slp_compact(&inst, &src, &sp);
+        if lp_before.is_none() {
+            lp_before = Some(ss.extent_before);
+        } else {
+            lp_info["slp_gain_after_lp"] = serde_json::json!(ss.extent_before - ss.extent_after);
+        }
         lp_info = serde_json::json!({"iters": ss.iters, "rows": ss.max_rows, "secs": ss.secs, "timed_out": ss.timed_out, "rejected_steps": ss.rejected_steps, "extent": ss.extent_after});
         lay_in = l2;
     }
-    let (out, mut st) = if a.compact_mode == "lp" || a.compact_mode == "slp" || a.compact_mode == "slp-rot" {
-        let ext = lp_info["extent"].as_f64().unwrap_or(0.0);
+    let (out, mut st) = if a.compact_mode == "lp" || a.compact_mode == "slp" || a.compact_mode == "slp-rot" || a.compact_mode == "lp+slp-rot" {
+        let ext = kas_compose::layout_xrange(&inst, &lay_in).1;
         (lay_in.clone(), kas_compose::compact::CompactStats { extent_before: lp_before.unwrap_or(0.0), extent_after: ext, secs: lp_info["secs"].as_f64().unwrap_or(0.0), ..Default::default() })
     } else {
         compact(&inst, &lay_in, &p, a.rotations.is_none())
@@ -220,7 +261,9 @@ fn run_compact(a: &Args) -> Result<()> {
         eprintln!("raw compacted: valid={} n={} min_gap={:?} errs={:?}", r.valid, r.n, r.min_gap, r.errors.iter().take(5).collect::<Vec<_>>());
     }
     let fin = kas_core::safety::finalize_layout(&inst, &out, a.seed);
-    io::write_atomic(a.output.as_ref().context("--out/--output required")?, fin.text.as_bytes())?;
+    // V3-D25: KAS_RAW_OUT=1 writes the raw compacted layout (needed when it is still longer than the sheet)
+    let txt = if std::env::var("KAS_RAW_OUT").is_ok() { io::output_to_string(&inst, &out, 10) } else { fin.text.clone() };
+    io::write_atomic(a.output.as_ref().context("--out/--output required")?, txt.as_bytes())?;
     println!(
         "{}",
         serde_json::json!({"n_in": lay.n_sets(), "n_out": fin.report.n, "valid": fin.report.valid, "min_gap": fin.report.min_gap,
@@ -232,6 +275,40 @@ fn run_compact(a: &Args) -> Result<()> {
 
 /// `kas recompress --instance I --layout PLAN.json --out O.json --time S [--window MM] [--threads N] [--attempt S] [--then-lp]`
 /// (V3-D19): warm-start sparrow's separator on an assembled n-kit plan and shrink it to <= L.  Prints one JSON line.
+/// `kas rcstage --instance I --layout P1.json[,P2.json..] --out O.json --time S [--threads N] [--rc-iter MM] [--rc-slp]
+/// [--rc-iter-mode raw|lp] [--rc-round S] [--seed S] [--rotations ..]`: the V3-D21 final stage (LP on all plans, then
+/// sparrow-window + LP rounds, best first) offline on assembled plans.  Prints one JSON line.
+fn run_rcstage_cmd(a: &Args) -> Result<()> {
+    let inst = io::load_instance(a.instance.as_ref().context("--instance required")?)?;
+    let mut plans = vec![];
+    for f in a.layout.as_ref().context("--layout required")?.to_string_lossy().split(',') {
+        let doc: serde_json::Value = io::parse_output_json(&std::fs::read(f)?)?;
+        let (pls, errs) = validate::recover_placements(&inst, &doc);
+        anyhow::ensure!(errs.is_empty(), "layout {f} does not parse: {:?}", errs.first());
+        plans.push(kas_core::model::Layout { placements: pls });
+    }
+    let t0 = Instant::now();
+    let cfg = sched_cfg_for_offline(a, &inst);
+    let before: Vec<f64> = plans.iter().map(|p| kas_compose::layout_xrange(&inst, p).1 - inst.l).collect();
+    let (res, lay) = sched::run_rcstage(&inst, &cfg, plans, a.time);
+    let rep = validate::validate_layout(&inst, &lay);
+    io::write_atomic(a.output.as_ref().context("--out required")?, io::output_to_string(&inst, &lay, 10).as_bytes())?;
+    println!("{}", serde_json::json!({"excess_before": before, "residual": res, "fits": res <= 0.0, "valid": rep.valid, "secs": t0.elapsed().as_secs_f64()}));
+    Ok(())
+}
+
+fn sched_cfg_for_offline(a: &Args, inst: &kas_core::model::Instance) -> sched::Config {
+    let _ = inst;
+    sched::Config {
+        output: PathBuf::new(), time: a.time, threads: a.threads.max(1), seed: a.seed, rot180: true, job_frac: a.job_frac, explore_frac: a.explore_frac,
+        workers: None, verbose: false, k34: true, rounds: 1, kmax: 4, tail: true, jobs: None, snapshots: None, tail_window: sched::TAIL_FRAC, tail_seeds: false,
+        tail_blocks: 1, tail_chain: false, rotations: a.rotations.clone(), target: false, round_secs: 30.0, final_compact: false, compact_slack: a.compact_slack, compact_time: a.compact_time,
+        compact_method: a.compact_method, compact_frac: a.compact_frac, final_recompress: true, recompress_time: 90.0, recompress_slack: a.recompress_slack,
+        final_k: a.final_k, rc_iter: a.rc_iter, rc_iter_raw: a.rc_iter_raw, rc_retry: a.rc_retry, rc_slp: a.rc_slp, rc_lp_first: a.rc_lp_first, rc_margins: a.rc_margins.clone(), rc_sep2: a.rc_sep2, rc_round: a.rc_round,
+        wall_margin: 0.0, instance_stem: String::new(), orient: None,
+    }
+}
+
 fn run_recompress(a: &Args) -> Result<()> {
     use kas_blocks::recompress::{recompress_layout, RecompressOpts};
     let inst = io::load_instance(a.instance.as_ref().context("--instance required")?)?;
@@ -242,7 +319,7 @@ fn run_recompress(a: &Args) -> Result<()> {
     let k = lay.n_sets() as u8;
     let t0 = Instant::now();
     let o = RecompressOpts { seed: a.seed, workers: a.threads.max(1), target_extent: inst.l, window: a.window, moving: a.win_width.map(|w| (w, a.win_pitch)), attempt_secs: a.rc_attempt,
-        total_secs: a.time, widen: a.rc_widen as f32, sep: a.rc_sep as f32, min_step: 0.05, step0: a.rc_step0 as f32, pool: None };
+        total_secs: a.time, widen: a.rc_widen as f32, sep: a.rc_sep as f32, min_step: 0.05, step0: a.rc_step0 as f32, init_secs: None, abort_on_init_fail: false, pool: None, offset: a.rc_offset, simpl_tol: None };
     let stop = std::sync::atomic::AtomicBool::new(false);
     let r = recompress_layout(&inst, &lay, k, &o, &stop)?;
     let t_sep = t0.elapsed().as_secs_f64();
@@ -286,6 +363,9 @@ fn main() -> Result<()> {
     if a.mode_recompress {
         return run_recompress(&a);
     }
+    if a.mode_rcstage {
+        return run_rcstage_cmd(&a);
+    }
     let (inp, outp) = (a.input.clone().context("--input required")?, a.output.clone().context("--output required")?);
     let inst = io::load_instance(&inp)?;
     let threads = if a.threads == 0 { std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) } else { a.threads };
@@ -312,10 +392,25 @@ fn main() -> Result<()> {
         rotations: a.rotations.clone(),
         target: a.target,
         round_secs: a.round_secs,
+        orient: if a.rotations.is_none() { sched::Orient::from_env(&inst) } else { None },
         final_compact: a.final_compact,
         compact_slack: a.compact_slack,
         compact_time: a.compact_time,
         compact_method: a.compact_method,
+        compact_frac: a.compact_frac,
+        final_recompress: a.final_recompress,
+        recompress_time: a.recompress_time.unwrap_or((0.3 * a.time).min(100.0)),
+        recompress_slack: a.recompress_slack,
+        final_k: a.final_k,
+        rc_iter: a.rc_iter,
+        rc_iter_raw: a.rc_iter_raw,
+        rc_retry: a.rc_retry,
+        rc_slp: a.rc_slp,
+        rc_lp_first: a.rc_lp_first,
+        rc_margins: a.rc_margins.clone(),
+        rc_sep2: a.rc_sep2,
+        rc_round: a.rc_round,
+        wall_margin: a.wall_margin,
         instance_stem: inp.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
     };
     sched::run(inst, cfg, t0)

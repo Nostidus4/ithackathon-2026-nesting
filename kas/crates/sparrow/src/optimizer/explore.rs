@@ -100,6 +100,10 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
 }
 
 fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) {
+    for _ in 0..crate::config::knobs().disrupt_n { disrupt_once(sep, config); }
+}
+
+fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig) {
     if sep.prob.layout().placed_items().len() < 2 {
         warn!("[DSRP] cannot disrupt solution with less than 2 items");
         return;
@@ -157,13 +161,21 @@ fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) {
 
     //Choose a second item with a large enough convex hull and different enough from the first.
     //If no such item is found, choose a random one.
-    let (pk2, pi2) = large_items.clone()
+    let sim_choice = if crate::config::knobs().swap_sim {
+        // V3-D17 M5: swap with a different-type item of similar size (any item)
+        let d1 = pi1.shape().diameter();
+        sep.prob.layout().placed_items().iter()
+            .filter(|(pk, pi)| *pk != pk1 && pi.item().idx() != pi1.item().idx()
+                && pi.shape().diameter() > 0.7 * d1 && pi.shape().diameter() < 1.43 * d1)
+            .choose(&mut sep.rng)
+    } else { None };
+    let (pk2, pi2) = sim_choice.or_else(|| large_items.clone()
         .filter(|(_, pi)|
             // Ensure the second item is different from the first
             !approx_eq!(f32, pi.shape().area(),pi1.shape().area(), epsilon = pi1.shape().area() * 0.01) &&
                 !approx_eq!(f32, pi.shape().diameter(), pi1.shape().diameter(), epsilon = pi1.shape().diameter() * 0.01)
         )
-        .choose(&mut sep.rng)
+        .choose(&mut sep.rng))
         .or_else(|| {
             sep.prob.layout().placed_items().iter()
                 .filter(|(pk, _)| *pk != pk1) // Ensure the second item is not the same as the first
