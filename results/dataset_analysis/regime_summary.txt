@@ -1,0 +1,71 @@
+N results joined: 110; mean util 0.8413, var 0.00082
+
+(a) Spearman/Pearson of util with features
+  C                  spearman +0.367 pearson +0.414
+  fracC              spearman +0.269 pearson +0.309
+  n_pieces           spearman -0.094 pearson -0.139
+  n_types            spearman -0.064 pearson -0.078
+  maxdim             spearman +0.138 pearson +0.032
+  maxdim_frac        spearman +0.138 pearson +0.032
+  big_share          spearman +0.220 pearson +0.247
+  convexity          spearman +0.502 pearson +0.414
+  share_gt200k       spearman +nan pearson +nan
+  share_long_gt600   spearman +nan pearson +nan
+  A_kit              spearman -0.367 pearson -0.507
+  n_B1               spearman +0.366 pearson +0.415
+  u_B1               spearman +0.087 pearson +0.248
+  OLS util~C+maxdim_frac+big_share+convexity+n_pieces (standardised) R2 = 0.46 beta {'b0': np.float64(0.8413), 'C': np.float64(0.0204), 'maxdim_frac': np.float64(0.0091), 'big_share': np.float64(0.001), 'convexity': np.float64(0.0122), 'n_pieces': np.float64(0.0073)}
+
+(b) best single rho (LSQ) = 0.8645; R2 of util by floor(rho*C)*A/S = 0.119 (share of variance)
+   fixed rho=0.86: mean pred 0.8344, std pred 0.0224, corr with util 0.416
+   fixed rho=0.88: mean pred 0.8504, std pred 0.0227, corr with util 0.368
+   fixed rho=0.9: mean pred 0.8766, std pred 0.0162, corr with util 0.045
+   mean util ceiling n_B1*A/S = 0.9610; mean util = 0.8413; n/n_B1 mean 0.8756
+   corr(util, n/UB)=0.843; corr(util, UB-n)=-0.005; corr(util,u_B1)=+0.248
+   util variance: total 0.00082; var of ceiling u_B1 0.00034; var of n/UB*... residual after ceiling regression:
+      util ~ u_B1 slope 0.383, R2 0.061
+   resid (util - granular pred): mean 0.0031 std 0.0267
+   util ~ a + b/C: a=0.8760 b=-0.6538 R2=0.258  (=> n = a*C + b kits: proportional loss + ~0.65 fixed kits)
+   kits lost vs gap-aware UB: mean 2.61, dist {1: 16, 2: 41, 3: 29, 4: 19, 5: 4, 6: 1}, corr(lost,C)=+0.86
+   by C-bin:            util   lost    nUB | C                             | (0, 12]   0.814  1.333  0.861 | (12, 16]  0.828  1.667  0.874 | (16, 20]  0.844  2.095  0.878 | (20, 25]  0.847  2.636  0.877 | (25, 30]  0.846  3.333  0.875 | (30, 45]  0.856  4.045  0.882
+   partial: resid of util~1/C vs convexity spearman 0.543 ; R2 of util~1/C+convexity: 0.436
+
+(c) classification vs granularity curve (+-0.02 util):
+cls
+on_curve                    74
+above_curve                 22
+below_curve(bad packing)    14
+                           util       C  maxdim_frac  big_share  convexity  n_pieces
+cls                                                                                 
+above_curve               0.877  26.141        0.307      0.415      0.899    24.727
+below_curve(bad packing)  0.812  25.097        0.278      0.391      0.866    20.571
+on_curve                  0.836  20.264        0.298      0.328      0.884    26.392
+
+15 weakest sets:
+       set  n  n_B1      C  util  pred  resid  maxdim_frac  convexity                      cls
+set_000040  7     9  9.162 0.764 0.764 -0.000        0.334      0.885                 on_curve
+set_000096  6     7  7.851 0.764 0.764  0.000        0.317      0.882                 on_curve
+set_000049  8    10 10.332 0.774 0.774  0.000        0.341      0.849                 on_curve
+set_000056  7     8  9.018 0.776 0.776 -0.000        0.323      0.879                 on_curve
+set_000048  8    10 10.209 0.784 0.784  0.000        0.348      0.881                 on_curve
+set_000103 11    13 14.037 0.784 0.855 -0.071        0.316      0.885 below_curve(bad packing)
+set_000088 11    13 14.012 0.785 0.856 -0.071        0.302      0.850 below_curve(bad packing)
+set_000083  8    10 10.175 0.786 0.786  0.000        0.351      0.891                 on_curve
+set_000067 10    12 12.680 0.789 0.789  0.000        0.308      0.850                 on_curve
+set_000064 12    14 15.123 0.793 0.860 -0.066        0.258      0.879 below_curve(bad packing)
+set_000006 16    19 20.154 0.794 0.844 -0.050        0.298      0.881 below_curve(bad packing)
+set_000025 14    17 17.632 0.794 0.851 -0.057        0.298      0.881 below_curve(bad packing)
+set_000550 10    12 12.487 0.801 0.801  0.000        0.342      0.880                 on_curve
+set_000093 10    12 12.388 0.807 0.807  0.000        0.247      0.875                 on_curve
+set_000004 14    17 17.330 0.808 0.808 -0.000        0.277      0.898                 on_curve
+
+3. Regimes (gap = sum max(0, 0.89-util) over 110 sets)
+            n_all  C_mean  maxdim_frac    UBu  n110   util   umin    gap  gap_share_%  loss_per_set_to_target  weighted_loss_pts(all1000 weights)
+regime                                                                                                                                           
+R1 C<12        94  10.171        0.330  0.939    12  0.814  0.764  0.915       17.060                   0.076                               0.716
+R2 C 12-20    348  16.114        0.307  0.954    39  0.836  0.784  2.095       39.075                   0.054                               1.869
+R3 C 20-30    314  24.326        0.291  0.964    37  0.847  0.794  1.594       29.740                   0.043                               1.353
+R4 C 30-45    244  36.131        0.278  0.968    22  0.856  0.819  0.757       14.125                   0.034                               0.840
+
+C quantiles all1000: [6.7, 10.4, 15.8, 21.4, 29.6, 40.5, 44.7]
+maxdim_frac quantiles: [0.22, 0.25, 0.27, 0.3, 0.32, 0.35, 0.37]

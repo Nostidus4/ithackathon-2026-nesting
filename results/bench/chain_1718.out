@@ -1,0 +1,144 @@
+2026-12-16 22:37:10 chain_1718 start (pid 21082), waiting for ALLDONE in results/bench/compare_fresh150/go.log and no solver/queue process
+2026-12-17 05:04:19 gate open
+2026-12-17 05:04:19 STAGE1 esicup start
+2026-12-17 05:04:19 RUN: .venv/bin/python experiments/esicup/esicup.py run --instances trousers,shirts,swim --engines ours,sparrow --gaps none --T 80 --seeds 0,1,2,3 --workers 2 --jobs 3 --split native --out results/bench/esicup/bench3_t80
+24 runs to do (0 already done)
+trousers|sparrow|none|80|0|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+trousers|sparrow|none|80|1|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+trousers|ours|none|80|1|2 sw=239.849 rho=0.9081 valid=True wall=80.1
+trousers|ours|none|80|0|2 sw=239.855 rho=0.9081 valid=True wall=80.1
+trousers|ours|none|80|2|2 sw=239.886 rho=0.9079 valid=True wall=80.0
+trousers|sparrow|none|80|2|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+trousers|sparrow|none|80|3|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+shirts|sparrow|none|80|0|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+trousers|ours|none|80|3|2 sw=239.385 rho=0.9098 valid=True wall=80.0
+shirts|sparrow|none|80|1|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+shirts|ours|none|80|0|2 sw=61.370 rho=0.8799 valid=True wall=80.0
+shirts|sparrow|none|80|2|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+shirts|ours|none|80|1|2 sw=60.820 rho=0.8879 valid=True wall=80.1
+shirts|sparrow|none|80|3|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+shirts|ours|none|80|2|2 sw=61.435 rho=0.8790 valid=True wall=80.0
+shirts|ours|none|80|3|2 sw=61.184 rho=0.8826 valid=True wall=80.0
+swim|sparrow|none|80|0|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+swim|sparrow|none|80|1|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+swim|ours|none|80|0|2 sw=5857.029 rho=0.7553 valid=True wall=80.0
+swim|sparrow|none|80|2|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+swim|ours|none|80|1|2 sw=5841.025 rho=0.7573 valid=True wall=80.0
+swim|ours|none|80|2|2 sw=5827.843 rho=0.7591 valid=True wall=80.0
+swim|sparrow|none|80|3|2 ERR Error: could not read input file
+
+Caused by:
+    No such file or directory (os error 2)
+
+swim|ours|none|80|3|2 sw=5784.733 rho=0.7647 valid=True wall=80.0
+2026-12-17 05:09:40 STAGE1 esicup end rc=0
+2026-12-17 05:09:40 analysis command: .venv/bin/python experiments/esicup/analyze.py --a results/bench/esicup/bench3_t80:ours --b results/bench/esicup/bench3_t80:sparrow --out results/bench/esicup/bench3_t80/analysis.txt
+2026-12-17 05:09:40 analyze rc=0
+2026-12-17 05:09:40 STAGE2 kas fresh150 s1 start
+2026-12-17 08:42:46 chain_1718 start (pid 80423), waiting for ALLDONE in results/bench/compare_fresh150/go.log and no solver/queue process
+2026-12-17 08:43:46 gate open
+2026-12-17 08:43:46 STAGE1 esicup start
+2026-12-17 08:43:46 RUN: .venv/bin/python experiments/esicup/esicup.py run --instances trousers,shirts,swim --engines ours,sparrow --gaps none --T 80 --seeds 0,1,2,3 --workers 2 --jobs 3 --split native --out results/bench/esicup/bench3_t80
+12 runs to do (12 already done)
+trousers|sparrow|none|80|0|2 sw=239.622 rho=0.9089 valid=True wall=80.4
+trousers|sparrow|none|80|1|2 sw=239.917 rho=0.9078 valid=True wall=80.4
+trousers|sparrow|none|80|2|2 sw=239.884 rho=0.9080 valid=True wall=80.6
+trousers|sparrow|none|80|3|2 sw=239.929 rho=0.9078 valid=True wall=80.1
+shirts|sparrow|none|80|0|2 sw=61.248 rho=0.8817 valid=True wall=80.7
+shirts|sparrow|none|80|1|2 sw=60.998 rho=0.8853 valid=True wall=80.5
+shirts|sparrow|none|80|2|2 sw=61.063 rho=0.8843 valid=True wall=80.1
+shirts|sparrow|none|80|3|2 sw=61.268 rho=0.8814 valid=True wall=80.2
+swim|sparrow|none|80|0|2 sw=5853.831 rho=0.7557 valid=True wall=80.6
+swim|sparrow|none|80|1|2 sw=5822.906 rho=0.7597 valid=True wall=80.2
+swim|sparrow|none|80|2|2 sw=5788.625 rho=0.7642 valid=True wall=80.4
+swim|sparrow|none|80|3|2 sw=5785.307 rho=0.7646 valid=True wall=80.9
+2026-12-17 08:49:09 STAGE1 esicup end rc=0
+2026-12-17 08:49:09 analysis command: .venv/bin/python experiments/esicup/analyze.py --a results/bench/esicup/bench3_t80:ours --b results/bench/esicup/bench3_t80:sparrow --out results/bench/esicup/bench3_t80/analysis.txt
+2026-12-17 08:49:09 analyze rc=0
+2026-12-17 08:49:09 STAGE2 kas fresh150 s1 start
+2026-12-17 10:56:11 STAGE2 kas fresh150 s1 end rc=0 (150 summary rows; ALLDONE: 1)
+2026-12-17 10:56:11 STAGE3 sparrow fresh150 s1 start
+2026-12-17 10:56:11 RUN: .venv/bin/python -u experiments/compare/runner_fresh150.py run
+{"solver": "sparrow", "set": "set_000003", "T": 100, "UB": 20, "n": 16, "py_valid": true, "wall": 99.92, "wall_total_incl_overhead": 100.05, "load_start": 10.1, "load_end": 10.1, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000004", "T": 100, "UB": 17, "n": 14, "py_valid": true, "wall": 100.48, "wall_total_incl_overhead": 100.65, "load_start": 10.1, "load_end": 6.4, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000018", "T": 100, "UB": 19, "n": 15, "py_valid": true, "wall": 101.4, "wall_total_incl_overhead": 101.51, "load_start": 6.4, "load_end": 6.6, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000025", "T": 100, "UB": 17, "n": 14, "py_valid": true, "wall": 99.98, "wall_total_incl_overhead": 100.11, "load_start": 6.6, "load_end": 6.3, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000028", "T": 100, "UB": 22, "n": 18, "py_valid": true, "wall": 99.11, "wall_total_incl_overhead": 99.29, "load_start": 6.3, "load_end": 5.7, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000031", "T": 100, "UB": 17, "n": 14, "py_valid": true, "wall": 99.04, "wall_total_incl_overhead": 99.19, "load_start": 5.7, "load_end": 6.9, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000050", "T": 100, "UB": 23, "n": 19, "py_valid": true, "wall": 99.62, "wall_total_incl_overhead": 99.79, "load_start": 6.9, "load_end": 5.7, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000052", "T": 100, "UB": 16, "n": 13, "py_valid": true, "wall": 99.97, "wall_total_incl_overhead": 100.13, "load_start": 5.7, "load_end": 5.2, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000053", "T": 100, "UB": 15, "n": 13, "py_valid": true, "wall": 101.62, "wall_total_incl_overhead": 101.78, "load_start": 5.2, "load_end": 6.1, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000068", "T": 100, "UB": 34, "n": 27, "py_valid": true, "wall": 101.12, "wall_total_incl_overhead": 101.23, "load_start": 6.1, "load_end": 6.1, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000069", "T": 100, "UB": 21, "n": 18, "py_valid": true, "wall": 99.14, "wall_total_incl_overhead": 99.34, "load_start": 6.1, "load_end": 6.0, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000075", "T": 100, "UB": 33, "n": 27, "py_valid": true, "wall": 99.82, "wall_total_incl_overhead": 100.03, "load_start": 6.0, "load_end": 6.9, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000077", "T": 100, "UB": 16, "n": 13, "py_valid": true, "wall": 100.87, "wall_total_incl_overhead": 101.03, "load_start": 6.9, "load_end": 5.6, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000080", "T": 100, "UB": 13, "n": 11, "py_valid": true, "wall": 99.73, "wall_total_incl_overhead": 99.93, "load_start": 5.6, "load_end": 6.8, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000081", "T": 100, "UB": 25, "n": 20, "py_valid": true, "wall": 100.49, "wall_total_incl_overhead": 100.63, "load_start": 6.8, "load_end": 6.7, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000092", "T": 100, "UB": 18, "n": 15, "py_valid": true, "wall": 102.56, "wall_total_incl_overhead": 102.72, "load_start": 6.7, "load_end": 7.3, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000098", "T": 100, "UB": 36, "n": 29, "py_valid": true, "wall": 100.17, "wall_total_incl_overhead": 100.37, "load_start": 7.3, "load_end": 6.8, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000120", "T": 100, "UB": 19, "n": 15, "py_valid": true, "wall": 100.11, "wall_total_incl_overhead": 100.22, "load_start": 6.8, "load_end": 6.2, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000123", "T": 100, "UB": 34, "n": 26, "py_valid": true, "wall": 99.08, "wall_total_incl_overhead": 99.19, "load_start": 6.2, "load_end": 7.2, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000130", "T": 100, "UB": 42, "n": 35, "py_valid": true, "wall": 100.25, "wall_total_incl_overhead": 100.67, "load_start": 7.2, "load_end": 6.0, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000131", "T": 100, "UB": 34, "n": 28, "py_valid": true, "wall": 99.58, "wall_total_incl_overhead": 99.77, "load_start": 6.0, "load_end": 8.5, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000132", "T": 100, "UB": 19, "n": 15, "py_valid": true, "wall": 101.05, "wall_total_incl_overhead": 101.19, "load_start": 8.5, "load_end": 5.8, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000139", "T": 100, "UB": 16, "n": 13, "py_valid": true, "wall": 99.14, "wall_total_incl_overhead": 99.28, "load_start": 5.8, "load_end": 6.6, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000153", "T": 100, "UB": 33, "n": 26, "py_valid": true, "wall": 101.86, "wall_total_incl_overhead": 102.02, "load_start": 6.6, "load_end": 7.6, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000155", "T": 100, "UB": 25, "n": 20, "py_valid": true, "wall": 99.36, "wall_total_incl_overhead": 99.49, "load_start": 7.6, "load_end": 5.7, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000165", "T": 100, "UB": 27, "n": 22, "py_valid": true, "wall": 99.11, "wall_total_incl_overhead": 99.28, "load_start": 5.7, "load_end": 5.8, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000185", "T": 100, "UB": 11, "n": 9, "py_valid": true, "wall": 99.26, "wall_total_incl_overhead": 99.37, "load_start": 5.8, "load_end": 7.5, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000188", "T": 100, "UB": 15, "n": 12, "py_valid": true, "wall": 99.87, "wall_total_incl_overhead": 100.05, "load_start": 7.5, "load_end": 7.0, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000195", "T": 100, "UB": 28, "n": 23, "py_valid": true, "wall": 99.41, "wall_total_incl_overhead": 99.71, "load_start": 7.0, "load_end": 6.8, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000199", "T": 100, "UB": 34, "n": 27, "py_valid": true, "wall": 99.56, "wall_total_incl_overhead": 99.64, "load_start": 6.8, "load_end": 6.4, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000201", "T": 100, "UB": 21, "n": 17, "py_valid": true, "wall": 99.18, "wall_total_incl_overhead": 99.33, "load_start": 6.4, "load_end": 7.0, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000203", "T": 100, "UB": 27, "n": 22, "py_valid": true, "wall": 101.34, "wall_total_incl_overhead": 101.49, "load_start": 7.0, "load_end": 6.3, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000216", "T": 100, "UB": 12, "n": 10, "py_valid": true, "wall": 99.81, "wall_total_incl_overhead": 99.94, "load_start": 6.3, "load_end": 5.5, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000217", "T": 100, "UB": 38, "n": 31, "py_valid": true, "wall": 99.13, "wall_total_incl_overhead": 99.4, "load_start": 5.5, "load_end": 5.5, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000234", "T": 100, "UB": 19, "n": 14, "py_valid": true, "wall": 99.67, "wall_total_incl_overhead": 99.92, "load_start": 5.5, "load_end": 6.0, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000236", "T": 100, "UB": 35, "n": 28, "py_valid": true, "wall": 100.46, "wall_total_incl_overhead": 100.56, "load_start": 6.0, "load_end": 5.8, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000240", "T": 100, "UB": 41, "n": 34, "py_valid": true, "wall": 101.41, "wall_total_incl_overhead": 101.76, "load_start": 5.8, "load_end": 4.6, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000248", "T": 100, "UB": 11, "n": 9, "py_valid": true, "wall": 99.87, "wall_total_incl_overhead": 100.01, "load_start": 4.6, "load_end": 5.1, "status": "ok", "workers": 8}
+{"solver": "sparrow", "set": "set_000257", "T": 100, "UB": 20, "n": 16, "py_valid": true, "wall": 99.77, "wall_total_incl_overhead": 99.87, "load_start": 5.1, "load_end": 7.5, "status": "ok", "workers": 8}

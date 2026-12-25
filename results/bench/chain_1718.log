@@ -1,0 +1,139 @@
+2026-12-16 22:37:10 chain_1718 start (pid 21082), waiting for ALLDONE in results/bench/compare_fresh150/go.log and no solver/queue process
+2026-12-17 05:04:19 gate open
+2026-12-17 05:04:19 STAGE1 esicup start
+2026-12-17 05:04:19 RUN: .venv/bin/python experiments/esicup/esicup.py run --instances trousers,shirts,swim --engines ours,sparrow --gaps none --T 80 --seeds 0,1,2,3 --workers 2 --jobs 3 --split native --out results/bench/esicup/bench3_t80
+2026-12-17 05:09:40 STAGE1 esicup end rc=0
+2026-12-17 05:09:40 analysis command: .venv/bin/python experiments/esicup/analyze.py --a results/bench/esicup/bench3_t80:ours --b results/bench/esicup/bench3_t80:sparrow --out results/bench/esicup/bench3_t80/analysis.txt
+# Paired analysis  A=results/bench/esicup/bench3_t80:ours  B=results/bench/esicup/bench3_t80:sparrow  metric=rho (higher is better), tie=0.0005
+
+Invalid/error runs excluded: 12
+- trousers|sparrow|none|80|0|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- trousers|sparrow|none|80|1|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- trousers|sparrow|none|80|2|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- trousers|sparrow|none|80|3|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- shirts|sparrow|none|80|0|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- shirts|sparrow|none|80|1|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- shirts|sparrow|none|80|2|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- shirts|sparrow|none|80|3|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- swim|sparrow|none|80|0|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- swim|sparrow|none|80|1|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- swim|sparrow|none|80|2|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- swim|sparrow|none|80|3|2: Error: could not read input file
+
+Caused by:
+    No such fil
+
+2026-12-17 05:09:40 analyze rc=0
+2026-12-17 05:09:40 STAGE2 kas fresh150 s1 start
+PAUSED by user Thu 17 Dec 2026 07:10:31 +07
+2026-12-17 08:42:46 chain_1718 start (pid 80423), waiting for ALLDONE in results/bench/compare_fresh150/go.log and no solver/queue process
+2026-12-17 08:43:46 gate open
+2026-12-17 08:43:46 STAGE1 esicup start
+2026-12-17 08:43:46 RUN: .venv/bin/python experiments/esicup/esicup.py run --instances trousers,shirts,swim --engines ours,sparrow --gaps none --T 80 --seeds 0,1,2,3 --workers 2 --jobs 3 --split native --out results/bench/esicup/bench3_t80
+2026-12-17 08:49:09 STAGE1 esicup end rc=0
+2026-12-17 08:49:09 analysis command: .venv/bin/python experiments/esicup/analyze.py --a results/bench/esicup/bench3_t80:ours --b results/bench/esicup/bench3_t80:sparrow --out results/bench/esicup/bench3_t80/analysis.txt
+# Paired analysis  A=results/bench/esicup/bench3_t80:ours  B=results/bench/esicup/bench3_t80:sparrow  metric=rho (higher is better), tie=0.0005
+
+Invalid/error runs excluded: 12
+- trousers|sparrow|none|80|0|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- trousers|sparrow|none|80|1|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- trousers|sparrow|none|80|2|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- trousers|sparrow|none|80|3|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- shirts|sparrow|none|80|0|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- shirts|sparrow|none|80|1|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- shirts|sparrow|none|80|2|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- shirts|sparrow|none|80|3|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- swim|sparrow|none|80|0|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- swim|sparrow|none|80|1|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- swim|sparrow|none|80|2|2: Error: could not read input file
+
+Caused by:
+    No such fil
+- swim|sparrow|none|80|3|2: Error: could not read input file
+
+Caused by:
+    No such fil
+
+## gap=none  T=80s  (12 paired runs, 3 instances)
+
+- mean delta-rho (instance-level) = -0.081 pp, 95 % CI [-0.196, +0.036] pp (bootstrap over instances, B=10000)
+- mean delta-rho (run-level)      = -0.081 pp, 95 % CI [-0.223, +0.049] pp
+- W/T/L (ours vs sparrow) = 3/4/5; worst instance relative delta = -0.26 %; gate-1 (CI>0 and none worse than -0.5 %): no
+
+| instance | n | rho ours | rho sparrow | delta pp | rel % | record rho | gap-to-record ours pp | sparrow pp |
+|---|---|---|---|---|---|---|---|---|
+| shirts | 4 | 0.8823 | 0.8832 | -0.08 | -0.09 | 0.9092 | 2.69 | 2.60 |
+| swim | 4 | 0.7591 | 0.7611 | -0.20 | -0.26 | 0.7983 | 3.92 | 3.72 |
+| trousers | 4 | 0.9085 | 0.9081 | +0.04 | +0.04 | 0.9261 | 1.77 | 1.80 |
+
+2026-12-17 08:49:09 analyze rc=0
+2026-12-17 08:49:09 STAGE2 kas fresh150 s1 start
+2026-12-17 10:56:11 STAGE2 kas fresh150 s1 end rc=0 (150 summary rows; ALLDONE: 1)
+2026-12-17 10:56:11 STAGE3 sparrow fresh150 s1 start
+2026-12-17 10:56:11 RUN: .venv/bin/python -u experiments/compare/runner_fresh150.py run
+2026-12-17 12:34:17 STAGE3 resume (gate: battery+LowPowerMode)
+2026-12-17 18:40:53 STAGE3 resume (gate: battery+LowPowerMode)
+2026-12-17 18:49:20 chain_1718 ALLDONE
