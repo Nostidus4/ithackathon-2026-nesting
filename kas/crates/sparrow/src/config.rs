@@ -64,6 +64,7 @@ pub const DEFAULT_SPARROW_CONFIG: SparrowConfig = SparrowConfig {
             strike_limit: 3,
             log_level: log::Level::Info,
             n_workers: 3,
+            sym: false,
             sample_config: SampleConfig {
                 n_container_samples: 50,
                 n_focussed_samples: 25,
@@ -81,6 +82,7 @@ pub const DEFAULT_SPARROW_CONFIG: SparrowConfig = SparrowConfig {
             strike_limit: 5,
             log_level: log::Level::Debug,
             n_workers: 3,
+            sym: false,
             sample_config: SampleConfig {
                 n_container_samples: 50,
                 n_focussed_samples: 25,
@@ -122,11 +124,13 @@ pub struct BlockSpec {
     /// KAS D8: the warm start may be infeasible (overlaps allowed): separate it first (widening the strip if needed)
     /// and only then run explore/compress. The time spent counts against `explore`.
     pub presep: bool,
+    /// KAS V5: centrally symmetric block (see `optimizer::sym`); needs an even demand of every item type
+    pub sym: bool,
 }
 
 impl BlockSpec {
     pub fn new(seed: u64, n_workers: usize, explore: Duration, compress: Duration) -> Self {
-        Self { seed, n_workers, explore, compress, warm: None, target_width: None, pins: None, pool: None, presep: false }
+        Self { seed, n_workers, explore, compress, warm: None, target_width: None, pins: None, pool: None, presep: false, sym: false }
     }
 
     /// The `SparrowConfig` equivalent to the CLI defaults + `-e/-c/--workers/-s` overrides.
@@ -137,6 +141,8 @@ impl BlockSpec {
         c.cmpr_cfg.time_limit = self.compress;
         c.expl_cfg.separator_config.n_workers = self.n_workers.max(1);
         c.cmpr_cfg.separator_config.n_workers = self.n_workers.max(1);
+        c.expl_cfg.separator_config.sym = self.sym; // KAS V5
+        c.cmpr_cfg.separator_config.sym = self.sym;
         // D9 experiment knobs (env vars; absent => unchanged defaults)
         if let Ok(v) = std::env::var("KAS_SAMPLES") { // "container,focussed[,coord_descents]"
             let p: Vec<usize> = v.split(',').map(|x| x.trim().parse().unwrap()).collect();

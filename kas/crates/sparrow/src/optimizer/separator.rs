@@ -28,6 +28,8 @@ pub struct SeparatorConfig {
     pub n_workers: usize,
     pub log_level: Level,
     pub sample_config: SampleConfig,
+    /// KAS V5: keep the layout centrally symmetric (see `optimizer::sym`); `false` = unchanged behaviour
+    pub sym: bool,
 }
 
 pub struct Separator {
@@ -64,6 +66,7 @@ impl Separator {
                 sample_config: config.sample_config,
                 free_x: None,
                 voids: vec![],
+                sym: config.sym,
             }).collect();
 
         let pool = if config.n_workers <= 1 {
@@ -321,6 +324,7 @@ impl Separator {
                 sample_config: self.config.sample_config,
                 free_x: self.free_x,
                 voids: vec![],
+                sym: self.config.sym,
             };
         });
     }
@@ -333,7 +337,11 @@ impl Separator {
     pub fn change_strip_width(&mut self, new_width: f32, split_position: Option<f32>) -> anyhow::Result<()> {
         //if no split position is provided, use the center of the strip
         let split_position = split_position.unwrap_or(self.prob.strip_width() / 2.0);
-        self.shift_to_width(new_width, split_position)?;
+        if self.config.sym {
+            self.sym_shift_to_width(new_width, split_position)?; // KAS V5
+        } else {
+            self.shift_to_width(new_width, split_position)?;
+        }
 
         //rebuild the collision tracker
         self.ct = CollisionTracker::new(self.prob.layout());
@@ -347,6 +355,7 @@ impl Separator {
                 sample_config: self.config.sample_config,
                 free_x: self.free_x,
                 voids: vec![],
+                sym: self.config.sym,
             };
         });
         debug!("[SEP] changed strip width to {:.3}", new_width);
@@ -377,6 +386,74 @@ impl Separator {
             });
         }
         Ok(())
+    }
+
+    /// KAS V5: symmetric counterpart of `shift_to_width`.  With `s = min(split, W - split)`: primaries (left members)
+    /// right of `s` shift by `delta / 2`, the others stay; every twin is then re-mirrored about the NEW centre, so the
+    /// items right of `W - s` move by `delta` and the layout is symmetric again.  `split = W / 2` is the plain mid split.
+    fn sym_shift_to_width(&mut self, new_width: f32, split_position: f32) -> anyhow::Result<()> {
+        use crate::optimizer::sym;
+        let w = self.prob.strip_width();
+        let delta = new_width - w;
+        let s = split_position.min(w - split_position);
+        let c_old = sym::centre(self.prob.layout());
+        let moves = sym::pairs(self.prob.layout(), c_old, true).into_iter().map(|(a, b)| {
+            let pa = &self.prob.layout().placed_items()[a];
+            let dt = pa.d_transf();
+            let (tx, ty) = dt.translation();
+            let dx = if pa.shape().centroid().0 > s { 0.5 * delta } else { 0.0 };
+            (a, b, DTransformation::new(dt.rotation(), (tx + dx, ty)).with_reflection(dt.reflected))
+        }).collect_vec();
+
+        self.prob.change_strip_width(new_width)
+            .inspect_err(|error| error!("[SEP] unexpected resize failure at width {new_width:.3}: {error:#}"))?;
+
+        let c_new = sym::centre(self.prob.layout());
+        for (a, b, dt) in moves {
+            let item_idx = self.prob.remove_item(a).item_idx;
+            self.prob.remove_item(b);
+            self.prob.place_item(SPPlacement { item_idx, d_transf: dt });
+            self.prob.place_item(SPPlacement { item_idx, d_transf: sym::mirror(dt, c_new) });
+        }
+        Ok(())
+    }
+
+    /// KAS V5: make the layout symmetric: every twin is moved to the mirror pose of its primary (tracker kept in sync).
+    /// `exact = false` is for a fresh constructive start (see `sym::pairs`).
+    pub fn sym_project(&mut self, exact: bool) {
+        use crate::optimizer::sym;
+        let c = sym::centre(self.prob.layout());
+        for (a, b) in sym::pairs(self.prob.layout(), c, exact) {
+            let dt = self.prob.layout().placed_items()[a].d_transf();
+            self.move_item(b, sym::mirror(dt, c));
+        }
+    }
+
+    /// KAS V5: pairing (tracker indices) and poses before a sequence of free moves (`None` when `sym` is off).
+    pub fn sym_begin(&self) -> Option<Vec<(usize, usize, DTransformation, DTransformation)>> {
+        use crate::optimizer::sym;
+        if !self.config.sym { return None; }
+        let l = self.prob.layout();
+        Some(sym::pairs(l, sym::centre(l), true).into_iter()
+            .map(|(a, b)| (self.ct.pk_idx_map[a], self.ct.pk_idx_map[b], l.placed_items()[a].d_transf(), l.placed_items()[b].d_transf()))
+            .collect())
+    }
+
+    /// KAS V5: after the free moves: in every pair the member that moved dictates the pose of the other one.
+    pub fn sym_end(&mut self, snap: Option<Vec<(usize, usize, DTransformation, DTransformation)>>) {
+        use crate::optimizer::sym;
+        let Some(snap) = snap else { return };
+        let c = sym::centre(self.prob.layout());
+        for (ia, ib, da, db) in snap {
+            let key = |sep: &Self, i: usize| sep.prob.layout().placed_items().keys().find(|k| sep.ct.pk_idx_map[*k] == i);
+            let (Some(ka), Some(kb)) = (key(self, ia), key(self, ib)) else { continue };
+            let (na, nb) = (self.prob.layout().placed_items()[ka].d_transf(), self.prob.layout().placed_items()[kb].d_transf());
+            if na != da {
+                self.move_item(kb, sym::mirror(na, c));
+            } else if nb != db {
+                self.move_item(ka, sym::mirror(nb, c));
+            }
+        }
     }
 
     /// V3-D33: (violating pairs incl. container, total loss) right after shrinking to `new_width` with `split`.

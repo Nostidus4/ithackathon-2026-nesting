@@ -23,6 +23,8 @@ pub struct SeparatorWorker {
     /// KAS D19: only items with centroid x in [lo, hi] may move (the rest are fixed obstacles); `None` = all free
     pub free_x: Option<(f32, f32)>,
     pub voids: Vec<(f32, f32, f32)>,
+    /// KAS V5: every move also moves the twin to the mirror pose (see `optimizer::sym`)
+    pub sym: bool,
 }
 
 impl SeparatorWorker {
@@ -55,13 +57,21 @@ impl SeparatorWorker {
 
         // Give each colliding item the opportunity to move to a better (eval) position
         for &pk in candidates.iter() {
+            // KAS V5: the key of an item is replaced when it was moved as the twin of an earlier candidate
+            if self.sym && !self.prob.layout().placed_items().contains_key(pk) { continue; }
             // First check if the item is still colliding
             if self.ct.get_loss(pk) > 0.0 {
                 let clones = if crate::config::knobs().clone_n > 0 { self.clone_candidates(pk) } else { vec![] };
                 let item = self.prob.layout().placed_items()[pk].item();
 
                 // Create an 'evaluator' to perform collision detection and collision quantification of the samples during the search
-                let evaluator = SeparationEvaluator::new(self.prob.layout(), item, pk, &self.ct);
+                // KAS V5: the twin follows the item, so it is left out of the hazards and scored at its mirror pose
+                let sym_c = crate::optimizer::sym::centre(self.prob.layout());
+                let twin = if self.sym { crate::optimizer::sym::twin_of(self.prob.layout(), pk, sym_c) } else { None };
+                let evaluator = match twin {
+                    Some(t) => SeparationEvaluator::new_sym(self.prob.layout(), item, pk, &self.ct, t, sym_c),
+                    None => SeparationEvaluator::new(self.prob.layout(), item, pk, &self.ct),
+                };
 
                 // Perform the search for a better position for the item
                 let (best_sample, n_evals) =
@@ -70,7 +80,14 @@ impl SeparatorWorker {
                 let (new_dt, _eval) = best_sample.expect("search_placement should always return a sample");
 
                 // Move the item to the new position
-                self.move_item(pk, new_dt);
+                match twin {
+                    None => { self.move_item(pk, new_dt); }
+                    Some(t) => {
+                        // KAS V5: item first (tracker sees the twin at its old, still registered key), then the twin
+                        self.move_raw(pk, new_dt);
+                        self.move_raw(t, crate::optimizer::sym::mirror(new_dt, sym_c));
+                    }
+                }
                 total_moves += 1;
                 total_evals += n_evals;
             }
@@ -111,6 +128,15 @@ impl SeparatorWorker {
         }
         if out.len() > max_n { out = out.into_iter().choose_multiple(&mut self.rng, max_n); }
         out
+    }
+
+    /// KAS V5: `move_item` without the "item must be colliding / loss must not increase" debug checks, which do not
+    /// hold for the two half-steps of a symmetric move.
+    fn move_raw(&mut self, pk: PItemKey, d_transf: DTransformation) -> PItemKey {
+        let old_placement = self.prob.remove_item(pk);
+        let new_pk = self.prob.place_item(SPPlacement { d_transf, item_idx: old_placement.item_idx });
+        self.ct.register_item_move(self.prob.layout(), pk, new_pk);
+        new_pk
     }
 
     pub fn move_item(&mut self, pk: PItemKey, d_transf: DTransformation) -> PItemKey {

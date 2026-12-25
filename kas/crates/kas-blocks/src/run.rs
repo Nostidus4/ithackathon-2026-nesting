@@ -47,11 +47,14 @@ pub struct BlockSpec {
     /// D16 (`blk --rot-map`): per-type orientation override keyed by piece id: `Some(angles)` = discrete set (degrees), `None` = free.
     /// Types not in the map keep `rotations` (the global set).
     pub id_rot_map: Option<Arc<std::collections::HashMap<String, Option<Vec<f32>>>>>,
+    /// V5 (`KAS_SYM`, `blk --sym`): centrally symmetric block (kit pairs are point reflections about the strip centre).
+    /// Only honoured for even `k` and orientation sets closed under +180 degrees; otherwise the run is a normal one.
+    pub sym: bool,
 }
 
 impl BlockSpec {
     pub fn new(k: u8, seed: u64, workers: usize, explore: Duration, compress: Duration) -> Self {
-        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None, rot_map: None, presep: false, fixed_prefix: None, id_rot_map: None }
+        BlockSpec { k, seed, workers, explore, compress, warm: None, target: None, pool: None, rotations: None, rot_map: None, presep: false, fixed_prefix: None, id_rot_map: None, sym: false }
     }
 }
 
@@ -198,6 +201,12 @@ pub fn run_block(
     let mut sp_spec = SpBlockSpec::new(spec.seed, spec.workers, spec.explore, spec.compress);
     sp_spec.warm = warm;
     sp_spec.presep = spec.presep;
+    // V5: the mirror pose (theta + 180) must be an allowed orientation of every type
+    sp_spec.sym = spec.sym && spec.k % 2 == 0 && ext.items.iter().all(|it| match &it.base.orientation.rotation {
+        ExtRotation::Continuous {} => true,
+        ExtRotation::Discrete { angles } => angles.iter().all(|a| angles.iter().any(|b| { let d = (a + 180.0 - b).rem_euclid(360.0); d.min(360.0 - d) < 1e-3 })),
+        _ => false,
+    });
     sp_spec.target_width = spec.target.clone();
     sp_spec.pool = spec.pool.clone();
 

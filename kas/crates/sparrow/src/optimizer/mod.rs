@@ -29,6 +29,7 @@ pub mod explore;
 pub mod compress;
 pub mod recompress;
 pub mod structure;
+pub mod sym;
 
 /// Algorithm 11 from https://doi.org/10.48550/arXiv.2509.13329
 ///
@@ -256,11 +257,20 @@ pub fn run_block(
     let mut term = BlockTerminator { inner: terminator, best: best.clone(), target: spec.target_width.clone() };
     let mut lis = BlockListener { inner: listener, t0, best: best.clone(), trace: vec![], best_layout: None };
 
+    // KAS V5: symmetric mode needs an even demand of every type; otherwise it is silently off
+    let sym = spec.sym && instance.items.iter().all(|(_, q)| q % 2 == 0);
+    cfg.expl_cfg.separator_config.sym = sym;
+    cfg.cmpr_cfg.separator_config.sym = sym;
     let mut start_prob = build_start_prob(instance, &mut rng, spec.warm.as_ref())?;
-    if spec.presep && spec.warm.is_some() {
+    if (spec.presep && spec.warm.is_some()) || sym {
         // KAS D8: the warm start may overlap; separate it (widening the strip by 4% per failed attempt)
         term.new_timeout(spec.explore + spec.compress);
         let mut sep = Separator::new_with_pool(start_prob, next_rng(&mut rng), cfg.expl_cfg.separator_config, spec.pool.clone());
+        if sym {
+            // KAS V5: the constructive start is not symmetric: keep the left half of every type, mirror the rest
+            // onto it, then separate the overlaps like a D8 warm start (widening the strip if needed)
+            sep.sym_project(spec.warm.is_some());
+        }
         let mut ok = false;
         for _ in 0..24 {
             let (sol, snap) = sep.separate(&term, &mut lis);

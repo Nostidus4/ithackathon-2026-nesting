@@ -174,6 +174,29 @@ pub struct JobPlan {
     pub seed_ix: u64,
     /// share of the per-slot job budget (1.0 unless run sequentially)
     pub share: f64,
+    /// V5 (`KAS_SYM`): centrally symmetric block job (even k only)
+    pub sym: bool,
+}
+
+/// V5: seed-index offset of the symmetric twin of a k=2 job (keeps its block in a separate library slot).
+pub const SYM_SEED_OFFSET: u64 = 500;
+
+/// V5 `KAS_SYM=1` (unset => plan unchanged): the first k=2 job hands `KAS_SYM_FRAC` (default 0.5) of its budget to a
+/// centrally symmetric k=2 job in the same slot, so the library gets one more block at no extra compute.
+pub fn add_sym_job(mut slots: Vec<Vec<JobPlan>>) -> Vec<Vec<JobPlan>> {
+    if std::env::var("KAS_SYM").map(|v| v != "1").unwrap_or(true) {
+        return slots;
+    }
+    let f = std::env::var("KAS_SYM_FRAC").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.5).clamp(0.05, 0.95);
+    for slot in slots.iter_mut() {
+        if let Some(i) = slot.iter().position(|jp| jp.k == 2 && !jp.sym) {
+            let base = slot[i];
+            slot[i].share = base.share * (1.0 - f);
+            slot.insert(i + 1, JobPlan { k: 2, seed_ix: base.seed_ix + SYM_SEED_OFFSET, share: base.share * f, sym: true });
+            break;
+        }
+    }
+    slots
 }
 
 /// Phase-A job order (first `J` entries are used, `J` = number of slots).  Baseline = ACC-2 order.
@@ -217,10 +240,10 @@ pub fn plan_jobs(threads: usize, workers_override: Option<usize>, k34: bool, job
         None if kmax == 4 => ORDER_K34.to_vec(),
         None => order_kmax(kmax),
     };
-    let mk = |&(k, s): &(u8, u64)| vec![JobPlan { k, seed_ix: s, share: 1.0 }];
+    let mk = |&(k, s): &(u8, u64)| vec![JobPlan { k, seed_ix: s, share: 1.0, sym: false }];
     let single = t == 1 && jobs.is_none();
     let (w, mut slots): (usize, Vec<Vec<JobPlan>>) = if single {
-        (1, vec![vec![JobPlan { k: 1, seed_ix: 0, share: 0.4 }, JobPlan { k: 2, seed_ix: 0, share: 0.6 }]])
+        (1, vec![vec![JobPlan { k: 1, seed_ix: 0, share: 0.4, sym: false }, JobPlan { k: 2, seed_ix: 0, share: 0.6, sym: false }]])
     } else {
         let (mut w, mut j) = if t >= 4 { (2, (t / 2).min(8)) } else { (1, 2) };
         if t >= 4 && t < 8 {
@@ -247,7 +270,7 @@ pub fn plan_jobs(threads: usize, workers_override: Option<usize>, k34: bool, job
                 jp.share /= r;
             }
             for round in 1..rounds as u64 {
-                slot.extend(base.iter().map(|jp| JobPlan { k: jp.k, seed_ix: jp.seed_ix + ROUND_SEED_STRIDE * round, share: jp.share / r }));
+                slot.extend(base.iter().map(|jp| JobPlan { k: jp.k, seed_ix: jp.seed_ix + ROUND_SEED_STRIDE * round, share: jp.share / r, sym: jp.sym }));
             }
         }
     }
@@ -287,6 +310,8 @@ fn run_slot(inst: Arc<Instance>, slot: Vec<JobPlan>, workers: usize, clock: Cloc
             let seed = base_seed * 1000 + jp.seed_ix + 100 * seed_try;
             let mut spec = BlockSpec::new(jp.k, seed, workers, expl, cmpr);
             spec.rotations = rotations.clone();
+            spec.sym = jp.sym; // V5
+            let ori = if jp.sym { None } else { ori }; // the S3 schedule is not combined with the symmetric job
                         let t0 = Instant::now();
             let inj = inject_panic_target(jp.k, jp.seed_ix) && seed_try == 0;
             let (k, six) = (jp.k, jp.seed_ix);
@@ -1217,7 +1242,7 @@ pub fn plan_tail(inst: &Instance, cfg: &Config, slots: &BTreeMap<(u8, u64), Bloc
 /// fast and is only needed for the DP remainder, so it gets half a slot; k=3/4 are 1.5 % / 0.9 % narrower per kit
 /// than k=2 (D9) and keep a full slot.  Extra slots (> 4) take second seeds of k3/k4.
 pub fn target_slots(j: usize) -> Vec<Vec<JobPlan>> {
-    let jp = |k: u8, s: u64, share: f64| JobPlan { k, seed_ix: s, share };
+    let jp = |k: u8, s: u64, share: f64| JobPlan { k, seed_ix: s, share, sym: false };
     let all = vec![
         vec![jp(2, 0, 1.0)],
         vec![jp(1, 0, 0.5), jp(2, 1, 0.5)],
@@ -1402,6 +1427,7 @@ pub fn run(inst: Instance, cfg: Config, t0: Instant) -> Result<()> {
 
     let (w, slots_plan) = plan_jobs(cfg.threads, cfg.workers, cfg.k34, cfg.jobs.as_deref(), cfg.rounds.max(1), cfg.kmax);
     let slots_plan = if cfg.target && cfg.jobs.is_none() && cfg.threads > 1 { target_slots(slots_plan.len()) } else { slots_plan };
+    let slots_plan = add_sym_job(slots_plan); // V5: no-op unless KAS_SYM=1
     let n_slots = slots_plan.len();
     let job_total = (cfg.job_frac * clock.hard.as_secs_f64()).min(clock.hard.as_secs_f64() - clock.reserve.as_secs_f64() - 1.5).max(1.0);
     eprintln!("kas: plan w={} slots={} job_budget={:.1}s", w, slots_plan.len(), job_total);

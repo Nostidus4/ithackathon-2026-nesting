@@ -17,6 +17,8 @@ pub struct SeparationEvaluator<'a> {
     loss_evaluator: CollisionLossEvaluator<'a>,
     shape_buff: SPolygon,
     n_evals: usize,
+    /// KAS V5: twin hazard (skipped by the traversal), symmetry centre, pair weight, buffer for the mirrored shape
+    sym: Option<((HazKey, BasicHazardEntity), (f32, f32), f32, SPolygon)>,
 }
 
 impl<'a> SeparationEvaluator<'a> {
@@ -41,7 +43,19 @@ impl<'a> SeparationEvaluator<'a> {
             loss_evaluator: CollisionLossEvaluator::new(layout, ct, current_pk),
             shape_buff: item.shape_cd().as_ref().clone(),
             n_evals: 0,
+            sym: None,
         }
+    }
+
+    /// KAS V5: evaluator for a symmetric move: the twin `twin_pk` will be placed at the mirror image of every sampled
+    /// pose, so its current shape is ignored and the collision item / mirrored item is scored explicitly.  By symmetry
+    /// the twin's collisions with the other items equal the item's own, so nothing else changes.
+    pub fn new_sym(layout: &'a Layout, item: &'a Item, current_pk: PItemKey, ct: &'a CollisionTracker, twin_pk: PItemKey, centre: (f32, f32)) -> Self {
+        let mut e = Self::new(layout, item, current_pk, ct);
+        let twin_entity = BasicHazardEntity::from((twin_pk, &layout.placed_items()[twin_pk]));
+        let twin_key = layout.cde().haz_key(&twin_entity).expect("placed item should be registered in the CDE");
+        e.sym = Some(((twin_key, twin_entity), centre, ct.get_pair_weight(current_pk, twin_pk), item.shape_cd().as_ref().clone()));
+        e
     }
 }
 
@@ -64,6 +78,7 @@ impl<'a> SampleEvaluator for SeparationEvaluator<'a> {
         self.collector.clear();
         // Mark the moving item's existing hazard as already collected so traversal skips it.
         self.collector.insert(self.current_hazard.0, self.current_hazard.1);
+        if let Some((twin, ..)) = &self.sym { self.collector.insert(twin.0, twin.1); } // KAS V5
         let n_ignored_hazards = self.collector.len();
         self.loss_evaluator.reload(loss_bound, shape);
 
@@ -85,8 +100,30 @@ impl<'a> SampleEvaluator for SeparationEvaluator<'a> {
                     &mut should_stop,
                 );
 
+                // KAS V5: item vs its own mirror image.  A shape meets its point reflection about c only if c lies in
+                // its bounding box.  Weighted 1/2: the pair is counted once, every other collision twice (item + twin).
+                let twin_loss = match self.sym.as_mut() {
+                    None => 0.0,
+                    Some((_, c, weight, buff)) => {
+                        let bb = shape.bbox();
+                        if c.0 < bb.x_min || c.0 > bb.x_max || c.1 < bb.y_min || c.1 > bb.y_max {
+                            0.0
+                        } else {
+                            let tw = buff.transform_from(self.item.shape_cd().as_ref(), &crate::optimizer::sym::mirror(dt, *c).compose());
+                            if crate::optimizer::sym::polys_collide(shape, tw) {
+                                0.5 * *weight * crate::quantify::quantify_collision_poly_poly(shape, tw)
+                            } else {
+                                0.0
+                            }
+                        }
+                    }
+                };
+
                 match stopped_during_precise_check {
                     true => SampleEval::Invalid,
+                    false if twin_loss > 0.0 => SampleEval::Collision {
+                        loss: self.loss_evaluator.loss() + twin_loss,
+                    },
                     false if self.collector.len() == n_ignored_hazards => {
                         SampleEval::Clear { loss: 0.0 }
                     }

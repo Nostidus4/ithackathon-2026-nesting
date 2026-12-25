@@ -12,7 +12,24 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const TRAIN: &str = "/Users/mac/Documents/ITHackathon/data/official_repo/train";
+const TRAIN_DEFAULT: &str = "/Users/mac/Documents/ITHackathon/data/official_repo/train";
+
+/// Directory of the instance files, the same on Windows and macOS: env `KAS_TRAIN_DIR` if set, else
+/// `data/official_repo/train` relative to the current directory (repo root) or its parent (`kas/`), else the
+/// historical macOS default.
+fn train_dir() -> String {
+    if let Ok(d) = std::env::var("KAS_TRAIN_DIR") {
+        if !d.is_empty() {
+            return d;
+        }
+    }
+    for rel in ["data/official_repo/train", "../data/official_repo/train"] {
+        if std::path::Path::new(rel).is_dir() {
+            return rel.to_string();
+        }
+    }
+    TRAIN_DEFAULT.to_string()
+}
 
 fn arg(a: &[String], name: &str) -> Option<String> {
     a.iter().position(|x| x == name).and_then(|i| a.get(i + 1).cloned())
@@ -59,6 +76,8 @@ fn batch(a: &[String]) -> Result<()> {
     // V3-D22: `--orient SCHED` (e.g. `1:0` plain S3, `0.7:0,0.3:free` two-stage, `0.5:0,0.2:2,0.15:5,0.15:free`): S3 + relaxation schedule
     let orient: Option<String> = arg(a, "--orient");
     // D16: `--rot-map FILE`: {"<set>": {"<piece id>": [angles deg] | "free"}}; unlisted types keep the global set
+    // V5: `--sym`: centrally symmetric block (even k only; see `BlockSpec::sym`)
+    let sym = a.iter().any(|x| x == "--sym");
     let rot_map: Option<serde_json::Value> = match arg(a, "--rot-map") { Some(f) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?), None => None };
     std::fs::create_dir_all(&out)?;
     let mut queue = vec![];
@@ -74,10 +93,11 @@ fn batch(a: &[String]) -> Result<()> {
             loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
                 let Some((s, k, sd)) = queue.get(i).cloned() else { return Ok(()) };
-                let inst = load_instance(&PathBuf::from(format!("{TRAIN}/{s}.json")))?;
+                let inst = load_instance(&PathBuf::from(format!("{}/{s}.json", train_dir())))?;
                 let mut spec = BlockSpec::new(k, sd, workers, e, c);
                 spec.rotations = rots.clone();
                 spec.fixed_prefix = fixed_prefix.clone();
+                spec.sym = sym;
                 if let Some(m) = rot_map.as_ref().and_then(|m| m.get(&s)).and_then(|m| m.as_object()) {
                     let mut hm = std::collections::HashMap::new();
                     for (id, v) in m {
@@ -97,10 +117,10 @@ fn batch(a: &[String]) -> Result<()> {
                 };
                 let wall = t0.elapsed().as_secs_f64();
                 let Some(best) = r.best.as_ref() else { bail!("no result: {:?}", r.panicked) };
-                let key = format!("{s}_k{k}_T{t}_s{sd}");
+                let key = format!("{s}_k{k}_T{t}_s{sd}{}", if sym { "_sym" } else { "" });
                 let t_found = r.trace.last().map(|x| x.0).unwrap_or(0.0);
                 let (width, nsets) = dump(&out, &key, &inst, k, sd, best, t_found)?;
-                let line = serde_json::json!({"set": s, "k": k, "T": t, "seed": sd, "workers": workers, "jobs": jobs, "explore_frac": explore_frac.unwrap_or(0.5),
+                let line = serde_json::json!({"set": s, "k": k, "T": t, "seed": sd, "workers": workers, "jobs": jobs, "explore_frac": explore_frac.unwrap_or(0.5), "sym": sym,
                     "wall": wall, "width": width, "sp_width": best.strip_width, "n_sets": nsets,
                     "evals": r.stats.prof.evals, "moves": r.stats.prof.moves, "iters": r.stats.prof.n_iter,
                     "n_feas": r.stats.n_feasible, "t_last_improve": t_found, "trace": r.trace});
@@ -121,7 +141,7 @@ fn kill(a: &[String]) -> Result<()> {
     let after: f64 = arg(a, "--after").unwrap().parse()?;
     let workers: usize = arg(a, "--workers").map(|x| x.parse().unwrap()).unwrap_or(2);
     let out = PathBuf::from(arg(a, "--out").unwrap());
-    let inst = load_instance(&PathBuf::from(format!("{TRAIN}/{s}.json")))?;
+    let inst = load_instance(&PathBuf::from(format!("{}/{s}.json", train_dir())))?;
     let spec = BlockSpec::new(k, 0, workers, Duration::from_secs(60), Duration::from_secs(60));
     let stop = Arc::new(AtomicBool::new(false));
     let st2 = stop.clone();
@@ -153,7 +173,7 @@ fn warm(a: &[String]) -> Result<()> {
     let tag = arg(a, "--tag").unwrap_or_else(|| "warm".into());
     let st: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(arg(a, "--start").unwrap())?)?;
     let width = st["width"].as_f64().unwrap();
-    let inst = load_instance(&PathBuf::from(format!("{TRAIN}/{s}.json")))?;
+    let inst = load_instance(&PathBuf::from(format!("{}/{s}.json", train_dir())))?;
     let mut lay = kas_core::model::Layout::default();
     for it in st["items"].as_array().unwrap() {
         let r = it.as_array().unwrap();

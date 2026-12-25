@@ -258,6 +258,14 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
 /// Returns (true if a V3-D23 group ruin-and-recreate move was used instead of the pairwise swap,
 /// the swapped pairs as (tracker idx 1, type 1, tracker idx 2, type 2) for the V3-D31 collision log).
 fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) -> (bool, Vec<(usize, usize, usize, usize)>) {
+    // KAS V5: the disruption moves items freely; afterwards the twins of the moved items follow (no-op without `sym`)
+    let snap = sep.sym_begin();
+    let r = disrupt_solution_free(sep, config);
+    sep.sym_end(snap);
+    r
+}
+
+fn disrupt_solution_free(sep: &mut Separator, config: &ExplorationConfig) -> (bool, Vec<(usize, usize, usize, usize)>) {
     let kn = crate::config::knobs();
     if kn.lns_n > 0 && rand::RngExt::random::<f32>(&mut sep.rng) < kn.struct_p_expl() {
         if super::structure::lns_perturb(sep, kn.lns_n) {
