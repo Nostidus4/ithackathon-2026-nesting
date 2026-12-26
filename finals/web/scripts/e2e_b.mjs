@@ -35,7 +35,7 @@ await T("deleting a whole set warns and blocks saving", async () => {
   if (await page.$('[data-testid="vanished-banner"]')) throw new Error("banner still there after restore");
 });
 await T("lock all but one, drag it onto others, renest", async () => {
-  await page.keyboard.down("Control"); await page.keyboard.press("a"); await page.keyboard.up("Control"); await sleep(100); await page.keyboard.press("l"); await sleep(200);
+  await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.down("Control"); await page.keyboard.press("a"); await page.keyboard.up("Control"); await sleep(100); await page.keyboard.press("l"); await sleep(200);
   await page.keyboard.press("Escape"); await sleep(100);
   const [x, y] = await pickPiece(); await page.keyboard.press("l"); await sleep(150);
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 60, y + 5, { steps: 6 }); await page.mouse.move(x + 90, y + 20, { steps: 6 }); await sleep(100); await page.mouse.up(); await sleep(300);
