@@ -285,15 +285,29 @@ pub fn run_block(
         term.new_timeout(spec.explore + spec.compress);
         let mut sep = Separator::new_wrapped(start_prob, next_rng(&mut rng), cfg.expl_cfg.separator_config, spec.pool.clone(), wrap.clone());
         let mut ok = false;
+        // F62: a far too short period must not use up the run: one twelfth of the time per attempt, widening faster each time, and after half
+        // of the time a constructed start instead
+        let total = spec.explore + spec.compress;
+        let mut widen = 1.04;
         for _ in 0..24 {
+            if let Some(w) = &wrap {
+                if t0.elapsed() > total / 2 {
+                    let instance = sep.prob.instance().clone();
+                    let plain = LBFBuilder::new(instance.clone(), next_rng(&mut rng), LBF_SAMPLE_CONFIG)?.construct()?.prob;
+                    sep.reset_prob(w.problem(&plain.save(), &instance)?);
+                    term.new_timeout(total);
+                } else { term.new_timeout(total / 12); }
+            }
             let (sol, snap) = sep.separate(&term, &mut lis);
             if snap.get_total_loss() == 0.0 { ok = true; break; }
-            if term.kill() { break; }
+            if wrap.is_none() && term.kill() { break; }
             sep.rollback(&sol, Some(&snap));
-            let w = crate::wrap::scaled(wrap.as_deref(), sep.prob.strip_width(), 1.04);
+            let w = crate::wrap::scaled(wrap.as_deref(), sep.prob.strip_width(), widen);
+            if wrap.is_some() { widen += 0.02; }
             if sep.change_strip_width(w, None).is_err() { break; }
         }
         if !ok { anyhow::bail!("presep: could not separate the warm start"); }
+        sep.fit_period(); // F62: no effect without `wrap`
         info!("[PRESEP] feasible start at width {:.3} after {:.2}s", sep.prob.strip_width(), t0.elapsed().as_secs_f32());
         let el = t0.elapsed();
         cfg.expl_cfg.time_limit = spec.explore.saturating_sub(el);
