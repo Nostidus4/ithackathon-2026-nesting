@@ -72,7 +72,7 @@ function MarkerCard({ plan, idx, onEdit }: { plan: Plan; idx: number; onEdit: ()
           <button className={"btn btn-sm " + (labels ? "btn-on" : "")} onClick={() => setLabels(!labels)}>Nhãn</button>
           <button className="btn btn-sm" onClick={() => download(base + ".svg", markerSvg(m, input.W, { colorBy }), "image/svg+xml")}><Download size={13} />SVG</button>
           <button className="btn btn-sm" onClick={() => download(base + ".dxf", markerDxf(m, input.W), "application/dxf")}><Download size={13} />DXF</button>
-          <button className="btn btn-sm btn-primary" onClick={onEdit} title="Di chuyển, khóa chi tiết, rồi để phần mềm giác lại phần còn lại" data-testid="edit-marker"><Pencil size={13} />Chỉnh tay sơ đồ này</button>
+          <button className="btn btn-sm btn-primary" onClick={onEdit} title="Di chuyển, khóa chi tiết, rồi để phần mềm giác lại phần còn lại" data-testid="edit-marker"><Pencil size={13} />Chỉnh sơ đồ</button>
         </div>
       </div>
       <MarkerViewer className="h-[300px]" placements={m.placements} W={input.W} length={m.length_mm} colorBy={colorBy} labels={labels} compact limitLength={tb.mm} limitKind={tb.kind} fitKey={plan.id + m.marker_id + m.length_mm.toFixed(0)} />
@@ -83,6 +83,7 @@ function MarkerCard({ plan, idx, onEdit }: { plan: Plan; idx: number; onEdit: ()
 
 export function PlanDetail({ plan }: { plan: Plan }) {
   const { input, edited, originals, setEdit, validating, revalidate, validateError, setReport, inputName } = useApp();
+  const [view, setView] = useState("Sơ đồ");
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const isEdited = edited.has(plan.id); const busy = validating.has(plan.id); const v = plan.validation;
   const orig = useMemo(() => originals.find((p) => p.id === plan.id), [originals, plan.id]);
@@ -99,24 +100,33 @@ export function PlanDetail({ plan }: { plan: Plan }) {
           {isEdited && orig && <button className="btn btn-sm" onClick={() => setEdit(plan.id, null)}>Khôi phục phương án gốc</button>}
           <button className="btn btn-sm" onClick={() => download(base + "_ketqua.json", resultJson(plan), "application/json")}><Download size={13} />File kết quả JSON</button>
           <button className="btn btn-sm" onClick={() => download(base + ".csv", planCsv(plan, input), "text/csv")}><Download size={13} />CSV</button>
-          <button className="btn btn-sm btn-primary" onClick={() => setReport(true)}><FileText size={13} />Báo cáo Cutting Plan</button>
+          <button className="btn btn-sm btn-primary" onClick={() => setReport(true)}><FileText size={13} />Báo cáo</button>
         </div>
       </div>
-      <p className="text-[13px] text-muted">{plan.description}</p>
-      <LimitsPanel plan={plan} />
       {!v.ok && !busy && (
         <div className="rounded border border-bad/50 bg-bad-soft p-2.5 text-[13px] text-bad" role="alert" data-testid="validation-errors">
           <div className="mb-1 font-semibold">Máy chủ kiểm tra phát hiện lỗi (chồng lấn lớn nhất {fmt(v.max_overlap_mm)} mm, lọt ra ngoài lớn nhất {fmt(v.max_outside_mm)} mm)</div>
           <ul className="list-disc space-y-0.5 pl-4">{v.errors.slice(0, 8).map((e, i) => <li key={i}>{e.message}</li>)}{v.errors.length > 8 && <li>... và {v.errors.length - 8} lỗi khác</li>}</ul>
         </div>)}
       {validateError && <div className="rounded border border-bad/50 bg-bad-soft p-2 text-[13px] text-bad">Không kiểm tra được với máy chủ: {validateError} <button className="underline" onClick={() => revalidate(plan)}>Thử lại</button></div>}
-      <section><h3 className="h-sec mb-1.5">Chỉ tiêu kết quả</h3><MetricsGrid plan={plan} /></section>
-      <section className="avoid-break"><h3 className="h-sec mb-1.5">Kế hoạch cắt</h3><div className="card p-2"><PlanTable plan={plan} /></div></section>
-      <SpreadFlow plan={plan} />
-      <section>
-        <h3 className="h-sec mb-1.5">Hình vẽ sơ đồ ({plan.markers.length})</h3>
-        <div className="space-y-3">{plan.markers.map((m, i) => <MarkerCard key={m.marker_id} plan={plan} idx={i} onEdit={() => setEditIdx(i)} />)}</div>
-      </section>
+      <div className="desk-nav" role="group" aria-label="Chi tiết phương án">
+        {["Sơ đồ", "Bàn trải", "Chỉ tiêu", "Giới hạn"].map(item =>
+          <button key={item} aria-pressed={view === item} onClick={() => setView(item)}>
+            {item}{item === "Sơ đồ" && <span>{plan.markers.length}</span>}
+          </button>)}
+      </div>
+      <div hidden={view !== "Sơ đồ"} className="space-y-3">
+        {plan.markers.map((m, i) => <MarkerCard key={m.marker_id} plan={plan} idx={i} onEdit={() => setEditIdx(i)} />)}
+      </div>
+      <div hidden={view !== "Bàn trải"} className="space-y-4">
+        <div className="card p-2"><PlanTable plan={plan} /></div>
+        <SpreadFlow plan={plan} />
+      </div>
+      <div hidden={view !== "Chỉ tiêu"} className="space-y-3">
+        <p className="text-[13px] text-muted">{plan.description}</p>
+        <MetricsGrid plan={plan} />
+      </div>
+      <div hidden={view !== "Giới hạn"}><LimitsPanel plan={plan} /></div>
       {editIdx !== null && <EditorModal plan={plan} markerIdx={editIdx} onClose={() => setEditIdx(null)} />}
     </div>
   );
