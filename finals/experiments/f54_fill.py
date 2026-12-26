@@ -16,7 +16,7 @@ from shapely.geometry import Polygon
 from server.core import MarkerRun, build_items, rot
 from record import frame, load
 from turned import check, clamp, usual
-WEAK = "9968,228,V3207-BLUE,232161,PPJ-QJM-002-100CT,44720"; SMALL = .15; R = 4.0
+WEAK = "9968,228,V3207-BLUE,232161,PPJ-QJM-002-100CT,44720"; SMALL = .15; R = 4.0; PER = int(os.environ.get("F54_PER", 4)); CAP = int(os.environ.get("F54_CAP", 24)); TL = float(os.environ.get("F54_TL", 10))
 area = lambda v: abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(v, v[1:] + v[:1]))) / 2
 
 
@@ -44,7 +44,8 @@ def overlap(B, M):
     return fftconvolve(B, M[::-1, ::-1], mode="valid")
 
 
-def candidates(B, kinds, rng, per=4, cap=24):
+def candidates(B, kinds, rng, per=None, cap=None):
+    per = per or PER; cap = cap or CAP
     """kinds: list of (type, deg, M, bx, by). Feasible places (overlap 0), diverse: some at the border of the free region, some inside, spread over the free components."""
     out = []
     for t, deg, M, bx, by in kinds:
@@ -90,13 +91,13 @@ def compress_large(o, it, small, L, placed, d, T, seed):
     return None
 
 
-def fill_places(o, it, small, Lc, large_pl, seed, per=4, tlim=10., d=None):
+def fill_places(o, it, small, Lc, large_pl, seed, per=4, tlim=None, d=None):
     """-> (placed list for all copies, info). Chosen places for as many small copies as the program can, the rest where they overlap least."""
     rng = np.random.default_rng(seed); Nx, Ny = int(Lc // R), int(o.W // R); s_ = [i for i, s in enumerate(small) if s]
     LP = [poly(it[int(i)].piece["vertices"], dd, x, y) for i, dd, x, y in large_pl]; B = blocked(LP, Nx, Ny)
     M = {(t, deg): mask(it[t].piece["vertices"], deg) for t in s_ for deg in (0, 180)}
-    kinds = [(t, deg, *M[t, deg]) for t in s_ for deg in (0, 180)]; t0 = time.time(); cand = candidates(B, kinds, rng, per)
-    demand = {t: len(it[t].slots) for t in s_}; tc = time.time() - t0; t0 = time.time(); sel, info = choose(it, cand, demand, tlim); info["t_milp"] = round(time.time() - t0, 1); info["t_cand"] = round(tc, 1)
+    kinds = [(t, deg, *M[t, deg]) for t in s_ for deg in (0, 180)]; t0 = time.time(); cand = candidates(B, kinds, rng)
+    demand = {t: len(it[t].slots) for t in s_}; tc = time.time() - t0; t0 = time.time(); sel, info = choose(it, cand, demand, tlim or TL); info["t_milp"] = round(time.time() - t0, 1); info["t_cand"] = round(tc, 1)
     out = [cand[i] for i in sel]; cnt = {t: 0 for t in s_}
     for t, *_ in out: cnt[t] += 1
     tot = sum(demand.values()); ar = {t: area([list(p) for p in it[t].piece["vertices"]]) for t in s_}
