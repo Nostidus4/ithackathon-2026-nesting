@@ -100,18 +100,24 @@ def ensure_bin(ref, wait=True):
     d = Path(tempfile.mkdtemp()); shutil.copy(b, d / "marker"); make_dataset(slug, d, f"nst-bin-{tree}"); return slug
 
 
-def submit(ref, name, cmds, extra, bin_slug="auto"):
-    u = user(); eh = git("rev-parse", f"{ref}:finals/engine")[:10]; sha = git("rev-parse", "--short=8", ref)
+def prepare(ref, extra, bin_slug="auto"):
+    """Datasets a job needs (created once, reused): engine binary, source tar of REF, optional extra folder."""
+    u = user(); sha = git("rev-parse", "--short=8", ref)
     if bin_slug == "auto": bin_slug = ensure_bin(ref)
-    d = Path(tempfile.mkdtemp()); src_tar(ref, d / "src.tar.gz")
     ssl = f"{u}/nst-src-{sha}"
-    if not dataset_exists(ssl): make_dataset(ssl, d, f"nst-src-{sha}")
-    sources = [ssl] + ([bin_slug] if bin_slug else [])
+    if not dataset_exists(ssl):
+        d = Path(tempfile.mkdtemp()); src_tar(ref, d / "src.tar.gz"); make_dataset(ssl, d, f"nst-src-{sha}")
+    sources = [ssl] + ([bin_slug] if bin_slug else []); es = None
     if extra:
         h = hashlib.sha1(subprocess.check_output(f"cd {extra} && find . -type f | sort | xargs sha1sum", shell=True)).hexdigest()[:8]
         es = f"{u}/nst-extra-{h}"
         if not dataset_exists(es): make_dataset(es, extra, f"nst-extra-{h}")
         sources.append(es)
+    return {"u": u, "eh": git("rev-parse", f"{ref}:finals/engine")[:10], "bin": bin_slug, "sources": sources, "es": es}
+
+
+def submit(ref, name, cmds, extra, bin_slug="auto", prep=None):
+    P = prep or prepare(ref, extra, bin_slug); u, eh, bin_slug, sources, es = P["u"], P["eh"], P["bin"], P["sources"], P["es"]
     k = Path(tempfile.mkdtemp()); slug = f"{u}/{name}"
     (k / "script.py").write_text(KERNEL % dict(cmds=json.dumps(cmds), eh=eh, bin=bin_slug or "", extra=(extra and es.split('/')[1]) or ""))
     (k / "kernel-metadata.json").write_text(json.dumps({"id": slug, "title": name, "code_file": "script.py", "language": "python", "kernel_type": "script",
@@ -145,7 +151,7 @@ def fetch(slug, out):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("op", choices=["build", "run", "fetch", "status"]); ap.add_argument("ref", nargs="?", default="HEAD")
-    ap.add_argument("--name"); ap.add_argument("--cmd", action="append", default=[]); ap.add_argument("--extra"); ap.add_argument("--out"); ap.add_argument("--no-wait", action="store_true"); ap.add_argument("--shards", type=int, default=0, help="run N kernels; {i} and {n} in --cmd are replaced by the shard number and N")
+    ap.add_argument("--name"); ap.add_argument("--cmd", action="append", default=[]); ap.add_argument("--extra"); ap.add_argument("--out"); ap.add_argument("--no-wait", action="store_true"); ap.add_argument("--only", help="with --shards: comma list of shard numbers to start"); ap.add_argument("--shards", type=int, default=0, help="run N kernels; {i} and {n} in --cmd are replaced by the shard number and N")
     a = ap.parse_args()
     if a.op == "build": print(ensure_bin(a.ref)); return
     if a.op in ("fetch", "status"):
@@ -154,10 +160,11 @@ def main():
         fetch(slug, a.out or HERE / ".cache" / a.name); return
     if a.shards:                                             # at most 5 sessions run at once; the others wait for a free slot inside submit()
         from concurrent.futures import ThreadPoolExecutor
-        def one(i): return submit(a.ref, f"{a.name}-{i}", [c.replace("{i}", str(i)).replace("{n}", str(a.shards)) for c in a.cmd], a.extra)
-        with ThreadPoolExecutor(a.shards) as ex: slugs = list(ex.map(one, range(a.shards)))
+        prep = prepare(a.ref, a.extra); ids = [int(x) for x in a.only.split(",")] if a.only else list(range(a.shards))
+        def one(i): return submit(a.ref, f"{a.name}-{i}", [c.replace("{i}", str(i)).replace("{n}", str(a.shards)) for c in a.cmd], a.extra, prep=prep)
+        with ThreadPoolExecutor(len(ids)) as ex: slugs = list(ex.map(one, ids))
         if a.no_wait: return
-        for i, sl in enumerate(slugs): wait_done(sl); fetch(sl, Path(a.out or HERE / ".cache" / a.name) / str(i))
+        for i, sl in zip(ids, slugs): wait_done(sl); fetch(sl, Path(a.out or HERE / ".cache" / a.name) / str(i))
         return
     slug = submit(a.ref, a.name, a.cmd, a.extra)
     if a.no_wait: return
