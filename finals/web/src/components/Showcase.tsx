@@ -57,6 +57,15 @@ const MarkerStrip = memo(function MarkerStrip({marker, width}: {marker:MarkerT; 
   </svg>;
 });
 
+const noMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** The stage grows out of the Trình chiếu button and shrinks back into it (transform and opacity only). */
+function animateStage(d: HTMLDialogElement | null, r: DOMRect | null, rev: boolean, done?: () => void) {
+  if (!d || !r || noMotion()) { done?.(); return; }
+  d.getAnimations().forEach((a) => a.cancel());
+  const sx = Math.max(0.05, r.width / innerWidth), sy = Math.max(0.05, r.height / innerHeight); d.style.transformOrigin = "0 0";
+  const a = d.animate([{ transform: `translate(${r.left}px, ${r.top}px) scale(${sx}, ${sy})`, opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: rev ? 220 : 320, easing: "cubic-bezier(.22,1,.36,1)", direction: rev ? "reverse" : "normal", fill: rev ? "forwards" : "none" });
+  a.onfinish = () => done?.();
+}
 export function Present({ plan }: {plan: Plan}) {
   const { input, inputName, plans, setSelectedId, validating, validateError } = useApp();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -65,6 +74,8 @@ export function Present({ plan }: {plan: Plan}) {
   const [focus, highlight] = useState("");
   const [labels, showLabels] = useState(true);
   const [patterns, showPatterns] = useState(false);
+  const origin = useRef<DOMRect | null>(null);
+  const closeStage = () => { const d = dialog.current; if (!d) return; animateStage(d, origin.current, true, () => d.close()); };
   const [dir, setDir] = useState<"l" | "r" | "">("");
   const list = useRef<HTMLDivElement>(null);
   const go = (i: number) => { const n = plan.markers.length; const t = Math.max(0, Math.min(n - 1, i)); if (t === index) return; setDir(t > index ? "r" : "l"); highlight(""); select(t); };
@@ -85,7 +96,7 @@ export function Present({ plan }: {plan: Plan}) {
     <button className="vbtn" aria-pressed={patterns} title="Hoa văn theo cỡ" aria-label="Hoa văn theo cỡ" onClick={() => showPatterns(!patterns)}><Blend size={18}/></button>
   </>;
   return <>
-    <button className="btn btn-primary" onClick={() => { show(true); dialog.current?.showModal(); }}><Presentation size={17}/>Trình chiếu</button>
+    <button className="btn btn-primary" onClick={(e) => { origin.current = e.currentTarget.getBoundingClientRect(); show(true); const d = dialog.current; d?.showModal(); animateStage(d, origin.current, false); }}><Presentation size={17}/>Trình chiếu</button>
     <dialog className="stage" ref={dialog} onClose={() => { show(false); highlight(""); setDir(""); }} onKeyDown={onKeys} aria-label="Trình chiếu kế hoạch cắt">
       {open && <>
         <div className="stage-heading">
@@ -99,7 +110,7 @@ export function Present({ plan }: {plan: Plan}) {
             download(safeName(inputName + "_" + plan.id + "_SD" + m.marker_id) + ".svg", markerSvg(m, input.W, {labels}), "image/svg+xml")}>
             <Download size={16}/> SVG
           </button>
-          <button className="btn" onClick={() => dialog.current?.close()}><X size={16}/>Đóng</button>
+          <button className="btn" onClick={closeStage}><X size={16}/>Đóng</button>
         </div>
         <div className="stage-plans">
           {plans.map(p => <button key={p.id} aria-pressed={plan.id === p.id} onClick={() => { highlight(""); select(0); setSelectedId(p.id); }}>{p.name}</button>)}

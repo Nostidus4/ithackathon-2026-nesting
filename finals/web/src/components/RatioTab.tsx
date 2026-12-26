@@ -13,11 +13,17 @@ import type { Mix, Plan, SizeName } from "../types";
 interface Run { id: string; label: string; auto: boolean; counts: Record<SizeName, number>; plan: Plan; mixes: Mix[] | null; t: number }
 const mixText = (c: Record<SizeName, number>, sizes: SizeName[]) => sizes.filter((s) => (c[s] || 0) > 0).map((s) => `${c[s]}${s}`).join(" + ");
 
+/** What the tab remembers while the user is on another tab (module scope: the tab itself unmounts). Reset when another input is loaded. */
+const KEEP: { input: unknown; auto: boolean; vals: Record<string, string>; runs: Run[]; shown: string | null; colorBy: "size" | "set" } = { input: null, auto: true, vals: {}, runs: [], shown: null, colorBy: "size" };
+
 export function RatioTab() {
   const { input, inputName, buildRequest, ratioJob, limitErrors, settings } = useApp();
-  const [auto, setAuto] = useState(true); const [vals, setVals] = useState<Record<string, string>>({});
-  const [colorBy, setColorBy] = useState<"size" | "set">("size");
-  const [runs, setRuns] = useState<Run[]>([]); const [shown, setShown] = useState<string | null>(null);
+  const same = KEEP.input === input;
+  const [auto, setAuto] = useState(same ? KEEP.auto : true); const [vals, setVals] = useState<Record<string, string>>(same ? KEEP.vals : {});
+  const [colorBy, setColorBy] = useState<"size" | "set">(same ? KEEP.colorBy : "size");
+  const [runs, setRuns] = useState<Run[]>(same ? KEEP.runs : []); const [shown, setShown] = useState<string | null>(same ? KEEP.shown : null);
+  const first = useRef(true);
+  useEffect(() => { Object.assign(KEEP, { input, auto, vals, runs, shown, colorBy }); }, [input, auto, vals, runs, shown, colorBy]);
   const nextAuto = useRef(true);
   const sizes = useMemo(() => (input ? sizesOf(input).filter((s) => (input.order[s] || 0) > 0) : []), [input]);
   useEffect(() => {   // "2 bộ S, 3 bộ M" typed to the assistant: fill the boxes (the assistant asks first and only then sends this event)
@@ -43,7 +49,7 @@ export function RatioTab() {
     });
     setShown(st.job_id);
   }, [st]);
-  useEffect(() => { setRuns([]); setShown(null); setVals({}); }, [input]);   // a new input starts a new comparison
+  useEffect(() => { if (first.current) { first.current = false; if (same) return; } setRuns([]); setShown(null); setVals({}); }, [input]);   // a new input starts a new comparison
   const cur = runs.find((r) => r.id === shown) ?? runs[runs.length - 1];
   const lastAuto = [...runs].reverse().find((r) => r.auto);
   const useProposal = () => { if (!lastAuto) return; setVals(Object.fromEntries(sizes.map((s) => [s, String(lastAuto.counts[s] || 0)]))); setAuto(false); };
@@ -57,7 +63,7 @@ export function RatioTab() {
         <h2>Giác theo tỷ lệ cỡ</h2>
         <Seg value={auto ? "auto" : "manual"} options={[{ v: "manual", label: "Tự nhập" }, { v: "auto", label: "Tự động" }]} onChange={(v) => setAuto(v === "auto")} />
         <p>{auto ? "Tìm tỷ lệ phối cỡ tiết kiệm vải cho một sơ đồ." : "Chọn số bộ của từng cỡ trên một sơ đồ."}</p>
-        {input && <div className="counts">
+        {input && <div className="counts nep-rise" key={auto ? "auto" : "manual"} style={{ ["--i" as string]: 0 }}>
           {nums.map(x => {
             const count = x.bad ? 0 : x.n;
             const change = (n: number) => setVals({...vals, [x.s]: String(n)});

@@ -3,6 +3,7 @@ import { AlertTriangle, Check, History, Keyboard, Loader2, Lock, Redo2, RotateCw
 import clsx from "clsx";
 import { createPortal } from "react-dom";
 import { useApp } from "../store";
+import { useGrow } from "./grow";
 import type { Placement, Plan, Pt } from "../types";
 import { bbox, bboxCenter, conflictsFromPairs, outsideSet, overlapPairs, rot180, translate, type BBox } from "../geometry";
 import { markerLength, setStatus, withMarker } from "../metrics";
@@ -14,7 +15,8 @@ import { useJob } from "../jobs";
 interface Item { uid: number; p: Placement; locked: boolean }
 interface Snap { items: Item[]; removed: Item[] }
 
-export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerIdx: number; onClose: () => void }) {
+export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Plan; markerIdx: number; onClose: () => void }) {
+  const grow = useGrow<HTMLDivElement>(); const onClose = () => grow.close(onCloseNow);
   const { input, settings, buildRequest, setEdit, revalidate, originals } = useApp();
   const marker = plan.markers[markerIdx];
   const algo = originals.find((p) => p.id === plan.id)?.markers.find((m) => m.marker_id === marker.marker_id) ?? marker;   // the algorithm's own result, before any manual edit
@@ -173,7 +175,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
   const rs = renest.state;
 
   return createPortal(
-    <div className="no-print fixed inset-0 z-50 flex flex-col bg-bg" role="dialog" aria-label="Chỉnh tay sơ đồ" data-testid="editor">
+    <div ref={grow.ref} className="no-print fixed inset-0 z-50 flex flex-col bg-bg" role="dialog" aria-label="Chỉnh tay sơ đồ" data-testid="editor">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-white px-3 py-2 sm:px-4">
         <h2 className="whitespace-nowrap text-[15px] font-semibold">Chỉnh tay: sơ đồ {marker.marker_id}</h2>
         <span className="hidden text-[12.5px] text-muted sm:inline">Phương án: {plan.name}</span>
@@ -297,3 +299,5 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
     document.body
   );
 }
+
+export default EditorModal;
