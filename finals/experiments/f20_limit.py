@@ -221,11 +221,26 @@ def start(I, mode, seed, slack=1.02):
         out.append([i, float(a), rng.uniform(.01 - lo[0], w - hi[0] - .01), rng.uniform(.01 - lo[1], I["W"] - hi[1] - .01)])
     return {"strip_width": w, "items": out}
 
+def staged(I, seed, T, share):
+    """without any known layout: solve without the smallest pieces (`share` % of the area) for 70 % of the time, scatter those pieces over the result; the caller spends the rest on the whole set"""
+    its = I["items"]; tot = tot_area(I); tiny, s = [], 0.0
+    for k in sorted(range(len(its)), key=lambda k: area(its[k]["vertices"])):
+        s += area(its[k]["vertices"]) * its[k]["count"]
+        if s > share / 100 * tot: break
+        tiny.append(k)
+    keep = [k for k in range(len(its)) if k not in tiny]; b = MarkerRun(SimpleNamespace(W=I["W"]), [items_of(I)[k] for k in keep], .7 * T, 1000 + seed, 1, .5).run()
+    w = max(b[0], tot / I["W"] / .93) + .1; rng = random.Random(seed); out = [[keep[int(i)], float(d), x, y] for i, d, x, y in b[1]]
+    for k in tiny:
+        for _ in range(its[k]["count"]):
+            a = rng.choice([0, 180]); v = np.array(grot(its[k]["vertices"], a)); lo, hi = v.min(0), v.max(0)
+            out.append([k, float(a), rng.uniform(.01 - lo[0], w - hi[0] - .01), rng.uniform(.01 - lo[1], I["W"] - hi[1] - .01)])
+    return {"strip_width": w, "items": out}
+
 def solve(I, seed, T, mode, slack=1.02):
-    t0 = time.time(); warm = start(I, mode, seed, slack); J = {k: v for k, v in I.items() if k not in ("planted", "L_known")}; its = items_of(J)
+    t0 = time.time(); warm = staged(I, seed, T, float(mode[6:])) if mode.startswith("staged") else start(I, mode, seed, slack); J = {k: v for k, v in I.items() if k not in ("planted", "L_known")}; its = items_of(J)
     rec = {"key": I["key"], "name": I["name"], "seed": seed, "T": T, "start": mode, "W": I["W"], "n_pieces": sum(i["count"] for i in I["items"]), "area": tot_area(I), "area_orig": I.get("area_orig"),
            "L_known": I.get("L_known"), "util_known": I.get("util"), "fill": I.get("fill")}
-    r = MarkerRun(SimpleNamespace(W=I["W"]), its, T, 1000 + seed, 1, .5, warm); b = r.run()
+    r = MarkerRun(SimpleNamespace(W=I["W"]), its, .3 * T if mode.startswith("staged") else T, 1000 + seed, 1, .5, warm); b = r.run()
     if not b: return dict(rec, error=r.err[-300:])
     x0 = min(p.bounds[0] for p in polish._polys(its, b[1])); pl = [(int(i), float(round(d)), x - x0, y) for i, d, x, y in b[1]]; Le, ov, out = check(J, pl)
     pl2, L2, _ = polish.slp(its, pl, I["W"], 30); L2, ov2, out2 = check(J, pl2)
@@ -251,7 +266,7 @@ def similar(a, b):
 def report(files):
     """per instance, start and time: utilisation reached, and how much longer than the known layout (%); then the mean over orders with a 95 % t interval"""
     from scipy.stats import t as tdist
-    R = [json.loads(l) for f in files for l in open(f)]; bad = [r for r in R if not r.get("valid")]; R = [r for r in R if r.get("valid")]; G = {}
+    R = [json.loads(l) for f in files for l in open(f)]; bad = [r for r in R if not r.get("valid")]; R = list({(r["key"], r["start"], r["T"], r["seed"]): r for r in reversed(R) if r.get("valid")}.values()); G = {}   # a repeated run counts once (the first)
     for r in R: G.setdefault((r["key"], r["start"], r["T"]), []).append(r)
     print(f"{len(R)} valid runs, {len(bad)} failed: {[(r['key'], r['seed'], r['start'], str(r.get('error'))[-60:]) for r in bad][:8]}"); pool = {}
     for k in sorted(G):
