@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
-from . import endgame, pairs
+from . import endgame, library, pairs
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
@@ -42,6 +42,9 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # interlocking pairs (pairs.py, issue #110): share of the fresh jobs that nest pairs of pieces as one item (0 = off;
        # +0.51 points at 140 s on the three orders that have such pairs), share of the pieces that go into pairs, lowest hull gain accepted, share of the job time for the nesting of pairs (the rest compresses the free pieces)
        "pair_share": 1.0, "pair_frac": .6, "pair_gmin": .01, "pair_split": .6, "pair_secs": 20.0,
+       # template library (library.py, issue F46), off: share of the fresh jobs that start from the large pieces of a good marker of a similar order
+       # (0 = off, no random draw is made), lowest similarity of a source, shortest job (s) that may do it, orders that must not be a source ("228,9968")
+       "lib_share": 0.0, "lib_min": .7, "lib_min_t": 8.0, "lib_skip": "",
        # issue #99, off: learn_gain = 2 (one draw of the mean gain per decision, almost no luck per pair); end_replan = 1: endgame that solves the
        # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
        "end_replan": 0, "islands": 1,
@@ -220,7 +223,7 @@ class Planner:
                      if sum(n) == k and all(v <= q for v, q in zip(n, self.q)) and self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
-        self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None; self.ptab = None
+        self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None; self.ptab = None; self.lib = None
         self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.belief = {k: Gain(*CFG[k + "_gain"], GAIN_WEIGHT) for k in ("merge", "cont")}; self.law = {}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
@@ -439,8 +442,10 @@ class Planner:
                 T = self.fit_time(n, T)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; expect = self.expect
                 bw = kd == "fresh" and self.mode == "per_set" and CFG["ps_borrow"] > 0 and self.r.random() < CFG["ps_borrow"]
-                pw = kd == "fresh" and not bw and bool(self.ptab) and self.r.random() < CFG["pair_share"]
+                lt = kd == "fresh" and not bw and T >= CFG["lib_min_t"] and bool(self.lib) and self.r.random() < CFG["lib_share"] and self.lib.pick(n, random.Random(jid)) or None
+                pw = kd == "fresh" and not bw and not lt and bool(self.ptab) and self.r.random() < CFG["pair_share"]
                 if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
+                elif lt: run = library.LibRun(self, self.lib, lt, n, fl, T, jid * 7919 % 100003); self.stats["lib"] = self.stats.get("lib", 0) + 1
                 elif pw: run = pairs.PairRun(self, n, fl, T, jid * 7919 % 100003, self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]); self.stats["pair"] = self.stats.get("pair", 0) + 1
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
                 self.running[jid] = (run, n)
@@ -448,6 +453,7 @@ class Planner:
             try: res = run.run()
             finally: kill.cancel()
             if bw: fl = run.flips                            # the split was chosen from the free layout
+            if lt and not run.used: self.stats["lib_plain"] = self.stats.get("lib_plain", 0) + 1       # the template did not fit or no start worked: the plain job ran
             if pw and not run.used: self.stats["pair_plain"] = self.stats.get("pair_plain", 0) + 1       # no pair fitted, or the step failed: the plain job ran
             ok = bool(res) and self.accept(n, fl, res[1])
             if not res and run.err and not run.stopped: self.diagnose(n)
@@ -526,7 +532,7 @@ class Planner:
 
     def run(self):
         total = self.budget; end = endgame.share(self, self.end_share) * total; self.budget = total - end        # the whole schedule of the search moves forward
-        self.precheck(); self.start_pairs(); self.t0 = time.time(); th = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.procs)]
+        self.precheck(); self.start_pairs(); self.start_library(); self.t0 = time.time(); th = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.procs)]
         for t in th: t.start()
         for t in th: t.join()
         if self.fatal: raise self.fatal
@@ -539,6 +545,16 @@ class Planner:
             if CFG["end_replan"]: from .endgame_replan import endgame as replan; replan(self, self.left(), endgame.WORKERS)
             else: endgame.run(self, self.left())
         return self
+
+    def start_library(self):
+        """Similarity of the order to every template source, once, in a thread of its own; self.lib stays None when the library is off or nothing is similar."""
+        if CFG["lib_share"] <= 0: return
+        def go():
+            try:
+                skip = [x for x in (CFG["lib_skip"] + "," + os.environ.get("LIB_SKIP", "")).split(",") if x]; lb = library.Library(self.o, None, skip, CFG["lib_min"])
+                self.lib = lb if lb else None
+            except Exception as e: self.last_err = f"library {e!r}"
+        threading.Thread(target=go, daemon=True).start()
 
     def start_pairs(self):
         """The pair table in a thread of its own (cached by order): jobs use pairs from the moment it is ready and never wait for it."""
