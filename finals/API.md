@@ -2,7 +2,7 @@
 Interactive docs (OpenAPI): `/api/docs`, schema `/api/openapi.json`. Configuration: environment variables, see `server/settings.py` and README.
 All lengths mm unless the name says otherwise. `Input` = exam JSON {W, order, pieces}. Sizes: S,M,L,XL. Coordinates: x along the cloth, y across (0..W), origin bottom-left.
 
-GET  /api/samples                 -> [{name, W, order}]
+GET  /api/samples                 -> [{name, W, order, thumbs:[{id, vertices}]}]   (thumbs: rough outlines for the list only)
 GET  /api/samples/{name}          -> Input
 POST /api/validate  {input, result, mode, limits, piece_rot?} -> Validation
 POST /api/jobs      JobRequest    -> {job_id}

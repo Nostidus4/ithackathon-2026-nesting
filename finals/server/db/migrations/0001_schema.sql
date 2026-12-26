@@ -34,7 +34,7 @@ CREATE TABLE jobs (
   order_id      INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   parent_job_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,
   name          TEXT NOT NULL DEFAULT '',
-  kind          TEXT NOT NULL CHECK (kind IN ('plan','marker','renest')),
+  kind          TEXT NOT NULL CHECK (kind IN ('plan','marker','renest','table_curve')),
   status        TEXT NOT NULL CHECK (status IN ('queued','running','done','error','infeasible')),
   outcome       TEXT CHECK (outcome IS NULL OR outcome IN ('completed','stopped','cancelled','interrupted')),
   mode          TEXT NOT NULL CHECK (mode IN ('one_way','per_set','free')),

@@ -8,7 +8,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from .settings import ROOT, SETTINGS, Settings          # first: settings.py exports SOLVER_PROCS before the planner is imported
 from .assistant import router as assistant_router
-from .http_utils import BodyLimitMiddleware, request_log_middleware, validation_error_handler
+from .http_utils import BodyLimitMiddleware, WebFiles, request_log_middleware, validation_error_handler
 from .db import SchemaTooNew
 from .jobs import JOBS, JobService
 from .routes import router
@@ -51,13 +51,13 @@ def create_app(settings: Settings = SETTINGS) -> FastAPI:
     app = FastAPI(title="Cutting Plan API", version=settings.version, description=DESCRIPTION, lifespan=lifespan, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     app.state.cutplan = state
     app.add_exception_handler(RequestValidationError, validation_error_handler)
-    app.add_middleware(GZipMiddleware, minimum_size=2000)
+    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)      # level 9 costs far more time on a polled job state for a few percent
     app.middleware("http")(request_log_middleware)
     app.add_middleware(WorkspaceMiddleware, state=state, new_per_hour=settings.new_workspaces_per_hour)
     app.add_middleware(BodyLimitMiddleware, limit=settings.max_body_bytes)
     app.include_router(router)
     app.include_router(assistant_router)      # /api/assistant/*: settings from a sentence, questions about the result (basic mode works without a key)
-    if (ROOT / "web/dist").exists(): app.mount("/", StaticFiles(directory=ROOT / "web/dist", html=True), name="web")
+    if (ROOT / "web/dist").exists(): app.mount("/", WebFiles(directory=ROOT / "web/dist", html=True), name="web")
     return app
 
 
