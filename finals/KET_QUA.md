@@ -1,11 +1,11 @@
 # Kết quả và chỗ còn yếu
 
-Cập nhật: 26/12/2026, 17:27. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
+Cập nhật: 26/12/2026, 20:42. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
 
 ## 1. Tóm tắt
 
-- **Gộp 11 đơn theo công thức mục 7 của đề: 89,26%** (bản tốt nhất của từng đơn). Lúc 15:25 là 88,45%.
-- **Đơn cao nhất: dev3, 95,15%.** Có 5 đơn trên 90%; 54304 (89,82) và PPJ (89,42) đã sát 90.
+- **Gộp 11 đơn theo công thức mục 7 của đề: 89,40%** (bản tốt nhất của từng đơn). Lúc 15:25 là 88,45%.
+- **Đơn cao nhất: dev3, 95,15%.** Có 5 đơn trên 90%; 54304 (89,94) và PPJ (89,53) đã sát 90.
 - **Bấm một lần:** khoảng 88,1% trên 10 đơn nhiều cỡ (140 giây, Modal 8 nhân). Con số này chưa đổi: cách mới bên dưới là một script riêng, chưa nằm trong app.
 - **Cách đạt kỷ lục mới:** gom sơ đồ của nhiều lần chạy, đúc thêm sơ đồ nhỏ, ghép tiếp, rồi dồn 4 nhân nén từng sơ đồ được chọn. Mất khoảng 26 phút mỗi đơn 4 cỡ trên 8 nhân (tính từ thời gian đặt cho từng bước); dev3 chỉ có 1 cỡ, đo thật 19 phút 25 giây trên Mac. Chưa so với cách cũ chạy cùng ngần ấy thời gian, nên chưa biết bao nhiêu phần tăng là nhờ chạy lâu hơn.
 
@@ -14,6 +14,7 @@ Chạy lại và kiểm tra (trong thư mục `finals/`):
 ```
 python experiments/record.py run 9968      # chạy cả dây chuyền cho một đơn, chỉ ghi đè khi tốt hơn
 python experiments/record.py turn 9968     # từ sơ đồ tự do đã có, xoay lại cho chế độ mỗi bộ một chiều (cần có results/records/9968)
+python experiments/refine.py run OUT.jsonl 60 1    # nén tiếp từ mọi kỷ lục trong 60 phút, seed 1; sau đó: refine.py merge OUT.jsonl
 python experiments/record.py check         # kiểm tra lại mọi sơ đồ đã lưu trong results/records và results/records_per_set
 ```
 
@@ -24,17 +25,17 @@ Xoay tự do, không giới hạn. Sơ đồ của cả 11 đơn lưu ở `resul
 | Đơn | Lúc 15:25 | Tốt nhất | Tăng | Mỗi bộ một chiều (`per_set`) |
 |---|---|---|---|---|
 | dev3-105-pcs | 94,98 | **95,15** | +0,17 | chưa có |
-| Z80252 | 90,94 | **91,88** | +0,94 | 90,96 |
-| IN51 | 90,26 | **91,28** | +1,02 | 89,62 |
-| 282626 | 90,93 | **91,25** | +0,32 | 90,31 |
-| 44720 | 90,38 | **90,99** | +0,61 | 90,39 |
-| 54304 | 88,60 | **89,82** | +1,22 | 88,24 |
-| PPJ-QJM-002-100CT | 88,92 | **89,42** | +0,50 | 88,43 |
-| 232161 | 87,51 | **88,68** | +1,17 | 87,50 |
-| 228 | 86,67 | **86,91** | +0,24 | 84,74 |
-| V3207-BLUE | 85,42 | **86,37** | +0,95 | 85,08 |
-| 9968 | 84,99 | **86,14** | +1,15 | 84,50 |
-| **Gộp 11 đơn** | **88,45** | **89,26** | **+0,81** | 87,92 (10 đơn, không có dev3) |
+| Z80252 | 90,94 | **91,94** | +1,00 | 91,04 |
+| IN51 | 90,26 | **91,33** | +1,07 | 90,39 |
+| 282626 | 90,93 | **91,34** | +0,41 | 90,51 |
+| 44720 | 90,38 | **91,10** | +0,72 | 90,39 |
+| 54304 | 88,60 | **89,94** | +1,34 | 88,78 |
+| PPJ-QJM-002-100CT | 88,92 | **89,53** | +0,61 | 88,51 |
+| 232161 | 87,51 | **88,81** | +1,30 | 87,55 |
+| 228 | 86,67 | **87,21** | +0,54 | 85,31 |
+| V3207-BLUE | 85,42 | **86,62** | +1,20 | 85,08 |
+| 9968 | 84,99 | **86,25** | +1,26 | 84,69 |
+| **Gộp 11 đơn** | **88,45** | **89,40** | **+0,95** | 88,16 (10 đơn, không có dev3) |
 
 Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đồ nhỏ +0,14; ghép tiếp khoảng +0,2; chặng cuối dồn 4 nhân khoảng +0,5; rút ngắn cuối khoảng +0,1 điểm.
 
@@ -77,6 +78,7 @@ Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đ�
 | Thông số engine cho 0°/180° | #45 | Không giữ được lợi khi đổi seed | Loại |
 | Mô hình học trước | #47 | Seed 0 +0,20, seed 1 -0,43 | Loại |
 | Xoay sơ đồ tự do rồi tìm tiếp cho chế độ mỗi bộ một chiều | F33 | Từ sơ đồ tự do đã có: +1,01 điểm [0,73; 1,28] so với planner `per_set` thường 140 giây, thắng 19/20 (10 đơn x 2 seed), gộp 86,75 lên 87,78. **Cùng thời gian thì không có lợi**: Modal 8 nhân, 300 giây, 42% chạy tự do, 13% xoay, còn lại `per_set`, so với `per_set` thường 300 giây: +0,00 [-0,45; +0,65], thắng 3/10, gộp 87,38 so với 87,35 | Có trong `record.py turn`; chỉ có ích khi đã có sơ đồ tự do tốt (khoảng 26 phút mỗi đơn), không dùng cho một lần bấm |
+| Hé khe 0,05 mm rồi nén tiếp từ kỷ lục | #109 | Kỷ lục không nén tiếp được vì chi tiết chạm nhau, engine nới ra 4%. Sau khi hé khe: vòng 1 ngắn hơn ở 20/20 sơ đồ, gộp 89,26 lên 89,37; vòng 2 lên 89,40, gần cạn. Tìm lại từ đầu 11 phút x 8 nhân: 3/20 máy vượt kỷ lục | `experiments/refine.py` |
 | Siết rồi thả: xoay về `per_set`, rồi thả lại cho tự do | F33 | Kém nén liên tục thường trong 4 cặp đầu, nên dừng sớm. Bằng chứng yếu | Loại |
 
 **Độ nhiễu (#49):** cùng thuật toán, chỉ đổi seed, 4 đơn gộp lệch khoảng 0,19 điểm. Chênh 0,1 đến 0,2 điểm sau 1 đến 2 lượt chưa nói lên điều gì. Nên so ghép cặp trên cả 10 đơn, ít nhất 2 seed.
