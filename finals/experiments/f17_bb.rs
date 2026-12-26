@@ -173,7 +173,7 @@ struct Mask { l: Vec<Bits>, ox: i64, oy: i64 }
 struct Node { rot: Vec<u8>, bx: Vec<[f64; 4]>, dom: Vec<Bits> } // rot 2 = both; bx valid when rot < 2; dom[2k + rot]
 struct S<'a> {
     m: usize, r: f64, pc: &'a [Piece], pair: &'a [Soup], mk: &'a [Mask], d0: f64, d1: f64, step: f64, t0: Instant, tl: f64,
-    nodes: u64, lps: u64, unk: u64, tiny: u64, best: Option<(f64, Vec<(u8, f64, f64)>)>, stop: bool, hint: Vec<(u8, f64, f64)>, first: f64,
+    sols: Vec<(f64, Vec<(u8, f64, f64)>)>, nsol: usize, rho: f64, rng: u64, nodes: u64, lps: u64, unk: u64, tiny: u64, best: Option<(f64, Vec<(u8, f64, f64)>)>, stop: bool, hint: Vec<(u8, f64, f64)>, first: f64,
 }
 fn pidx(m: usize, i: usize, j: usize, a: usize, b: usize) -> usize { (i * m + j) * 4 + a * 2 + b }
 
@@ -228,7 +228,10 @@ impl<'a> S<'a> {
         else { for k in 0..m { if !self.tighten(&mut n, k) { return; } } for k in 0..m { if !self.propagate(&mut n, k) { return; } } }
         // identical pieces: ordered by x
         for i in 0..m { for j in i + 1..m { if self.pc[i].ty == self.pc[j].ty && n.rot[i] < 2 && n.rot[j] < 2 && n.bx[i][0] > n.bx[j][1] { return; } } }
-        let dlo = self.best.as_ref().map_or(self.d0, |b| b.0 + self.step); if dlo > self.d1 { return; }
+        let near = |n: &Node, s: &Vec<(u8, f64, f64)>, far: f64| (0..m).all(|k| (0..m).any(|j| self.pc[j].ty == self.pc[k].ty && n.rot[k] == s[j].0 && { let b = &n.bx[k];
+            b[0] >= s[j].1 - far && b[1] <= s[j].1 + far && b[2] >= s[j].2 - far && b[3] <= s[j].2 + far }));
+        if self.nsol > 0 && self.sols.iter().any(|s| near(&n, &s.1, self.rho)) { return; }
+        let dlo = if self.nsol > 0 { self.d0 } else { self.best.as_ref().map_or(self.d0, |b| b.0 + self.step) }; if dlo > self.d1 { return; }
         // LP bound
         let mut lo = vec![0.0; 2 * m + 1]; let mut up = lo.clone();
         for k in 0..m { let b = if n.rot[k] < 2 { n.bx[k] } else { [0.0; 4] }; lo[2 * k] = b[0]; up[2 * k] = b[1]; lo[2 * k + 1] = b[2]; up[2 * k + 1] = b[3]; }
@@ -266,6 +269,17 @@ impl<'a> S<'a> {
                     for j in i + 1..m { let v = self.pair[pidx(m, i, j, ri, n.rot[j] as usize)].depth((x[2 * j] - p.0, x[2 * j + 1] - p.1)); if v > w { w = v; wi = i; wj = j; } } }
                 if wi == usize::MAX { // valid placement
                     if self.best.is_none() { self.first = self.t0.elapsed().as_secs_f64(); }
+                    if self.nsol > 0 {
+                        let p: Vec<(u8, f64, f64)> = (0..m).map(|k| (n.rot[k], x[2 * k], x[2 * k + 1])).collect();
+                        let known = self.sols.iter().any(|s| (0..m).all(|k| (0..m).any(|j| self.pc[j].ty == self.pc[k].ty && p[k].0 == s.1[j].0 && (p[k].1 - s.1[j].1).abs() <= self.rho && (p[k].2 - s.1[j].2).abs() <= self.rho)));
+                        if !known { self.sols.push((x[2 * m], p)); if self.sols.iter().filter(|s| s.0 > -1e8).count() >= self.nsol { self.stop = true; } return; }
+                        // the point is an arrangement already kept: split the largest box, both halves stay open
+                        let k = (0..m).max_by(|a, b| size(&n, *a).partial_cmp(&size(&n, *b)).unwrap()).unwrap(); let b = n.bx[k]; let ax = if b[1] - b[0] >= b[3] - b[2] { 0 } else { 2 };
+                        if b[ax + 1] - b[ax] < self.rho * 0.5 { return; }
+                        let mid = 0.5 * (b[ax] + b[ax + 1]); let mut a1 = n.clone(); a1.bx[k][ax + 1] = mid; let mut a2 = n; a2.bx[k][ax] = mid;
+                        let v = x[2 * k + ax / 2]; if v > mid { self.go(a1, depth + 1, k); self.go(a2, depth + 1, k); } else { self.go(a2, depth + 1, k); self.go(a1, depth + 1, k); }
+                        return;
+                    }
                     self.best = Some((x[2 * m], (0..m).map(|k| (n.rot[k], x[2 * k], x[2 * k + 1])).collect()));
                     return self.go(n, depth + 1, usize::MAX - 1); // same box, higher target
                 }
@@ -275,6 +289,7 @@ impl<'a> S<'a> {
         let k = pick;
         if n.rot[k] == 2 {
             let f = if self.hint.is_empty() { 0 } else { self.hint[k].0 };
+            self.rng ^= self.rng << 13; self.rng ^= self.rng >> 7; self.rng ^= self.rng << 17; let f = if self.nsol > 0 && self.rng % 2 == 0 { 1 - f } else { f };
             for q in [f, 1 - f] { let mut c = n.clone(); c.rot[k] = q; c.bx[k] = self.pc[k].ifp[q as usize]; self.go(c, depth + 1, k); }
             return;
         }
@@ -284,7 +299,8 @@ impl<'a> S<'a> {
         if b[ax + 1] - b[ax] > 1.5 * self.r { mid = o + ((mid - o) / self.r).round() * self.r; }
         let v = pt.as_ref().map_or(mid, |x| x[2 * k + ax / 2]);
         let mut a1 = n.clone(); a1.bx[k][ax + 1] = mid; let mut a2 = n; a2.bx[k][ax] = mid;
-        if v <= mid { self.go(a1, depth + 1, k); self.go(a2, depth + 1, k); } else { self.go(a2, depth + 1, k); self.go(a1, depth + 1, k); }
+        self.rng ^= self.rng << 13; self.rng ^= self.rng >> 7; self.rng ^= self.rng << 17; let turn = self.nsol > 0 && self.rng % 100 < 25; // enumeration: random order
+        if (v <= mid) != turn { self.go(a1, depth + 1, k); self.go(a2, depth + 1, k); } else { self.go(a2, depth + 1, k); self.go(a1, depth + 1, k); }
     }
 }
 
@@ -297,7 +313,8 @@ fn main() {
             match lp.solve(n - 1) { LpR::Inf => println!("inf"), LpR::Unk => println!("unk"), LpR::Opt(x) => println!("{}", x[n - 1]) } }
         return;
     }
-    let r = f(); let step = f(); let tl = f(); let ns = f() as usize; let stages: Vec<(f64, f64)> = (0..ns).map(|_| (f(), f())).collect(); let m = f() as usize;
+    let r = f(); let step = f(); let tl = f(); let nsol = f() as usize; let rho = f(); let seed = f() as u64;
+    let nk = f() as usize; let mut known: Vec<Vec<(u8, f64, f64)>> = vec![]; let ns = f() as usize; let stages: Vec<(f64, f64)> = (0..ns).map(|_| (f(), f())).collect(); let m = f() as usize; for _ in 0..nk { known.push((0..m).map(|_| (f() as u8, f(), f())).collect()); }
     fn soup(f: &mut dyn FnMut() -> f64) -> Soup { let k = f() as usize; Soup { e: (0..k).map(|_| [f(), f(), f(), f()]).collect() } }
     let mut pc = vec![];
     for _ in 0..m {
@@ -319,7 +336,7 @@ fn main() {
         for lv in LV { while have < lv + 1 { let s = have.min(lv + 1 - have); cur = cur.and_shift(s, 0); cur = cur.and_shift(0, s); have += s; } l.push(cur.clone()); }
         mk.push(Mask { l, ox, oy });
     } } } }
-    let setup = t0.elapsed().as_secs_f64(); let mut best: Option<(f64, Vec<(u8, f64, f64)>)> = None; let mut out = vec![];
+    let setup = t0.elapsed().as_secs_f64(); let mut best: Option<(f64, Vec<(u8, f64, f64)>)> = None; let mut out = vec![]; let mut many: Vec<(f64, Vec<(u8, f64, f64)>)> = vec![];
     for (d0, d1) in stages {
         let left = tl - t0.elapsed().as_secs_f64(); if left <= 0.0 { out.push(format!("{{\"d0\":{d0},\"d1\":{d1},\"status\":\"skipped\"}}")); continue; }
         let mut root = Node { rot: vec![2; m], bx: vec![[0.0; 4]; m], dom: vec![] };
@@ -329,12 +346,16 @@ fn main() {
                 for s in 1..=nb { let _ = s; e = e.and_shift(1, 0); }
                 for y in 0..ny { for x in 0..nx { if a.b[y * a.wd + x / 64] >> (x % 64) & 1 == 0 && e.b[y * e.wd + x / 64] >> (x % 64) & 1 == 0 { d.set(x, y); } } } }
                 root.dom.push(d); } }
-        let t1 = Instant::now(); let mut sv = S { m, r, pc: &pc, pair: &pair, mk: &mk, d0, d1, step, t0: t1, tl: left, nodes: 0, lps: 0, unk: 0, tiny: 0, best: None, stop: false, hint: vec![], first: 0.0 };
+        let t1 = Instant::now(); let mut sv = S { m, r, pc: &pc, pair: &pair, mk: &mk, d0, d1, step, t0: t1, tl: left, sols: vec![], nsol, rho, rng: seed | 1, nodes: 0, lps: 0, unk: 0, tiny: 0, best: None, stop: false, hint: vec![], first: 0.0 };
+        for k in &known { sv.sols.push((-1e9, k.clone())); }
         sv.go(root, 0, usize::MAX - 1);
         let st = if sv.stop { "timeout" } else if sv.tiny > 0 { "tolerance" } else { "proved" };
         out.push(format!("{{\"d0\":{d0},\"d1\":{d1},\"status\":\"{st}\",\"nodes\":{},\"lps\":{},\"unk\":{},\"tiny\":{},\"t\":{:.3},\"first\":{:.3},\"d\":{}}}", sv.nodes, sv.lps, sv.unk, sv.tiny, t1.elapsed().as_secs_f64(), sv.first, sv.best.as_ref().map_or("null".into(), |b| b.0.to_string())));
+        for q in sv.sols.iter().filter(|q| q.0 > -1e8) { many.push(q.clone()); }
         if let Some(b) = sv.best { if best.as_ref().map_or(true, |q| q.0 < b.0) { best = Some(b) } }
     }
+    let fmt = |b: &(f64, Vec<(u8, f64, f64)>)| format!("{{\"d\":{},\"pos\":[{}]}}", b.0, b.1.iter().map(|p| format!("[{},{},{}]", p.0, p.1, p.2)).collect::<Vec<_>>().join(","));
+    let all = many.iter().map(|b| fmt(b)).collect::<Vec<_>>().join(",");
     let sol = best.map_or("null".into(), |b| format!("{{\"d\":{},\"pos\":[{}]}}", b.0, b.1.iter().map(|p| format!("[{},{},{}]", p.0, p.1, p.2)).collect::<Vec<_>>().join(",")));
-    println!("{{\"setup\":{setup:.3},\"total\":{:.3},\"stages\":[{}],\"sol\":{sol}}}", t0.elapsed().as_secs_f64(), out.join(","));
+    println!("{{\"setup\":{setup:.3},\"total\":{:.3},\"stages\":[{}],\"sols\":[{all}],\"sol\":{sol}}}", t0.elapsed().as_secs_f64(), out.join(","));
 }

@@ -116,10 +116,10 @@ class Marker:
         self.N = len(pp); self.key = [nfp.key(i) for i in pp]; self.B = np.array([p.bounds for p in self.po]); self.A = np.array([p.area for p in self.po])
         self.void = box(0, 0, self.L, o.W).difference(shapely.union_all(self.po))
 
-    def blocked(self, reach):
-        """pairs (a, b): b hits a when moved left by something in (0, reach]"""
+    def blocked(self, reach, back=0.0):
+        """pairs (a, b): b hits a when moved left by something in (0, reach] or right by something in (0, back]"""
         out = set(); tree = shapely.STRtree(self.po)
-        for s in np.linspace(reach / 3, reach, 3):
+        for s in [reach / 3, reach * 2 / 3, reach] + ([-back / 2, -back] if back else []):
             q = [affinity.translate(p, -s) for p in self.po]; bi, ai = tree.query(q, predicate="intersects"); m = ai != bi; ai, bi = ai[m], bi[m]
             x = shapely.intersection(np.array(self.po, dtype=object)[ai], np.array(q, dtype=object)[bi]); dep = 2 * shapely.area(x) / np.maximum(shapely.length(x), 1e-9)
             out |= {(int(a), int(b)) for a, b, d in zip(ai, bi, dep) if d > .01}
@@ -153,10 +153,11 @@ class Marker:
             F.append(near[int(np.argmax(sc))])
         return F
 
-    def solve(self, F, A, Bs, stages, r=8.0, step=.5, tl=20.0, margin=40.0):
+    def solve(self, F, A, Bs, stages, r=8.0, step=.5, tl=20.0, margin=40.0, nsol=0, rho=15.0, known=(), seed=1):
         """runs the exact solver. -> (json result, P' or None, NFP + prep seconds)"""
         t0 = time.process_time(); W, L = self.o.W, self.L; F = sorted(F, key=lambda k: -self.A[k]); reach = max(b for _, b in stages); n = self.nfp
-        x0 = max(0.0, self.B[F, 0].min() - margin); x1 = min(L, self.B[F, 2].max() + margin); inp = [r, step, tl, len(stages)] + [v for s in stages for v in s] + [len(F)]
+        x0 = max(0.0, self.B[F, 0].min() - margin); x1 = min(L, self.B[F, 2].max() + margin); inp = [r, step, tl, nsol, rho, seed, len(known), len(stages)] + [v for s in stages for v in s] + [len(F)]
+        for Q in known: inp += [v for k in F for v in (0 if len(self.pp[k].angles) < 2 else int(Q[k][1] == 180), Q[k][2], Q[k][3])]
         types = sorted({self.key[k] for k in F}); num = lambda g: inp.append(len(g)) or inp.extend(g.ravel().tolist())
         for k in F:
             sym = 180.0 in self.pp[k].angles and 0.0 in self.pp[k].angles; an = [0, 180] if sym else [int(self.pp[k].angles[0])]
@@ -176,11 +177,13 @@ class Marker:
         prep = time.process_time() - t0
         p = subprocess.run(["nice", "-n", "5", BB], input=" ".join(map(repr, map(float, inp))), capture_output=True, text=True)
         if p.returncode: raise RuntimeError(p.stderr[-400:])
-        d = json.loads(p.stdout); P2 = None
-        if d["sol"]:
-            P2 = list(self.P); s = d["sol"]["d"]
-            for b in Bs: k, a, x, y = P2[b]; P2[b] = (k, a, x - s, y)
-            for k, (q, x, y) in zip(F, d["sol"]["pos"]): an = [0, 180] if len(self.pp[k].angles) > 1 else [int(self.pp[k].angles[0])]; P2[k] = (k, float(an[q]), x, y)
+        d = json.loads(p.stdout)
+        def lay(sol):
+            Q = list(self.P)
+            for b in Bs: k, a, x, y = Q[b]; Q[b] = (k, a, x - sol["d"], y)
+            for k, (q, x, y) in zip(F, sol["pos"]): an = [0, 180] if len(self.pp[k].angles) > 1 else [int(self.pp[k].angles[0])]; Q[k] = (k, float(an[q]), x, y)
+            return Q
+        P2 = lay(d["sol"]) if d["sol"] else None; d["lay"] = [lay(s) for s in d["sols"]]
         return d, P2, prep
 
 
@@ -215,6 +218,84 @@ def windows(M, reach, K, n_pos, dmin=None, Kmax=None):
             if key in seen and lk >= 0 and len(F) > K: continue
             seen.add(key); out.append((F, A, B, {"cut": len(F0), "locked": lk}))
     return out
+
+
+# ------------------------------------------------------------------ search and controls
+def cpu(): t = os.times(); return t.user + t.system + t.children_user + t.children_system
+
+
+def random_window(M, rnd, reach, back, Kmin, Kmax, blk):
+    W = np.array([rnd.randint(60, 140) + int(40 * a / M.A.max()) for a in M.A]); c = M.cut(rnd.uniform(0, M.L), rnd.choice([.08, .15, .3]) * M.L, reach, blk, W)
+    if not c or not c[0]: return None
+    F0, A, B = c; K = rnd.randint(Kmin, Kmax)
+    if len(F0) > Kmax: return None
+    F = M.fill(F0, max(K, len(F0))); s = set(F); return F, [a for a in A if a not in s], [b for b in B if b not in s]
+
+
+def search(o, pp, P, secs, seed, reach=6.0, back=12.0, dmin=.2, Kmin=5, Kmax=9, nsol=10, tl=1.0, log=None, nfp=None):
+    """windows until `secs` CPU seconds are used (this process and its solver): exact test for d >= dmin, then near-miss arrangements
+    (d >= -back) each followed by slp of the whole marker; shorter or equally long layouts are kept."""
+    rnd = random.Random(seed); t0 = cpu(); M = Marker(o, pp, P, nfp or Nfp()); st = {"windows": 0, "proved": 0, "timeout": 0, "exact_gain": 0, "near": 0, "near_gain": 0, "plateau": 0, "none": 0}
+    L0 = M.L; best = (M.L, M.P); blk = M.blocked(reach, back); proofs = []
+    spent = lambda: cpu() - t0 - M.nfp.secs            # NFPs are per order and cacheable: not charged, in favour of this method
+    while spent() < secs:
+        w = random_window(M, rnd, reach, back, Kmin, Kmax, blk)
+        if not w: st["none"] += 1; continue
+        F, A, B = w; st["windows"] += 1; d, Q, _ = M.solve(F, A, B, [(dmin, reach)], step=.2, tl=tl); s = d["stages"][0]; st["proved" if s["status"] == "proved" and s["d"] is None else "timeout" if s["d"] is None else "exact_gain"] += 1
+        proofs.append((len(F), s["status"], s["nodes"], s["t"], s["d"])); cand = [Q] if Q else []
+        if not Q:
+            d, _, _ = M.solve(F, A, B, [(-back, reach)], tl=tl, nsol=nsol, known=[M.P], seed=rnd.randrange(1, 10 ** 6)); cand = [q for _, q in sorted(zip([x["d"] for x in d["sols"]], d["lay"]), key=lambda v: -v[0])]
+        for q in cand:
+            if spent() > secs: break
+            if not valid(pp, q, o.W, .02): st["bad"] = st.get("bad", 0) + 1; continue
+            q2, _, _ = slp(pp, norm(pp, q), o.W, 1.5); st["near"] += 1
+            if not valid(pp, q2, o.W, SAFE + 1e-4): continue
+            L2 = _length(_polys(pp, q2))
+            if L2 < M.L + .02:
+                st["near_gain" if L2 < M.L - .02 else "plateau"] += 1; M = Marker(o, pp, q2, M.nfp); blk = M.blocked(reach, back)
+                if M.L < best[0]: best = (M.L, M.P)
+                if log and L2 < L0: log(f"   {spent():6.1f}s L {M.L:.2f} ({100 * (M.L / L0 - 1):+.3f}%)")
+                break
+    st["cpu"] = cpu() - t0; st["nfp"] = M.nfp.secs; st["proofs"] = proofs
+    return best[1], best[0], st
+
+
+def repair(o, pp, P, secs, seed, reach=6.0, back=12.0, Kmin=5, Kmax=9, rep=2.0, target=2.0):
+    """control (b): the same windows, B moved left by `target`, F repaired by the engine with everything else pinned"""
+    rnd = random.Random(seed); M = Marker(o, pp, P, Nfp()); blk = M.blocked(reach, back); used = 0.0; tries = ok = 0
+    while used < secs:
+        w = random_window(M, rnd, reach, back, Kmin, Kmax, blk)
+        if not w: continue
+        F, A, B = w; s = set(B); Q = [(k, a, x - (target if k in s else 0) + .01, y) for k, a, x, y in M.P]; free = set(F); tries += 1; used += rep
+        r = engine(o, pp, rep, seed * 1000 + tries, {"strip_width": M.L - target + .05, "items": Q}, .3, [k for k in range(M.N) if k not in free])
+        if r:
+            R = norm(pp, sorted((int(k), a, x, y) for k, a, x, y in r[1]))
+            if valid(pp, R, o.W) and _length(_polys(pp, R)) < M.L - .02: ok += 1; M = Marker(o, pp, R, M.nfp); blk = M.blocked(reach, back)
+    Q, L, _ = slp(pp, M.P, o.W, 20); return norm(pp, Q), {"tries": tries, "ok": ok}
+
+
+def evaluate(a):
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    recs = [json.loads(l) for l in open(a.markers)]; jobs = [(r, arm, sd, a) for sd in map(int, a.seeds.split(",")) for r in recs for arm in a.arms.split(",")]
+    with ProcessPoolExecutor(a.procs, max_tasks_per_child=1) as ex:
+        for f in as_completed([ex.submit(eval_one, j) for j in jobs]):
+            try: r = f.result()
+            except Exception as e: print("FAILED", repr(e), flush=True); continue
+            print({k: v for k, v in r.items() if k not in ("placed", "proofs", "pp", "n")}, flush=True); open(a.out, "a").write(json.dumps(r) + "\n")
+
+
+def eval_one(j):
+    from server.validate import validate
+    rec, arm, sd, a = j; o, pp, P = load(rec); P, _, _ = slp(pp, P, o.W, 20); P = norm(pp, P); L0 = _length(_polys(pp, P)); st = {}; t = time.time()
+    if arm == "W": Q, _, st = search(o, pp, P, a.S, sd, Kmin=a.Kmin, Kmax=a.Kmax)
+    elif arm == "X": Q, _, st = search(o, pp, P, a.S, sd, Kmin=9, Kmax=16)
+    elif arm == "E": Q, _, _ = slp(pp, cont(o, pp, P, a.S, 900 + sd), o.W, 20)
+    elif arm == "R": Q, st = repair(o, pp, P, a.S, sd, Kmin=a.Kmin, Kmax=a.Kmax)
+    Q = norm(pp, Q); L = _length(_polys(pp, Q))
+    if L > L0: Q, L = P, L0
+    raw = json.load(open(f"data/{rec['mix']}.json")); raw["order"] = {s: c for s, c in rec["n"].items() if c}
+    ok = validate(raw, {"markers": [{"marker_id": 1, "spreads": [1]}], "placements": to_placements(pp, Q, 1)}, "free", {})["ok"]
+    return {"mix": rec["mix"], "k": rec["k"], "T": rec["T"], "arm": arm, "seed": sd, "S": a.S, "pieces": len(pp), "L0": L0, "L": L, "gain": 100 * (1 - L / L0), "valid": bool(ok), "wall": round(time.time() - t, 1), **st, "placed": Q, "pp": rec["pp"], "n": rec["n"]}
 
 
 # ------------------------------------------------------------------ commands
@@ -257,7 +338,9 @@ def main():
     g = sp.add_parser("gen"); g.add_argument("out"); g.add_argument("--mixes"); g.add_argument("--T", type=float, default=60); g.add_argument("--T2", type=float, default=0); g.add_argument("--procs", type=int, default=1); g.add_argument("--seed", type=int, default=0)
     p = sp.add_parser("probe"); p.add_argument("markers"); p.add_argument("--reach", default="6"); p.add_argument("--K", type=int, default=6); p.add_argument("--pos", type=int, default=8)
     p.add_argument("--max", type=int, default=99); p.add_argument("--dmin", type=float, default=1.0); p.add_argument("--r", type=float, default=8); p.add_argument("--step", type=float, default=.5); p.add_argument("--tl", type=float, default=20)
-    a = ap.parse_args(); {"gen": gen, "probe": probe}[a.op](a)
+    e = sp.add_parser("eval"); e.add_argument("markers"); e.add_argument("out"); e.add_argument("--arms", default="W,X,E,R"); e.add_argument("--S", type=float, default=120); e.add_argument("--seeds", default="0"); e.add_argument("--procs", type=int, default=4)
+    e.add_argument("--Kmin", type=int, default=5); e.add_argument("--Kmax", type=int, default=9)
+    a = ap.parse_args(); {"gen": gen, "probe": probe, "eval": evaluate}[a.op](a)
 
 
 if __name__ == "__main__": main()
