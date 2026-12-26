@@ -92,7 +92,7 @@ export function Assistant() {
       </button>
     </div>);
   return (
-    <section className="assistant border-b border-line px-4 py-2.5" aria-label="Trợ lý" data-testid="assistant">
+    <section className="assistant" aria-label="Trợ lý" data-testid="assistant">
       <div className="disc" data-open={open}>
         <div className="ai-head">
           <button type="button" className="ai-toggle" aria-expanded={open} onClick={() => { setOpen(!open); writeBool(LS_OPEN, !open); }} data-testid="assistant-toggle">

@@ -38,12 +38,15 @@ function Shell() {
     window.addEventListener("hashchange", h); return () => window.removeEventListener("hashchange", h);
   }, []);
   // switching tabs keeps each tab's scroll position; a new/other order starts at the top
+  const goRef = useRef<(t: "plan") => void>(() => {});
+  useEffect(() => { const on = () => goRef.current("plan"); window.addEventListener("view:desk", on); return () => window.removeEventListener("view:desk", on); }, []);
   const go = (next: (typeof TABS)[number]["id"]) => {
     if (next === tab) return;
     scroll.current[tab] = main.current?.scrollTop ?? 0;
     if (location.hash !== HASH[next]) history.pushState(null, "", HASH[next]);   // pushState does not fire hashchange, so this is not handled twice
     navigate(() => setTab(next), order.current.indexOf(next) > order.current.indexOf(tab) ? "forward" : "back");
   };
+  goRef.current = go;
   useLayoutEffect(() => { main.current?.scrollTo(0, scroll.current[tab] ?? 0); }, [tab]);
   useLayoutEffect(() => { scroll.current = {}; main.current?.scrollTo(0, 0); main.current?.parentElement?.scrollTo(0, 0); }, [input]);
   const landing = tab === "plan" && !input;
@@ -56,9 +59,9 @@ function Shell() {
           <div className="ml-auto flex items-center gap-2"><HistoryButton /><TeamButton /><AiNoteButton open={ai} setOpen={setAi} /></div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto min-[900px]:flex-row min-[900px]:overflow-visible">
-          {!landing && <aside className={clsx("scroll-thin w-full shrink-0 border-b border-line bg-white min-[900px]:w-[340px] min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r xl:w-[360px]", tab === "check" && "hidden")}>
+          {!landing && <aside className={clsx("scroll-thin w-full shrink-0 min-[900px]:w-[340px] min-[900px]:overflow-y-auto xl:w-[360px]", tab === "check" && "hidden")}>
             <Sidebar showRun={tab === "plan"} assistant={input
-              ? <Lazy fallback={<div className="h-[49px] border-b border-line" />}><Assistant /></Lazy>
+              ? <Lazy fallback={<div className="h-[49px]" />}><Assistant /></Lazy>
               : <div className="flex h-[49px] items-center gap-2 border-b border-line px-4 text-[13px] text-muted"><span className="font-semibold text-fg">Trợ lý</span><span>Chọn đơn hàng để dùng</span></div>} />
           </aside>}
           <main ref={main} className={clsx("nep-main scroll-thin min-w-0 flex-1 p-4 min-[900px]:overflow-y-auto", tab === "plan" && input && "max-[899px]:pb-24")}>

@@ -189,7 +189,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function Section({ title, children, aside, id, attrs }: { title: string; children: ReactNode; aside?: ReactNode; id?: string; attrs?: Record<string, string> }) {
   return (
-    <section id={id} {...attrs} className="border-b border-line px-4 py-3">
+    <section id={id} {...attrs}>
       <div className="mb-1.5 flex min-h-[20px] items-center justify-between"><h3 className="h-sec side-h">{title}</h3>{aside}</div>
       {children}
     </section>

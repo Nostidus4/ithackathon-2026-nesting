@@ -95,9 +95,12 @@ export function InputSection({landing = false, compact = false}: {landing?: bool
       {input && (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-[14px] font-semibold" title={inputName}>{inputName}</span>
+            <span className="order-name min-w-0 truncate" title={inputName}>{inputName}</span>
             <Button variant="ghost" size="sm" className="shrink-0 text-accent" onClick={() => { navigate(clearInput, "back"); setErrors([]); }} title="Quay về danh sách đơn hàng để chọn hoặc mở đơn khác">Đổi đơn</Button>
           </div>
+          <button type="button" className="thumb-row" onClick={() => window.dispatchEvent(new Event("view:desk"))} title="Xem từng chi tiết" aria-label="Xem từng chi tiết của bộ rập">
+            {pieces.slice(0, 5).map((p, i) => <PieceThumb key={p.id + i} p={p} size={46} />)}{pieces.length > 5 && <span>+{pieces.length - 5}</span>}
+          </button>
           <Disclosure title="Số lượng và bộ rập" summary={`${sizes.length} cỡ · ${fmtInt(totalQty)} sp`}>
             <div className="space-y-3 pb-1 pt-2">
               <Field label="Khổ vải W, cố định theo dữ liệu" unit="mm" id="w-ro" readOnly value={input.W} className="w-36" />

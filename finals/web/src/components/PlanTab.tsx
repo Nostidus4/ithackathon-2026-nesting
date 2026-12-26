@@ -147,8 +147,17 @@ export function PlanTab() {
   const typed = (["max_length", "max_sets", "max_layers"] as const).filter((k) => !settings.limits[k].auto);
   const LABEL = { max_length: "chiều dài bàn cắt", max_sets: "số bộ tối đa", max_layers: "số lớp tối đa" };
   void limitErrors;
+  // the pattern pieces stay one click away after (and during) a run
+  const [desk, setDesk] = useState(false); const jobId = planJob.jobId; const started = !!(st || running);
+  useEffect(() => { setDesk(false); }, [jobId]);
+  useEffect(() => { const on = () => setDesk(true); window.addEventListener("view:desk", on); return () => window.removeEventListener("view:desk", on); }, []);
+  const tabs = input && started ? <div className="desk-nav view-nav" role="group" aria-label="Nội dung hiển thị">
+    <button aria-pressed={!desk} onClick={() => setDesk(false)} data-testid="view-result">{running ? "Đang tính" : "Kết quả"}</button>
+    <button aria-pressed={desk} onClick={() => setDesk(true)} data-testid="view-desk">Bộ rập</button></div> : null;
+  if (desk && tabs) return <div className="space-y-4">{tabs}<div className="nep-fade"><OrderPreview /></div></div>;
   return (
     <div className="space-y-4">
+      {tabs}
       {input && !st && !running && !planJob.error && <OrderPreview />}
       {planJob.reconnecting && <div className="rounded border border-warn/50 bg-warn-soft p-2 text-[13px] text-warn" role="status" data-testid="reconnecting"><Loader2 size={13} className="mr-1.5 inline animate-spin" />{LOST_TEXT}. Lượt tính vẫn chạy trên máy chủ, sẽ nối lại khi có mạng.</div>}
       {planJob.error && <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert"><b>Lỗi:</b> {planJob.error}</div>}
