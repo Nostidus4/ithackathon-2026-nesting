@@ -6,7 +6,7 @@ export const AI_NOTE = "Phần mềm dùng thuật toán tối ưu hóa kết h�
 export function AiNoteButton({ open, setOpen }: { open: boolean; setOpen: (b: boolean) => void }) {
   return (
     <>
-      <button className="btn btn-sm" onClick={() => setOpen(true)} data-testid="ai-note"><Info size={14} />Minh bạch AI</button>
+      <button title="Minh bạch AI" aria-label="Minh bạch AI" className="btn btn-sm" onClick={() => setOpen(true)} data-testid="ai-note"><Info size={18} /></button>
       {open && (
         <Modal title="Minh bạch AI" onClose={() => setOpen(false)} footer={<button className="btn btn-primary" onClick={() => setOpen(false)}>Đã hiểu</button>}>
           <div className="space-y-3 text-[13.5px] leading-relaxed">

@@ -3,12 +3,12 @@ import { page, browser, shot, sleep, T, clickText, text, boot, pickSample, done,
 const waitRatio = (ms = 60000) => page.waitForSelector('[data-testid="ratio-result"]', { timeout: ms });
 await boot(0.4);
 await T("ratio typed counts S2 M1", async () => {
-  await pickSample("228"); await page.click('[data-testid="tab-ratio"]'); await clickText("button", "Tôi nhập số bộ");
+  await pickSample("228"); await page.click('[data-testid="tab-ratio"]'); await clickText("button", "Tự nhập");
   await page.type("#cnt-S", "2"); await page.type("#cnt-M", "1"); await page.click('[data-testid="run-ratio"]'); await sleep(8000); await shot("D1-ratio-live");
   const live = await page.$('[data-testid="ratio-busy"] canvas'); await waitRatio(); await shot("D2-ratio-typed"); const t = await text('[data-testid="ratio-result"]'); return (live ? "live preview shown; " : "NO live preview; ") + t.replace(/\s+/g, " ").slice(0, 120);
 });
 await T("ratio software proposal + why table", async () => {
-  await clickText("button", "Phần mềm gợi ý"); await page.click('[data-testid="run-ratio"]'); await waitRatio(); await sleep(500); await shot("D3-ratio-auto");
+  await clickText("button", "Tự động"); await page.click('[data-testid="run-ratio"]'); await waitRatio(); await sleep(500); await shot("D3-ratio-auto");
   const mix = await text('[data-testid="mix-table"]'); return mix.replace(/\s+/g, " ").slice(0, 240);
 });
 await T("use proposal fills typed counts and compare", async () => {
@@ -25,7 +25,7 @@ await T("two jobs at once: second one queues and says so", async () => {
   await page.click('[data-testid="run"]'); await page.waitForSelector('[data-testid="run-panel"]'); await sleep(2000);
   const p2 = await browser.newPage(); await p2.goto(URL_); await p2.evaluate(() => sessionStorage.removeItem("cutplan.session.v1")); await p2.reload(); await sleep(800);
   await p2.evaluate(() => sessionStorage.setItem("cutplan.session.v1", JSON.stringify({ input: null, inputName: "", settings: { mode: "free", pieceRot: {}, limits: { max_layers: { auto: true, value: "" }, max_sets: { auto: true, value: "" }, max_length: { auto: true, value: "" } }, timeBudget: 0.15 }, planJob: null, ratioJob: null })));
-  await p2.reload(); await sleep(600); await p2.select("select", "dev3-105-pcs"); await sleep(400); await p2.click('[data-testid="run"]'); await sleep(2500);
+  await p2.reload(); await sleep(600); await p2.evaluate(() => { const el = [...document.querySelectorAll("button")].find((b) => b.innerText.trim().split("\n")[0].trim() === "dev3-105-pcs"); el.click(); }); await p2.waitForSelector("#w-ro"); await sleep(400); await p2.click('[data-testid="run"]'); await sleep(2500);
   const t = await p2.evaluate(() => document.body.innerText); await p2.screenshot({ path: (process.env.SHOTS || "/tmp") + "/D6-queued.png" });
   if (!/xếp hàng|chờ/i.test(t)) throw new Error("UI does not say the job is queued");
   const m = /(xếp hàng|chờ)[^\n]{0,120}/i.exec(t); await p2.close(); return m[0];

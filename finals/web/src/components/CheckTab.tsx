@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FileUp, ShieldCheck } from "lucide-react";
+import { FileUp, FileCheck2, ShieldCheck } from "lucide-react";
 import clsx from "clsx";
 import { useApp } from "../store";
 import { api } from "../api";
@@ -16,8 +16,8 @@ function Drop({ label, name, onText }: { label: string; name: string | null; onT
   return (
     <div onClick={() => ref.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && ref.current?.click()}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) void read(f); }}
-      className={clsx("flex cursor-pointer items-center gap-2 rounded border border-dashed px-3 py-4 text-[13px]", over ? "border-accent bg-accent-soft" : "border-line-strong bg-surface2 hover:bg-white")}>
-      <FileUp size={18} className="text-muted" /><div><div className="font-medium">{label}</div><div className="text-muted">{name ?? "Kéo thả file JSON vào đây hoặc bấm để chọn"}</div></div>
+      className={clsx("file-well flex cursor-pointer items-center gap-2 rounded border border-dashed px-3 py-4 text-[13px]", over ? "border-accent bg-accent-soft" : "border-line-strong bg-surface2 hover:bg-white")}>
+      {name ? <FileCheck2 size={36} className="text-good"/> : <FileUp size={36} className="text-accent" />}<div><div className="font-medium">{label}</div><div className="text-muted">{name ?? "Thả hoặc chọn file JSON"}</div></div>
       <input ref={ref} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ""; }} />
     </div>
   );
@@ -55,21 +55,21 @@ export function CheckTab() {
   }
   return (
     <div className="mx-auto max-w-[1100px] space-y-4">
-      <div className="card space-y-3 p-4">
-        <h2 className="text-[15px] font-semibold">Kiểm tra file kết quả</h2>
-        <p className="text-[13px] text-muted">Tải file dữ liệu đầu vào và file kết quả (định dạng đề thi). Máy chủ kiểm tra độc lập: vị trí, hình dạng, chiều hướng, đủ bộ, đúng đơn hàng và giới hạn.</p>
+      <div className="check-form">
+        <h2>Kiểm tra kết quả</h2>
+        <p>Đối chiếu sơ đồ cắt với đơn hàng và các giới hạn đã đặt.</p>
         <div className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-1.5">
-            {appInput && <label className="flex items-center gap-1.5 text-[13px]"><input type="checkbox" checked={useApp_} onChange={(e) => setUseApp(e.target.checked)} />Dùng dữ liệu đang nạp ({inputName})</label>}
+          <div className="flex flex-col gap-2">
+            {appInput && <label className="use-current"><input type="checkbox" checked={useApp_} onChange={(e) => setUseApp(e.target.checked)} />Dùng dữ liệu đang nạp ({inputName})</label>}
             {!(useApp_ && appInput) && <Drop label="File dữ liệu đầu vào" name={inp?.name ?? null} onText={loadIn} />}
           </div>
           <Drop label="File kết quả" name={res?.name ?? null} onText={loadRes} />
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[13px] text-muted">Chiều hướng:</span>
+        <div className="check-tools flex flex-wrap items-center gap-3">
+          <span className="text-muted">Chiều hướng</span>
           <Seg value={mode} onChange={setMode} options={[{ v: "one_way", label: "Tất cả 1 chiều" }, { v: "per_set", label: "Mỗi bộ 1 chiều" }, { v: "free", label: "Tự do" }]} />
           <button className="btn btn-primary" onClick={run} disabled={!input || !res || busy} data-testid="run-check"><ShieldCheck size={15} />{busy ? "Đang kiểm tra..." : "Kiểm tra"}</button>
-          <span className="text-[12px] text-muted">Giới hạn đã nhập ở cột Cài đặt (nếu có) cũng được áp dụng.</span>
+
         </div>
         {errs.length > 0 && <div className="rounded border border-bad/50 bg-bad-soft p-2 text-[13px] text-bad" role="alert"><ul className="list-disc pl-4">{errs.map((e, i) => <li key={i}>{e}</li>)}</ul></div>}
         {netErr && <div className="rounded border border-bad/50 bg-bad-soft p-2 text-[13px] text-bad" role="alert">{netErr}</div>}
