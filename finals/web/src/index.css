@@ -14,7 +14,7 @@
   --good: #17693f; --good-soft: #e3f2ea; --bad: #b3261e; --bad-soft: #fbe9e7; --warn: #8a5a00; --warn-soft: #fff3d6;
 }
 html, body, #root { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter Variable", system-ui, sans-serif; font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 1, "cv11" 1; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter Variable", "Inter Fallback", system-ui, sans-serif; font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 1, "cv11" 1; }
 button { font-family: inherit; }
 .num { font-variant-numeric: tabular-nums; }
 

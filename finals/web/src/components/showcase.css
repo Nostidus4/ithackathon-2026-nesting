@@ -170,7 +170,9 @@
 .cover-copy {align-self:center;padding:24px 12px 24px 0}
 .cover h1 {font-size:clamp(46px,5.3vw,80px);font-weight:560;letter-spacing:-.055em;line-height:1.19}
 .cover em {font-family:Georgia,"Times New Roman",serif;font-size:1.12em;letter-spacing:-.045em;font-weight:400;color:var(--accent)}
-.fabric-photo {background:url('/images/cutting-studio.webp') right center/cover}
+.fabric-photo {position:relative;overflow:hidden;background:var(--panel)}
+.fabric-photo picture,.fabric-photo img {display:block;width:100%;height:100%}
+.fabric-photo img {object-fit:cover;object-position:right center}
 .actions {gap:12px;flex-wrap:wrap;margin-top:36px}
 .actions button {padding:13px 19px;border-radius:5px;font-size:15px;font-weight:550}
 .actions button:first-child {background:var(--ink);color:white}

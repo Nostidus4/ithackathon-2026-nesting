@@ -6,6 +6,9 @@ import { api } from "../api";
 import { EmptyState, Skeleton, fmtInt } from "./ui";
 import { sum } from "../metrics";
 
+const PLACEHOLDER = "url(data:image/webp;base64,)";
+const IMG = (ext: string) => [720, 1200, 1800].map((w) => `/images/cutting-studio-${w}.${ext} ${w}w`).join(", ");
+
 function Swatch({ name }: {name: string}) {
   const [pieces, setPieces] = useState<InPiece[]>([]);
   useEffect(() => {
@@ -55,7 +58,12 @@ export function Landing({ samples, loading, over, error, onFile, onPaste, onPick
         <button onClick={onPaste}><ClipboardPaste size={17}/>Dán JSON</button>
       </div>
       </div>
-      <div className="fabric-photo nep-rise" style={{ "--i": 2 } as React.CSSProperties} aria-hidden />
+      <div className="fabric-photo" style={{ backgroundImage: PLACEHOLDER, backgroundSize: "cover", backgroundPosition: "right center" }} aria-hidden>
+        <picture>
+          <source type="image/avif" srcSet={IMG("avif")} sizes="(min-width: 900px) 1100px, 100vw" />
+          <img src="/images/cutting-studio-1200.webp" srcSet={IMG("webp")} sizes="(min-width: 900px) 1100px, 100vw" width="1200" height="400" alt="" fetchPriority="high" decoding="async" />
+        </picture>
+      </div>
     </div>
     {error && <p role="alert" className="mt-4 text-bad">{error}</p>}
     <div className="catalog">
