@@ -36,7 +36,7 @@ def run(job: Job):
 
 def _propose_mix(job: Job):
     """No counts given: explore short markers of the whole order and take the best size mix. Also fills job.mixes."""
-    planner = Planner(job.o, job.mode, job.lim, job.prot, job.budget * .45, k_cap=4)
+    planner = Planner(job.o, job.mode, job.lim, job.prot, job.budget * .45, k_cap=4, end_share=0)
     job.add_stopper(planner.stop); planner.run(); usable = planner.usable()
     multi = [n for n in usable if sum(n) > 1] or list(usable)
     if not multi: raise Infeasible("Không tìm được tỷ lệ cỡ nào xếp vừa khổ vải.")
@@ -55,7 +55,7 @@ def _copy_column(c: Column, mix: tuple) -> Column:
 def _build_from_small_markers(job: Job, planner: Planner, order: Order, mix: tuple, sets: int) -> Column | None:
     """Nest small markers that add up to the wanted mix, then join them side by side into one starting layout."""
     job.phase = "Giác từng phần"
-    small = Planner(order, job.mode, {"max_sets": max(2, min(4, (sets + 1) // 2))}, job.prot, job.budget * .35)
+    small = Planner(order, job.mode, {"max_sets": max(2, min(4, (sets + 1) // 2))}, job.prot, job.budget * .35, end_share=0)
     job.add_stopper(small.stop); small.run(); usable = small.usable()
     parts = [usable[m] for m, v in (small.ilp(usable) or {}).items() for _ in range(v)]
     while len(parts) > 1:
