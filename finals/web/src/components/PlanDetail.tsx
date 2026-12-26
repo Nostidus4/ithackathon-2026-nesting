@@ -9,7 +9,9 @@ import { MarkerViewer } from "./MarkerViewer";
 import { Badge, Seg, SizeSwatch, fmt, fmtInt } from "./ui";
 import { LimitsPanel, SpreadFlow } from "./Answer";
 import { fits, tableOf } from "../ux";
-import { EditorModal } from "./EditorModal";
+import { lazy, Suspense } from "react";
+const EditorModal = lazy(() => import("./EditorModal"));
+if (typeof window !== "undefined") window.setTimeout(() => { void import("./EditorModal"); }, 2500);   // warm the chunk once the page is idle
 
 export function MetricsGrid({ plan }: { plan: Plan }) {
   const { input } = useApp(); const m = plan.metrics; const sizes = input ? sizesOf(input).filter((s) => m.consumption_by_size[s] !== undefined) : [];
@@ -127,7 +129,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
         <MetricsGrid plan={plan} />
       </div>
       <div hidden={view !== "Giới hạn"}><LimitsPanel plan={plan} /></div>
-      {editIdx !== null && <EditorModal plan={plan} markerIdx={editIdx} onClose={() => setEditIdx(null)} />}
+      {editIdx !== null && <Suspense fallback={null}><EditorModal plan={plan} markerIdx={editIdx} onClose={() => setEditIdx(null)} /></Suspense>}
     </div>
   );
 }

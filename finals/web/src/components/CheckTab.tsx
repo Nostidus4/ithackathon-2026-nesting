@@ -99,8 +99,8 @@ export function CheckTab() {
           <div className="mb-2 flex flex-wrap items-center gap-3">{val.ok ? <Badge kind="good">Hợp lệ</Badge> : <Badge kind="bad">Không hợp lệ ({val.errors.length} lỗi)</Badge>}
             <span className="num text-[13px] text-muted">Chồng lấn lớn nhất <b className="text-fg">{fmt(val.max_overlap_mm)} mm</b> · Lọt ngoài vải lớn nhất <b className="text-fg">{fmt(val.max_outside_mm)} mm</b> · Sai số cho phép 0,01 mm</span></div>
           <ul className="mb-3 grid gap-1 md:grid-cols-2" data-testid="rules" aria-label="Từng điều kiện của đề">
-            {RULES.map((r) => { const bad = val.errors.filter((e) => r.codes.includes(e.code)); const first = bad.find((e) => e.piece_index != null || e.marker_id != null);
-              return <li key={r.id} data-state={bad.length ? "fail" : "pass"} className={clsx("flex items-start gap-2 rounded border px-2.5 py-1.5 text-[13px]", bad.length ? "border-bad/40 bg-bad-soft text-bad" : "border-line")}>
+            {RULES.map((r, ri) => { const bad = val.errors.filter((e) => r.codes.includes(e.code)); const first = bad.find((e) => e.piece_index != null || e.marker_id != null);
+              return <li key={r.id} style={{ ["--i" as string]: ri * 0.55 }} data-state={bad.length ? "fail" : "pass"} className={clsx("nep-rise flex items-start gap-2 rounded border px-2.5 py-1.5 text-[13px]", bad.length ? "border-bad/40 bg-bad-soft text-bad" : "border-line")}>
                 {bad.length ? <XIcon size={15} className="mt-0.5 shrink-0" aria-label="Không đạt" /> : <Check size={15} className="mt-0.5 shrink-0 text-good" aria-label="Đạt" />}
                 <span className="min-w-0 flex-1">{r.title}{bad.length > 0 && <span className="block text-[12px]">{bad.length} lỗi{first && <button className="ml-2 inline-flex items-center gap-1 underline focus-visible:outline focus-visible:outline-2" onClick={() => jump(first)}><Crosshair size={12} />Xem chỗ lỗi</button>}</span>}</span>
               </li>; })}
