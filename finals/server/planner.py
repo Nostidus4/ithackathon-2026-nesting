@@ -14,7 +14,7 @@ import itertools, json, math, os, random, threading, time
 from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
-from .core import MarkerRun, Order, build_items, max_overlap, rot, to_placements
+from .core import MarkerRun, Order, build_items, edge_profile, max_overlap, rot, to_placements
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
@@ -57,22 +57,6 @@ class Model:
     def sample(self, ns, spp, rng, noise):
         C = np.linalg.inv(self.P); th = rng.multivariate_normal(C @ self.b, C)
         return np.array([self.x(n, spp) for n in ns]) @ th + rng.normal(0, noise, len(ns))
-
-
-def edge_profile(polys, W, side, step=4.0):
-    """Per horizontal band: rightmost (side=+1) or leftmost (side=-1) x of the layout. Conservative (band-wise extreme)."""
-    m = int(math.ceil(W / step)) + 1; out = np.full(m, -np.inf)
-    for v in polys:
-        for (x1, y1), (x2, y2) in zip(v, v[1:] + v[:1]):
-            if y1 > y2: x1, y1, x2, y2 = x2, y2, x1, y1
-            i0, i1 = max(0, int(y1 // step)), min(m - 1, int(y2 // step))
-            i = np.arange(i0, i1 + 1)
-            if y2 - y1 < 1e-9: xs = np.full(len(i), max(side * x1, side * x2))
-            else:
-                a = x1 + (x2 - x1) * np.clip((i * step - y1) / (y2 - y1), 0, 1); b = x1 + (x2 - x1) * np.clip(((i + 1) * step - y1) / (y2 - y1), 0, 1)
-                xs = np.maximum(side * a, side * b)
-            out[i0:i1 + 1] = np.maximum(out[i0:i1 + 1], xs)
-    return out
 
 
 class Planner:
