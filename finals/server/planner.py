@@ -14,6 +14,7 @@ import itertools, json, math, os, random, threading, time
 from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
+from .grow import GrowRun
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
 from . import endgame, pairs
@@ -41,6 +42,7 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        "end_share": .38, "learn_gain": 0, "merge_gain": [.007, .006], "cont_gain": [.003, .003],
        # interlocking pairs (pairs.py, issue #110): share of the fresh jobs that nest pairs of pieces as one item (0 = off;
        # +0.51 points at 140 s on the three orders that have such pairs), share of the pieces that go into pairs, lowest hull gain accepted, share of the job time for the nesting of pairs (the rest compresses the free pieces)
+       "grow_share": 0.0, "grow_min": 20.0,     # share of the fresh jobs of at least grow_min seconds that lay out the small pieces shrunk first (grow.py), 0 = off
        "pair_share": 1.0, "pair_frac": .6, "pair_gmin": .01, "pair_split": .6, "pair_secs": 20.0,
        # issue #99, off: learn_gain = 2 (one draw of the mean gain per decision, almost no luck per pair); end_replan = 1: endgame that solves the
        # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
@@ -440,7 +442,9 @@ class Planner:
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; expect = self.expect
                 bw = kd == "fresh" and self.mode == "per_set" and CFG["ps_borrow"] > 0 and self.r.random() < CFG["ps_borrow"]
                 pw = kd == "fresh" and not bw and bool(self.ptab) and self.r.random() < CFG["pair_share"]
-                if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
+                gw = kd == "fresh" and not bw and not pw and CFG["grow_share"] > 0 and T >= CFG["grow_min"] and self.r.random() < CFG["grow_share"]
+                if gw: run = GrowRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5); self.stats["grow"] = self.stats.get("grow", 0) + 1
+                elif bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
                 elif pw: run = pairs.PairRun(self, n, fl, T, jid * 7919 % 100003, self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]); self.stats["pair"] = self.stats.get("pair", 0) + 1
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
                 self.running[jid] = (run, n)
