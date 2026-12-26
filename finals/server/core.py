@@ -7,6 +7,8 @@ from pathlib import Path
 SIZES = ["S", "M", "L", "XL"]
 MODES = ("one_way", "per_set", "free")
 ROOT = Path(__file__).resolve().parents[1]
+# Fewer circles per piece in the engine's overlap measure: more moves per second, +0.47 points on whole orders (issue #72).
+os.environ.setdefault("KAS_POLES", "32:0,8:0.8,4:0.9")
 ENGINE = os.environ.get("ENGINE_BIN", str(ROOT / "engine/target/release/marker"))
 
 

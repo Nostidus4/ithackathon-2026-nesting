@@ -1,31 +1,38 @@
 # Kết quả và chỗ còn yếu
 
-Cập nhật: 26/12/2026, 14:40. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
+Cập nhật: 26/12/2026, 15:25. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
 
 ## 1. Tóm tắt
 
-- **Gộp 11 đơn theo công thức mục 7 của đề: 88,0%** (lấy bản tốt nhất của từng đơn trong nhiều lần chạy). Một lần chạy 140 giây thường ra khoảng 87,6% trên 10 đơn nhiều cỡ.
-- **Đơn cao nhất: dev3, 95,0%.** Đơn cao nhì: 282626, 90,74%.
-- **Còn yếu nhất: 9968, V3207, 228, 232161.**
-- Muốn tăng điểm chắc nhất lúc này: **chạy lâu hơn** và **rút ngắn cuối** (#51).
+- **Gộp 11 đơn theo công thức mục 7 của đề: 88,45%** (bản tốt nhất của từng đơn trong nhiều lần chạy). Lúc 14:40 là 88,0%.
+- **Bấm một lần:** khoảng 88,1% trên 10 đơn nhiều cỡ (trung bình 3 seed, 140 giây, Modal 8 nhân, thiết lập số cực mới). Trước khi đổi số cực: 87,6%.
+- **Đơn cao nhất: dev3, 95,0%.** Có 5 đơn trên 90%.
+- Hai cải tiến mới: rút ngắn cuối (#51) và số cực (#72, +0,47 điểm).
 
 ## 2. Từng đơn
 
-Chế độ xoay tự do, không giới hạn, mọi kết quả đều qua bộ kiểm tra độc lập. "Thường" là trung bình các lượt 140 giây trên máy 8 nhân (Modal): 22 lượt cho 4 đơn 228, Z80252, 44720, 232161, và 4 lượt cho 6 đơn còn lại; có lẫn vài biến thể thuật toán, chênh nhau rất ít. "Phí" là số mét vải thừa ở bản tốt nhất.
+Xoay tự do, không giới hạn, mọi kết quả đều qua bộ kiểm tra độc lập. "Mac 3 phút" là một lượt duy nhất, chạy trước khi đổi số cực, máy có việc nhỏ khác chạy cùng. "Số cực mới" là trung bình 3 seed, 140 giây, Modal.
 
-| Đơn | Thường | Tốt nhất | Phí (m) | Yếu ở đâu |
+| Đơn | Mac 3 phút | Số cực mới | Tốt nhất | Tốt nhất đạt ở đâu |
 |---|---|---|---|---|
-| 9968 | 84,2 | 84,63 | 118,6 | Rập rất lõm (10,9%), khổ vải chỉ 1390 mm. Các sơ đồ không đều: 40 lớp đạt 85,8% nhưng 23 lớp chỉ 83,2% |
-| V3207-BLUE | 84,6 | 84,91 | 106,7 | Rập lõm nhất (12,2%). Mọi sơ đồ đều quanh 85%, nên khó do hình dạng, không do chọn sai tỷ lệ cỡ |
-| 228 | 85,6 | 86,50 | 93,6 | Thân sau (BK, BK-DX) để hở nhiều. Kết quả thay đổi nhiều giữa các lần chạy, hưởng lợi rõ khi chạy lâu |
-| 232161 | 86,4 | 87,08 | 88,9 | Có sơ đồ đạt 88,4% nhưng sơ đồ nhiều lớp nhất (146 lớp) chỉ 86,5% |
-| PPJ-QJM-002-100CT | 87,7 | 87,88 | 82,5 | Ít chi tiết (14), có chi tiết rất dài. Sơ đồ 2 bộ chỉ 83,7% |
-| 54304 | 88,1 | 88,43 | 78,2 | Rập ít lõm nhưng ít chi tiết nhỏ để lấp khe. Thấp hơn mức hình dạng gợi ý khoảng 1,5 điểm |
-| IN51 | 89,6 | 90,01 | 67,0 | Một sơ đồ 27 lớp chỉ 88,2%, các sơ đồ khác trên 90% |
-| 44720 | 89,6 | 90,17 | 65,7 | Đồng đều, tốt so với hình dạng. Cần bàn dài (sơ đồ 8 đến 12,5 m) |
-| Z80252 | 90,0 | 90,41 | 63,9 | Đồng đều |
-| 282626 | 90,4 | 90,74 | 61,4 | Đồng đều, tốt so với hình dạng |
-| dev3-105-pcs | 94,7 đến 95,0 | 95,0 | 2,0 | Vừa sửa lỗi dừng sớm (trước đó 62,3%) |
+| dev3-105-pcs | 94,98 | chưa đo | **94,98** | Mac, 180 s |
+| Z80252 | 90,30 | 90,69 | **90,94** | Modal, 140 s |
+| 282626 | 90,69 | 90,52 | **90,93** | Modal, 140 s, số cực cũ |
+| 44720 | 89,96 | 90,09 | **90,38** | Modal, 140 s |
+| IN51 | 89,94 | 90,02 | **90,26** | Modal, 140 s |
+| PPJ-QJM-002-100CT | 87,84 | 88,51 | **88,92** | Modal, 140 s |
+| 54304 | 87,93 | 88,48 | **88,60** | Modal, 140 s |
+| 232161 | 86,39 | 86,90 | **87,51** | Mac, 900 s |
+| 228 | 86,67 | 86,11 | **86,67** | Mac, 180 s |
+| V3207-BLUE | 84,52 | 85,23 | **85,42** | Modal, 140 s |
+| 9968 | 84,56 | 84,62 | **84,99** | Colab, 1800 s, số cực cũ |
+| **Gộp** | **87,86** (11 đơn) | **88,06** (10 đơn) | **88,45** (11 đơn) | |
+
+### Vải mất ở đâu (mổ xẻ 10 đơn, sơ đồ 4 bộ cỡ giữa, 3 sơ đồ tốt nhất trong 8 seed)
+
+- **Phần lớn là hở rộng, không phải khe hẹp.** Ở 5 đơn yếu nhất, chỗ hở rộng từ 20 mm trở lên chiếm khoảng 78 đến 83% vải thừa. Vì vậy chỉ nén thêm thì không đủ.
+- **Thân trước xếp tệ hơn thân sau.** So với cách lặp lại tốt nhất tìm được của chính mảnh đó, vải hở quanh thân trước gấp 2,1 đến 3,5 lần, còn thân sau 1,3 đến 1,6 lần (đơn 9968, 228, PPJ, 232161). Mốc này giả định vải rộng vô hạn nên không đạt tới được, chỉ dùng để so giữa các mảnh.
+- Ép mảnh lớn vào lưới đẹp đã thua ở vòng trước (V3-D3, D6, D8, D18), vì mép và hai đầu làm mất lợi thế.
 
 ## 3. Yếu ở đâu, nên sửa gì
 
@@ -39,13 +46,18 @@ Chế độ xoay tự do, không giới hạn, mọi kết quả đều qua bộ
 | Hướng | Issue | Kết quả | Trạng thái |
 |---|---|---|---|
 | Sửa lỗi dừng sớm khi ít tỷ lệ cỡ, tới 16 bộ cho rập ít chi tiết | #70 | dev3: 62,3% lên 95,0% | **Đã vào main** |
-| Rút ngắn cuối bằng quy hoạch tuyến tính | #51 | Bớt 0,35 đến 0,56% vải, 8/8 lượt có lợi | **Đang đưa vào main** |
+| Rút ngắn cuối bằng quy hoạch tuyến tính | #51 | Bớt 0,35 đến 0,56% vải, 8/8 lượt có lợi | **Đã vào main** |
 | Nén dài từ giữa giờ (lc50) | #44 | +0,12 điểm (sai số chuẩn 0,10; 16 cặp) | Chưa đủ chắc |
 | Engine tính 4 làn | #54 | Nhanh hơn 31% trên Mac, nhưng cả đơn trên x86: -0,02 [-0,20; +0,15] | Không merge |
-| Giảm số cực của engine | #72 | Đang đo | Đang chạy |
+| Giảm số cực của engine | #72 | Cả đơn +0,47 điểm [0,34; 0,59], thắng 26/30 cặp | **Đã vào main** |
 | Phá rồi xếp lại | #64 | Chưa có số | Đang chạy |
 | Học tăng cường chọn bước phá | #68 | Chưa có số | Đang chạy |
-| Bầy Săn (parallel tempering) | #71 | Trên bài toán giả thua luyện kim độc lập; sơ đồ thật chưa có số | Đang chạy |
+| Bầy Săn (parallel tempering) | #71 | Sơ đồ dài hơn cách tốt nhất 1,1%, thua 4/4 bộ | Loại |
+| Giải chính xác từng vùng hở | #77 | Chưa có số | Đang chạy |
+| Nở dần: co chi tiết nhỏ rồi phồng lại | #81 | Chưa có số | Đang chạy |
+| Chuỗi găng | #78 | Chưa có số | Đang chạy |
+| Dồn nhiều nhân cho sơ đồ nặng | #79 | Chưa có số | Đang chạy |
+| Giới hạn thuật toán hay dữ liệu | #80 | Chưa có số | Đang chạy |
 | Lai hai sơ đồ | #55 | Dài hơn 0,87% | Loại |
 | Thông số engine cho 0°/180° | #45 | Không giữ được lợi khi đổi seed | Loại |
 | Mô hình học trước | #47 | Seed 0 +0,20, seed 1 -0,43 | Loại |
