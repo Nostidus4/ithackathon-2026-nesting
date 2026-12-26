@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from .core import ROOT
 from .jobs import JOBS, Job
 from .validate import validate
+from .assistant import router as assistant_router
 
 app = FastAPI(title="Cutting Plan"); app.add_middleware(GZipMiddleware, minimum_size=2000)
 DATA = {p.stem: p for p in sorted((ROOT / "data").glob("*.json"))}
@@ -55,6 +56,9 @@ def get(i: str): return job(i).state()
 
 @app.post("/api/jobs/{i}/stop")
 def stop(i: str): j = job(i); j.stop(); return j.state()
+
+
+app.include_router(assistant_router)        # /api/assistant/*: settings from a sentence, questions about the result (basic mode works without a key)
 
 
 if (ROOT / "web/dist").exists():

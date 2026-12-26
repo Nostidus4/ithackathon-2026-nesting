@@ -151,6 +151,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
+    else if (mod && e.key.toLowerCase() === "a") { e.preventDefault(); setSel(new Set(items.map((i) => i.uid))); }
     else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); doDelete(); }
     else if (e.key === "Escape") { if (sel.size) setSel(new Set()); else cancel(); }
     else if (e.key.toLowerCase() === "r" && !mod) doRotate();
@@ -227,13 +228,14 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
           </div>
           <div data-testid="delta">
             <div className="h-sec mb-1">So với kết quả thuật toán</div>
+            {missing.length > 0 ? <div className="text-[12.5px] text-muted">Chưa so sánh được vì còn thiếu chi tiết (sơ đồ ngắn hơn chỉ do thiếu rập). Hãy thêm lại hoặc bấm giác lại.</div> : <>
             <dl className="num grid grid-cols-2 gap-x-3 gap-y-0.5">
               <dt className="text-muted">Dài thuật toán</dt><dd className="text-right">{fmt(algo.length_mm / 1000, 3)} m</dd>
               <dt className="text-muted">Chênh chiều dài</dt><dd className={clsx("text-right font-semibold", dLen > 0.5 ? "text-bad" : dLen < -0.5 ? "text-good" : "")}>{sgn(dLen, 1)} mm</dd>
               <dt className="text-muted">Chênh hiệu suất</dt><dd className={clsx("text-right font-semibold", dEff < -0.005 ? "text-bad" : dEff > 0.005 ? "text-good" : "")}>{sgn(dEff, 2)} điểm %</dd>
               <dt className="text-muted">Vải toàn đơn ({layers} lớp)</dt><dd className={clsx("text-right font-semibold", dFab > 0.0005 ? "text-bad" : dFab < -0.0005 ? "text-good" : "")} data-testid="delta-fabric">{dFab > 0.0005 ? "+" : ""}{fmt(dFab, 3)} m</dd>
             </dl>
-            <div className="mt-0.5 text-[11.5px] text-muted">{dFab > 0.0005 ? "Chỉnh tay đang tốn thêm vải." : dFab < -0.0005 ? "Chỉnh tay đang tiết kiệm vải." : "Bằng kết quả thuật toán."}{missing.length > 0 && " Số liệu chưa chính xác vì còn thiếu chi tiết."}</div>
+            <div className="mt-0.5 text-[11.5px] text-muted">{dFab > 0.0005 ? "Chỉnh tay đang tốn thêm vải." : dFab < -0.0005 ? "Chỉnh tay đang tiết kiệm vải." : "Bằng kết quả thuật toán."}</div></>}
           </div>
           <div data-testid="missing-list">
             <div className="h-sec mb-1">Kiểm tra đủ bộ</div>
@@ -261,7 +263,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
             ) : <div>{selItems.length} chi tiết</div>}
           </div>
           <div className="rounded border border-line bg-surface2 p-2 text-[12px] text-muted">
-            Phím tắt: R xoay 180°, L khóa/mở khóa, Delete xóa, mũi tên di chuyển 1 mm (Shift: 10 mm), Ctrl+Z hoàn tác, Alt + kéo hoặc chuột giữa để kéo hình. Chồng lấn/ngoài vải được tô đỏ ngay khi kéo.
+            Phím tắt: Ctrl+A chọn tất cả, R xoay 180°, L khóa/mở khóa, Delete xóa, mũi tên di chuyển 1 mm (Shift: 10 mm), Ctrl+Z hoàn tác, Alt + kéo hoặc chuột giữa để kéo hình. Chồng lấn/ngoài vải được tô đỏ ngay khi kéo.
           </div>
         </aside>
       </div>

@@ -24,8 +24,14 @@ JobState = {
   phase: string (Vietnamese, for display), progress: 0..1, elapsed_s,
   log: [{t, msg}],                              // Vietnamese messages
   trace: [{t, efficiency}],                     // best whole-order efficiency (%) over time
-  plans: Plan[]                                 // best first; may be non-empty while running; kind=marker/renest: exactly one plan with one marker
+  plans: Plan[],                                // best first; may be non-empty while running; kind=marker/renest: exactly one plan with one marker
+  ahead: int,                                   // while status="queued": jobs that run before this one (the running job counts); else 0. The server runs one job at a time, in arrival order
+  preview: {counts, length_mm, efficiency (%), placements: Placement[]} | null,   // the marker improved most recently (kind=plan: the size mix the planner just improved; marker/renest: the best layout so far); refreshed at most once per second
+  mixes: [{counts, sets, length_mm, efficiency (%), mm_per_set, chosen: bool}] | null   // kind=marker with counts=null only: every size mix nested in this run (real numbers from the exploration), best efficiency first
 }
+Stop on a queued job cancels it at once (status "error", error "Đã hủy trước khi bắt đầu tính."). Stop on a running job keeps the best result so far (status "done"), or "infeasible" when nothing valid exists yet.
+kind=renest: `placements` may lack pieces the user deleted; for every set_id present the software places the missing pieces itself (appended past the right end, then packed by the engine). Pieces in `locked` keep their exact coordinates. Sets whose pieces were all deleted are dropped.
+Errors: POST /api/jobs and /api/validate answer 400 with a Vietnamese `detail` for malformed bodies (HTTP 422 for non-JSON); GET/stop on an unknown id answers 404 (the server may have restarted: jobs are kept in memory only).
 Plan = {
   id, name, description, recommended: bool,
   markers: [{marker_id, counts: {S,M,L,XL}, spreads: int[], layers: int, length_mm, efficiency (%), placements: Placement[]}],

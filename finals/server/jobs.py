@@ -23,22 +23,54 @@ def split_layers(y, cap):
 def mix_text(n, S): return " + ".join(f"{v}{s}" for v, s in zip(n, S) if v)
 
 
+def _num(v): return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def check_input(d):
+    """Reject malformed exam input with a Vietnamese message (instead of a Python error text)."""
+    if not isinstance(d, dict): raise ValueError("input phải là đối tượng JSON {W, order, pieces}")
+    if not _num(d.get("W")) or d["W"] <= 0: raise ValueError("W (khổ vải) phải là số dương")
+    o = d.get("order")
+    if not isinstance(o, dict) or not o or not all(isinstance(k, str) and _num(v) and v >= 0 and int(v) == v for k, v in o.items()): raise ValueError("order phải là {cỡ: số nguyên không âm}")
+    if not any(v > 0 for v in o.values()): raise ValueError("order không có sản phẩm nào để cắt")
+    ps = d.get("pieces")
+    if not isinstance(ps, list) or not ps: raise ValueError("pieces phải là danh sách chi tiết rập, không rỗng")
+    for i, p in enumerate(ps):
+        if not isinstance(p, dict) or not isinstance(p.get("id"), str) or not isinstance(p.get("size"), str): raise ValueError(f"pieces[{i}] thiếu id hoặc size")
+        q = p.get("quantity")
+        if not _num(q) or q < 1 or int(q) != q: raise ValueError(f"pieces[{i}] ({p['id']}): quantity phải là số nguyên từ 1")
+        v = p.get("vertices")
+        if not isinstance(v, list) or len(v) < 3 or not all(isinstance(t, list) and len(t) == 2 and _num(t[0]) and _num(t[1]) for t in v): raise ValueError(f"pieces[{i}] ({p['id']}): vertices cần ít nhất 3 đỉnh dạng [x, y]")
+        if area(v) < 1e-6: raise ValueError(f"pieces[{i}] ({p['id']}): hình dạng suy biến (diện tích 0)")
+
+
 class Job:
     def __init__(self, req: dict):
         self.id = uuid.uuid4().hex[:12]; self.seq = next(SEQ); self.req = req; self.preview = None; self._pv_t = 0.0; self.mixes = None; self.kind = req.get("kind", "plan"); self.status = "queued"; self.error = None
         self.phase = "Đang chờ máy tính rảnh"; self.log = []; self.trace = []; self.plans = []; self.t0 = None; self.t1 = None
-        self.stop_flag = False; self.queued_stop = False; self.stoppers = []; self.budget = min(1800.0, max(5.0, float(req.get("time_budget_s") or 180)))
-        self.o = Order.parse(req["input"], req.get("name", "")); self.mode = req.get("mode", "free")
+        self.stop_flag = False; self.queued_stop = False; self.stoppers = []; self.budget = min(1800.0, max(5.0, float(req["time_budget_s"]) if _num(req.get("time_budget_s")) else 180.0))
+        check_input(req.get("input")); self.o = Order.parse(req["input"], req.get("name", "")); self.mode = req.get("mode", "free")
         if self.mode not in MODES: raise ValueError("Chế độ chiều hướng không hợp lệ")
         L = req.get("limits") or {}; self.lim = {}
         for k in ("max_layers", "max_sets", "max_length"):
             v = L.get(k)
             if v is not None:
+                if not _num(v): raise ValueError(f"Giới hạn {k} phải là một số")
                 v = float(v) if k == "max_length" else int(v)
                 if v <= 0: raise ValueError(f"Giới hạn {k} phải lớn hơn 0")
             self.lim[k] = v
         self.piece_rot = (req.get("piece_rot") or []) if self.mode == "free" else []
         self.prot = {(r["size"], r["id"]): int(r["angle"]) for r in self.piece_rot}
+        if self.kind == "renest":
+            pl = req.get("placements"); lk = req.get("locked") or []
+            if not isinstance(pl, list) or not pl: raise ValueError("Sơ đồ trống, không có chi tiết để giác lại")
+            for i, q in enumerate(pl):
+                if not isinstance(q, dict) or not isinstance(q.get("size"), str) or not isinstance(q.get("piece_id"), str) or not _num(q.get("set_id")): raise ValueError(f"placements[{i}] thiếu size, piece_id hoặc set_id")
+                v = q.get("vertices")
+                if not isinstance(v, list) or len(v) < 3 or not all(isinstance(t, list) and len(t) == 2 and _num(t[0]) and _num(t[1]) for t in v): raise ValueError(f"placements[{i}]: vertices không hợp lệ")
+            if not isinstance(lk, list) or not all(isinstance(i, int) and 0 <= i < len(pl) for i in lk): raise ValueError("locked phải là danh sách chỉ số hợp lệ của placements")
+        c = req.get("counts")
+        if self.kind == "marker" and c is not None and (not isinstance(c, dict) or not all(_num(v) and v >= 0 and int(v) == v for v in c.values())): raise ValueError("counts phải là {cỡ: số bộ nguyên không âm}")
         JOBS[self.id] = self
 
     def elapsed(self): return 0.0 if self.t0 is None else (self.t1 or time.time()) - self.t0
