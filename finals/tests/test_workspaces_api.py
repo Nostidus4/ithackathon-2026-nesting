@@ -83,6 +83,12 @@ def test_every_endpoint_hides_alices_data_from_others(story, bob, anonymous):
 
 
 
+def test_deleting_a_job_of_someone_else_that_is_still_in_memory_is_404(app, alice, bob, monkeypatch):
+    jid, _ = finished_marker(alice); service = app.state.cutplan._service; live = type("Live", (), {"id": jid, "workspace_id": -7, "finished": True})()
+    bob.post("/api/jobs", json=job_body(counts={"S": 1})); monkeypatch.setattr(service.queue, "live", lambda j: live if j == jid else None)
+    assert bob.delete(f"/api/jobs/{jid}").status_code == 404
+
+
 def test_alice_still_has_everything_after_bob_deletes_his_data(story, alice, bob):
     bob.post("/api/jobs", json=job_body(counts={"S": 1})); bob.delete("/api/me")
     assert alice.get(f"/api/jobs/{story['job']}").json()["plans"] == story["state"]["plans"] and alice.get(f"/api/jobs/{story['job']}/plans/V1").status_code == 200
