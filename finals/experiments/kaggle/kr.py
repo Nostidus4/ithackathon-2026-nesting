@@ -2,11 +2,11 @@
 """Run commands from a git ref of this repo on Kaggle CPU sessions (private datasets and kernels, one account).
 
   kr.py build [REF]                          compile the Rust engine on Kaggle (once per engine tree), keep it as a private dataset
-  kr.py run   [REF] --name N --cmd "..." [--cmd "..."] [--extra DIR] [--out DIR] [--no-wait]
+  kr.py run   [REF] --name N --cmd "..." [--cmd "..."] [--extra DIR] [--out DIR] [--no-wait] [--shards N]
   kr.py fetch --name N [--out DIR]           download the output of a finished job
   kr.py status --name N
 
-Commands run with cwd = finals/ of the checked-out ref, ENGINE_BIN set, files from --extra under /kaggle/input/<extra>/ (path in $EXTRA).
+--shards N starts N kernels ({i}, {n} in --cmd are replaced). Commands run with cwd = finals/ of the checked-out ref, ENGINE_BIN set, files from --extra under /kaggle/input/<extra>/ (path in $EXTRA).
 Everything written to $OUT (= /kaggle/working/out) comes back. Credentials: KAGGLE_API_TOKEN is read from the file named by
 KAGGLE_TOKEN_FILE (default ~/.kaggle/accounts/acc1/access_token) and is never printed or uploaded.
 """
@@ -116,7 +116,11 @@ def submit(ref, name, cmds, extra, bin_slug="auto"):
     (k / "script.py").write_text(KERNEL % dict(cmds=json.dumps(cmds), eh=eh, bin=bin_slug or "", extra=(extra and es.split('/')[1]) or ""))
     (k / "kernel-metadata.json").write_text(json.dumps({"id": slug, "title": name, "code_file": "script.py", "language": "python", "kernel_type": "script",
         "is_private": True, "enable_gpu": False, "enable_internet": True, "dataset_sources": sources, "competition_sources": [], "kernel_sources": []}))
-    print(kg("kernels", "push", "-p", str(k)).strip()); return slug
+    while True:                                              # 429 (rate) and "Maximum batch CPU session count of 5" (slots) mean: wait and retry
+        r = sh([KAGGLE, "kernels", "push", "-p", str(k)]); txt = r.stdout + r.stderr
+        if r.returncode == 0: print(txt.strip().splitlines()[0]); return slug
+        if "429" in txt or "Maximum batch CPU session" in txt: time.sleep(60 if "Maximum" in txt else 20); continue
+        sys.exit("push failed: " + txt[-500:])
 
 
 def status(slug):
@@ -141,13 +145,20 @@ def fetch(slug, out):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("op", choices=["build", "run", "fetch", "status"]); ap.add_argument("ref", nargs="?", default="HEAD")
-    ap.add_argument("--name"); ap.add_argument("--cmd", action="append", default=[]); ap.add_argument("--extra"); ap.add_argument("--out"); ap.add_argument("--no-wait", action="store_true")
+    ap.add_argument("--name"); ap.add_argument("--cmd", action="append", default=[]); ap.add_argument("--extra"); ap.add_argument("--out"); ap.add_argument("--no-wait", action="store_true"); ap.add_argument("--shards", type=int, default=0, help="run N kernels; {i} and {n} in --cmd are replaced by the shard number and N")
     a = ap.parse_args()
     if a.op == "build": print(ensure_bin(a.ref)); return
     if a.op in ("fetch", "status"):
         slug = f"{user()}/{a.name}"
         if a.op == "status": print(status(slug)[1]); return
         fetch(slug, a.out or HERE / ".cache" / a.name); return
+    if a.shards:                                             # at most 5 sessions run at once; the others wait for a free slot inside submit()
+        from concurrent.futures import ThreadPoolExecutor
+        def one(i): return submit(a.ref, f"{a.name}-{i}", [c.replace("{i}", str(i)).replace("{n}", str(a.shards)) for c in a.cmd], a.extra)
+        with ThreadPoolExecutor(a.shards) as ex: slugs = list(ex.map(one, range(a.shards)))
+        if a.no_wait: return
+        for i, sl in enumerate(slugs): wait_done(sl); fetch(sl, Path(a.out or HERE / ".cache" / a.name) / str(i))
+        return
     slug = submit(a.ref, a.name, a.cmd, a.extra)
     if a.no_wait: return
     wait_done(slug); fetch(slug, a.out or HERE / ".cache" / a.name)
