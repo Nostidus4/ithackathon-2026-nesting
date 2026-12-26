@@ -38,7 +38,7 @@ def per_piece(items, placed):
 
 
 def norm(pp, P, dx=0.0):
-    x0 = min(p.bounds[0] for p in _polys(pp, P)); return [(int(k), r, tx - x0 + dx, ty) for k, r, tx, ty in P]
+    x0 = min(p.bounds[0] for p in _polys(pp, P)); return [(int(k), float(round(r) % 360), tx - x0 + dx, ty) for k, r, tx, ty in P]          # the engine may return -180
 
 
 def engine(o, items, secs, seed, warm=None, ef=.5, pinned=()):
@@ -302,6 +302,7 @@ def eval_one(j):
 def load(rec):
     raw = json.load(open(f"data/{rec['mix']}.json")); o = Order.parse(raw, rec["mix"]); items = build_items(o, rec["n"], "free")
     pl = [tuple(x) for x in rec["placed"]]
+    pl = [(k, float(round(r) % 360), x, y) for k, r, x, y in pl]
     if rec.get("pp"): return o, [Item(items[i].size, items[i].piece, items[i].angles, [s]) for i, s in rec["pp"]], pl
     pp, P = per_piece(items, pl); return o, pp, P
 
