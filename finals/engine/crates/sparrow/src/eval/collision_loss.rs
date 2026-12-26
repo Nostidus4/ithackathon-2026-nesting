@@ -83,8 +83,14 @@ impl<'a> CollisionLossEvaluator<'a> {
 
                 #[cfg(not(feature = "simd"))]
                 {
-                    let loss = quantify_collision_poly_poly(other_shape, shape) * weight;
-                    (loss <= max_loss).then_some(loss)
+                    let k = crate::config::knobs();
+                    if k.early {
+                        crate::quantify::quantify_collision_poly_poly_bounded(other_shape, shape, max_loss / weight, k.prune)
+                            .map(|loss| loss * weight).filter(|&l| l <= max_loss)
+                    } else {
+                        let loss = quantify_collision_poly_poly(other_shape, shape) * weight;
+                        (loss <= max_loss).then_some(loss)
+                    }
                 }
             }
             BasicHazardEntity::Exterior => Some(

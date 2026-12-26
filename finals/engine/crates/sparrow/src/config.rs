@@ -196,6 +196,10 @@ pub struct Knobs {
     pub raster_cell: f32,
     /// V3-D23: KAS_STRUCT_LOG=1: eprintln counters at the end of each stage
     pub struct_log: bool,
+    /// F38 KAS_EARLY=1: pole-overlap sum stops as soon as the weighted loss is certain to exceed the bound (same decisions, fewer flops)
+    pub early: bool,
+    /// F38 KAS_PRUNE=k: pole pairs farther apart than k * epsilon beyond touching add nothing to the proxy (0 = off); implies the bounded sum
+    pub prune: f32,
 }
 
 impl Knobs {
@@ -227,5 +231,7 @@ pub fn knobs() -> &'static Knobs {
         raster_n: env_u("KAS_RASTER"),
         raster_cell: env_f("KAS_RASTER_CELL").unwrap_or(8.0),
         struct_log: env_u("KAS_STRUCT_LOG") > 0,
+        early: env_u("KAS_EARLY") > 0 || env_f("KAS_PRUNE").is_some_and(|v| v > 0.0),
+        prune: env_f("KAS_PRUNE").unwrap_or(0.0),
     })
 }
