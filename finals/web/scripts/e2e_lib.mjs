@@ -20,7 +20,11 @@ export async function boot(timeBudgetMin = 0.4, extra = {}) {
   await page.goto(URL_); await page.evaluate((tb, extra) => { sessionStorage.setItem("cutplan.session.v1", JSON.stringify({ input: null, inputName: "", settings: { mode: "free", pieceRot: {}, limits: { max_layers: { auto: true, value: "" }, max_sets: { auto: true, value: "" }, max_length: { auto: true, value: "" } }, timeBudget: tb, ...extra }, planJob: null, ratioJob: null })); }, timeBudgetMin, extra);
   await page.reload(); await sleep(600);
 }
-export async function pickSample(name) { await page.select("select", name); await page.waitForSelector("#w-ro"); await sleep(300); }
+export async function pickSample(name) {
+  if (await page.$("select[aria-label='Chọn bộ dữ liệu mẫu']")) await page.select("select[aria-label='Chọn bộ dữ liệu mẫu']", name);
+  else { const ok = await page.evaluate((name) => { const el = [...document.querySelectorAll("button")].find((b) => b.innerText.trim().split("\n")[0].trim() === name && b.offsetParent !== null); if (el) { el.click(); return true; } return false; }, name); if (!ok) throw new Error("sample not found: " + name); }
+  await page.waitForSelector("#w-ro"); await sleep(400);
+}
 export const waitDownload = async (re, ms = 8000) => { const t0 = Date.now(); for (;;) { const f = fs.readdirSync(DL).filter((x) => re.test(x) && !x.endsWith(".crdownload")); if (f.length) return DL + "/" + f.sort().pop(); if (Date.now() - t0 > ms) throw new Error("no download " + re); await sleep(200); } };
 export const clearDl = (re) => { for (const f of fs.readdirSync(DL)) if (!re || re.test(f)) fs.rmSync(DL + "/" + f); };
 export const done = async () => { await browser.close(); console.log("LOGS:", logs.slice(0, 20).join("\n")); const bad = results.filter((r) => !r.ok); console.log(`${results.length - bad.length}/${results.length} passed`); };

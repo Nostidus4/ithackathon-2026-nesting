@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Play, Square, Wand2, Trash2 } from "lucide-react";
+import { Download, Play, Square, Wand2, Trash2, Minus, Plus } from "lucide-react";
 import clsx from "clsx";
 import { useApp } from "../store";
 import { sizesOf } from "../geometry";
@@ -27,7 +27,7 @@ export function RatioTab() {
   const nums = sizes.map((s) => { const t = (vals[s] ?? "").trim(); const n = t === "" ? 0 : Number(t); return { s, n, bad: t !== "" && (!Number.isInteger(n) || n < 0) }; });
   const total = sum(nums.map((x) => x.n)); const anyBad = nums.some((x) => x.bad);
   const maxSets = !settings.limits.max_sets.auto ? Number(settings.limits.max_sets.value) : null;
-  const err = !input ? "Hãy nạp dữ liệu đầu vào ở cột bên trái." : Object.keys(limitErrors).length ? "Giá trị giới hạn chưa hợp lệ." : !auto && anyBad ? "Số bộ phải là số nguyên không âm." : !auto && total < 1 ? "Nhập ít nhất 1 bộ cho một cỡ." : !auto && maxSets && total > maxSets ? `Tổng ${total} bộ vượt giới hạn ${maxSets} bộ trên một sơ đồ.` : null;
+  const err = !input ? "Hãy nạp dữ liệu đầu vào trong bảng điều khiển." : Object.keys(limitErrors).length ? "Giá trị giới hạn chưa hợp lệ." : !auto && anyBad ? "Số bộ phải là số nguyên không âm." : !auto && total < 1 ? "Nhập ít nhất 1 bộ cho một cỡ." : !auto && maxSets && total > maxSets ? `Tổng ${total} bộ vượt giới hạn ${maxSets} bộ trên một sơ đồ.` : null;
   const run = () => {
     const c = auto ? null : Object.fromEntries(nums.map((x) => [x.s, x.n])); const r = buildRequest("marker", { counts: c, time_budget_s: 30 });
     if (r) { nextAuto.current = auto; void ratioJob.start(r); }
@@ -53,17 +53,26 @@ export function RatioTab() {
   const live = ratioJob.busy ? st?.preview : null;
   return (
     <div className="space-y-4">
-      <div className="card p-4">
-        <div className="mb-3 flex flex-wrap items-center gap-3"><h2 className="text-[15px] font-semibold">Giác sơ đồ theo tỷ lệ cỡ</h2>
-          <Seg value={auto ? "auto" : "manual"} options={[{ v: "manual", label: "Tôi nhập số bộ" }, { v: "auto", label: "Phần mềm gợi ý" }]} onChange={(v) => setAuto(v === "auto")} /></div>
-        <p className="mb-3 max-w-3xl text-[13px] text-muted">{auto ? "Phần mềm giác thử nhiều tỷ lệ cỡ, chọn tỷ lệ có hiệu suất cao nhất (ít vải nhất cho mỗi bộ), rồi nén sơ đồ đó." : "Nhập số bộ của từng cỡ trên một sơ đồ. Phần mềm giác sơ đồ và cho biết chiều dài, hiệu suất."} Chiều hướng và giới hạn lấy theo cài đặt ở cột bên trái.</p>
-        {!auto && (
-          <div className="mb-3 flex flex-wrap gap-3">
-            {nums.map((x) => (
-              <div key={x.s}><label className="mb-0.5 block text-[12px] text-muted" htmlFor={"cnt-" + x.s}><span className="mr-1 inline-block h-2 w-2" style={{ background: sizeColor(x.s) }} />Số bộ cỡ {x.s}</label>
-                <input id={"cnt-" + x.s} className={"field num w-24 font-mono " + (x.bad ? "border-bad" : "")} inputMode="numeric" placeholder="0" value={vals[x.s] ?? ""} onChange={(e) => setVals({ ...vals, [x.s]: e.target.value })} /></div>))}
-            <div className="self-end pb-1.5 text-[13px] text-muted">Tổng: <b className="text-fg">{total}</b> bộ</div>
-          </div>)}
+      <div className="ratio-form">
+        <h2>Giác theo tỷ lệ cỡ</h2>
+        <Seg value={auto ? "auto" : "manual"} options={[{ v: "manual", label: "Tự nhập" }, { v: "auto", label: "Tự động" }]} onChange={(v) => setAuto(v === "auto")} />
+        <p>{auto ? "Tìm tỷ lệ phối cỡ tiết kiệm vải cho một sơ đồ." : "Chọn số bộ của từng cỡ trên một sơ đồ."}</p>
+        {input && <div className="counts">
+          {nums.map(x => {
+            const count = x.bad ? 0 : x.n;
+            const change = (n: number) => setVals({...vals, [x.s]: String(n)});
+            return <div key={x.s}>
+              <label htmlFor={auto ? undefined : "cnt-" + x.s}><i style={{background:sizeColor(x.s)}}/>{x.s}</label>
+              {auto ? <strong>{input.order[x.s]} <small>sp</small></strong> :
+              <div className="count-input">
+                <button aria-label={"Giảm cỡ " + x.s} disabled={!count} onClick={() => change(count-1)}><Minus size={16}/></button>
+                <input id={"cnt-" + x.s} className={x.bad ? "text-bad" : ""} inputMode="numeric" placeholder="0" value={vals[x.s] ?? ""} onChange={e => setVals({...vals,[x.s]:e.target.value})} />
+                <button aria-label={"Tăng cỡ " + x.s} onClick={() => change(count+1)}><Plus size={16}/></button>
+              </div>}
+            </div>;
+          })}
+        </div>}
+        {!auto && input && !anyBad && <div className="mb-4 text-muted">Tổng <b className="text-fg">{total}</b> bộ</div>}
         <div className="flex flex-wrap items-center gap-3">
           <button className="btn btn-primary" onClick={run} disabled={!!err || ratioJob.busy} data-testid="run-ratio"><Play size={14} fill="currentColor" />{ratioJob.busy ? "Đang giác..." : "Giác sơ đồ"}</button>
           {ratioJob.busy && <button className="btn" onClick={() => void ratioJob.stop()} disabled={ratioJob.stopping || st?.status === "queued"} data-testid="stop-ratio"><Square size={13} />{ratioJob.stopping ? "Đang dừng..." : "Dừng sớm"}</button>}

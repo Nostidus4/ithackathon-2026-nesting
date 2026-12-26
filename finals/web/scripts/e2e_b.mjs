@@ -18,7 +18,7 @@ const E = (k) => page.evaluate((k) => document.querySelector('[data-testid="edit
 await boot(0.4);
 await T("plan 228 free for editing", async () => { await pickSample("228"); await clickText("label", "Tự do"); await page.click('[data-testid="run"]'); await finish(); await exportJson("edit_base"); });
 await T("open editor, delete piece shows missing warning, add back", async () => {
-  await clickText("button", "Chỉnh tay"); await page.waitForSelector('[data-testid="editor"]'); await sleep(800); await shot("B1-editor");
+  await page.click('[data-testid="edit-marker"]'); await page.waitForSelector('[data-testid="editor"]'); await sleep(800); await shot("B1-editor");
   const [x, y, t] = await pickPiece(); await page.keyboard.press("Delete"); await sleep(300);
   const banner = await page.$('[data-testid="missing-banner"]'); if (!banner) throw new Error("no missing banner after delete");
   await shot("B2-deleted"); await page.click('[data-testid="restore"]'); await sleep(300);

@@ -1,9 +1,10 @@
+import { PlanSummary } from "./PlanInsights";
 import { useState } from "react";
 import { AlertTriangle, Check, RotateCcw, X } from "lucide-react";
 import clsx from "clsx";
 import { useApp } from "../store";
 import { sizesOf } from "../geometry";
-import { produced, sum } from "../metrics";
+import { sum } from "../metrics";
 import { sizeColor } from "../colors";
 import type { MarkerT, Plan } from "../types";
 import { clock, fitSummary, useUx, type Scenario } from "../ux";
@@ -11,26 +12,10 @@ import { Badge, SizeSwatch, fmt, fmtInt } from "./ui";
 
 /** The answer first: efficiency, fabric, exact order, validity, and whether every marker fits the cutting table. */
 export function Answer({ plan }: { plan: Plan }) {
-  const { input } = useApp(); if (!input) return null;
-  const sizes = sizesOf(input).filter((s) => (input.order[s] || 0) > 0); const pr = produced(plan.markers, sizes);
-  const exact = sizes.every((s) => pr[s] === input.order[s]); const totalOrder = sum(sizes.map((s) => input.order[s] || 0)); const totalMade = sum(sizes.map((s) => pr[s]));
-  const f = fitSummary(plan); const m = plan.metrics; const ok = plan.validation.ok;
-  const Big = ({ label, unit, children, sub }: { label: string; unit?: string; children: React.ReactNode; sub?: React.ReactNode }) => (
-    <div className="rounded border border-line bg-white p-3">
-      <div className="text-[12.5px] font-medium text-muted">{label}</div>
-      <div className="num mt-0.5 text-[30px] font-semibold leading-none">{children}{unit && <span className="ml-1 text-[14px] font-normal text-muted">{unit}</span>}</div>
-      {sub && <div className="mt-1.5 text-[12.5px] text-muted">{sub}</div>}
-    </div>);
+  const f = fitSummary(plan);
   return (
     <section data-testid="answer" aria-label="Kết quả chính" className="space-y-2">
-      <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
-        <Big label="Hiệu suất sử dụng vải" unit="%" sub={<>Vải thừa <b className="text-fg">{fmt(m.waste_m)} m</b></>}>{fmt(m.efficiency)}</Big>
-        <Big label="Tổng lượng vải" unit="m" sub={<>{m.n_markers} sơ đồ · {m.n_spreads} bàn trải</>}>{fmt(m.total_fabric_m)}</Big>
-        <Big label="Cắt đúng đơn hàng" sub={<span className="flex flex-wrap gap-x-2">{sizes.map((s) => <span key={s} className={pr[s] === input.order[s] ? "" : "text-bad"}><SizeSwatch size={s} />{s} {fmtInt(pr[s])}/{fmtInt(input.order[s])}</span>)}</span>}>
-          <span className={exact ? "text-good" : "text-bad"}>{exact ? <Check size={26} className="mr-1 inline align-[-4px]" /> : <X size={26} className="mr-1 inline align-[-4px]" />}{fmtInt(totalMade)}</span><span className="text-[16px] font-normal text-muted"> / {fmtInt(totalOrder)} sp</span></Big>
-        <Big label="Kiểm tra của máy chủ" sub={ok ? "Không chồng lấn, đủ bộ, đúng chiều hướng" : `${plan.validation.errors.length} lỗi, xem bên dưới`}>
-          <span className={ok ? "text-good" : "text-bad"}>{ok ? "Hợp lệ" : "Không hợp lệ"}</span></Big>
-      </div>
+      <PlanSummary plan={plan} />
       <FitBanner plan={plan} f={f} />
     </section>
   );
@@ -41,9 +26,9 @@ function FitBanner({ plan, f }: { plan: Plan; f: ReturnType<typeof fitSummary> }
   if (t == null) return null;
   const src = f.kind === "user" ? "bạn nhập" : "phần mềm đề xuất";
   if (f.ok) return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-good/40 bg-good-soft px-3 py-2 text-[13.5px]" data-testid="fit-ok" role="status">
-      <Check size={18} className="shrink-0 text-good" />
-      <span><b>{n === 1 ? "Sơ đồ vừa" : `Cả ${n} sơ đồ đều vừa`} bàn cắt {fmt(t / 1000)} m</b> ({src}), không cần gập vải. Sơ đồ dài nhất: sơ đồ {f.longest.marker_id}, {fmt(f.longest.length_mm / 1000)} m, còn dư {fmt((f.margin ?? 0) / 1000)} m.</span>
+    <div className="nep-rise flex items-start gap-3 rounded-md border border-good/40 bg-good-soft px-3.5 py-2.5 text-[13.5px]" data-testid="fit-ok" role="status">
+      <Check size={18} className="mt-px shrink-0 text-good" />
+      <span><b>{n === 1 ? "Sơ đồ vừa" : `Cả ${n} sơ đồ đều vừa`} bàn cắt {fmt(t / 1000)} m</b> ({src}) · {f.kind === "user" ? <>Sơ đồ {f.longest.marker_id} dài nhất ({fmt(f.longest.length_mm / 1000)} m), còn dư {fmt((f.margin ?? 0) / 1000)} m.</> : <>Độ dài này vừa đủ cho sơ đồ dài nhất ({fmt(f.longest.length_mm / 1000)} m). Nhập chiều dài bàn thật của xưởng để kiểm tra.</>}</span>
     </div>);
   return (
     <div className="rounded border border-bad/50 bg-bad-soft px-3 py-2 text-[13.5px] text-bad" role="alert" data-testid="fit-bad">

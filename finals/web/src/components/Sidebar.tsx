@@ -1,3 +1,4 @@
+import { Landing } from "./Landing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ClipboardPaste, FileUp, Play, Settings2 } from "lucide-react";
 import clsx from "clsx";
@@ -7,7 +8,7 @@ import { checkInput, checkSets, parseInput } from "../inputCheck";
 import { bbox, sizesOf } from "../geometry";
 import { sizeColor } from "../colors";
 import type { Angle, InPiece, Input, Limits, Mode, SampleInfo } from "../types";
-import { Modal, Section, Seg, SizeSwatch, fmtInt } from "./ui";
+import { Button, Disclosure, Field, Modal, RadioCard, Section, Seg, SizeSwatch, fmtInt } from "./ui";
 import { useUx } from "../ux";
 
 export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
@@ -16,7 +17,7 @@ export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   return <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}><polygon points={pts} fill={sizeColor(p.size)} fillOpacity={0.5} stroke="#25303b" strokeWidth={1} strokeLinejoin="round" /></svg>;
 }
 
-function InputSection() {
+export function InputSection({landing = false}: {landing?: boolean}) {
   const { input, inputName, loadInput, clearInput } = useApp();
   const [samples, setSamples] = useState<SampleInfo[]>([]); const [sErr, setSErr] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]); const [paste, setPaste] = useState(false); const [text, setText] = useState("");
@@ -41,52 +42,81 @@ function InputSection() {
   const sz = gSize && sizes.includes(gSize) ? gSize : sizes[0];
   const pieces = useMemo(() => (input && sz ? input.pieces.filter((p) => p.size === sz) : []), [input, sz]);
 
+  if (landing) return <>
+    <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => {
+      const f = e.target.files?.[0]; if (f) readFile(f); e.target.value = "";
+    }} />
+    <Landing samples={samples} loading={loading} over={over} setOver={setOver}
+      error={errors.join(" ") || sErr || ""} onPick={pickSample} onDrop={readFile}
+      onFile={() => file.current?.click()} onPaste={() => { setErrors([]); setPaste(true); }} />
+    {paste && <Modal title="Dán JSON" onClose={() => setPaste(false)}
+      footer={<button className="btn btn-primary" disabled={!text.trim()} onClick={() => accept(parseInput(text), "Đơn hàng")}>Mở đơn hàng</button>}>
+      <textarea autoFocus className="field h-52 font-mono" aria-label="Dán JSON" value={text} onChange={e => setText(e.target.value)}/>
+      {errors.length > 0 && <p role="alert" className="text-bad">{errors.join(" ")}</p>}
+    </Modal>}
+  </>;
+  const totalQty = input ? sizes.reduce((a, s) => a + (input.order[s] || 0), 0) : 0;
   return (
-    <Section title="1. Dữ liệu đầu vào">
-      <div className="space-y-2">
-        <select className="field" value={samples.some((s) => s.name === inputName) ? inputName : ""} disabled={loading} onChange={(e) => pickSample(e.target.value)} aria-label="Chọn bộ dữ liệu mẫu">
-          <option value="">{sErr ? "Không tải được danh sách mẫu" : "Chọn bộ dữ liệu mẫu..."}</option>
-          {samples.map((s) => <option key={s.name} value={s.name}>{s.name} (khổ {s.W} mm, {Object.values(s.order).reduce((a, b) => a + b, 0)} sp)</option>)}
-        </select>
-        {sErr && <div className="text-[12px] text-bad">{sErr}</div>}
-        <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-          onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) readFile(f); }}
-          onClick={() => file.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && file.current?.click()}
-          className={clsx("flex cursor-pointer items-center gap-2 rounded border border-dashed px-3 py-2.5 text-[13px]", over ? "border-accent bg-accent-soft" : "border-line-strong bg-surface2 hover:bg-white")}>
-          <FileUp size={16} className="shrink-0 text-muted" /><span>Kéo thả file JSON vào đây hoặc bấm để chọn</span>
-          <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) readFile(f); e.target.value = ""; }} />
+    <Section title="Đơn hàng">
+      <Disclosure title={input ? inputName : "Chọn dữ liệu"} summary={input ? "Đổi đơn" : undefined} open={!input || errors.length > 0 ? true : undefined} defaultOpen={false} testid="order-disc">
+        <div className="space-y-2 pb-1 pt-2">
+          <select className="field" value={samples.some((s) => s.name === inputName) ? inputName : ""} disabled={loading} onChange={(e) => pickSample(e.target.value)} aria-label="Chọn bộ dữ liệu mẫu">
+            <option value="">{sErr ? "Không tải được danh sách mẫu" : "Chọn bộ dữ liệu mẫu..."}</option>
+            {samples.map((s) => <option key={s.name} value={s.name}>{s.name} (khổ {s.W} mm, {Object.values(s.order).reduce((a, b) => a + b, 0)} sp)</option>)}
+          </select>
+          {sErr && <div className="text-[12px] text-bad">{sErr}</div>}
+          <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) readFile(f); }}
+            onClick={() => file.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), file.current?.click())}
+            className={clsx("flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-2.5 text-[13px] transition-colors", over ? "border-accent bg-accent-soft text-accent" : "border-line-strong bg-surface2 hover:border-accent hover:bg-white")}>
+            <FileUp size={16} className="shrink-0 text-muted" /><span>Kéo thả file JSON vào đây hoặc bấm để chọn</span>
+            <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) readFile(f); e.target.value = ""; }} />
+          </div>
+          <Button size="sm" className="w-full" icon={<ClipboardPaste size={14} />} onClick={() => setPaste((v) => !v)}>{paste ? "Ẩn ô dán" : "Dán nội dung JSON"}</Button>
+          {paste && (
+            <div className="nep-rise space-y-1.5">
+              <textarea className="field h-28 font-mono text-[11.5px]" placeholder='{"W": 1500, "order": {"S": 60}, "pieces": [...]}' value={text} onChange={(e) => setText(e.target.value)} aria-label="Dán JSON" />
+              <Button variant="primary" size="sm" className="w-full" disabled={!text.trim()} onClick={() => accept(parseInput(text), "dán-từ-bộ-nhớ-tạm")}>Đọc dữ liệu</Button>
+            </div>
+          )}
+          {errors.length > 0 && (
+            <div className="nep-rise rounded-md border border-bad/50 bg-bad-soft p-2 text-[12.5px] text-bad" role="alert">
+              <div className="mb-1 flex items-center gap-1 font-semibold"><AlertTriangle size={14} /> {input ? "Cảnh báo dữ liệu" : "Dữ liệu không hợp lệ"}</div>
+              <ul className="list-disc space-y-0.5 pl-4">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+            </div>
+          )}
         </div>
-        <button className="btn btn-sm w-full" onClick={() => setPaste((v) => !v)}><ClipboardPaste size={14} /> {paste ? "Ẩn ô dán" : "Dán nội dung JSON"}</button>
-        {paste && (
-          <div className="space-y-1.5">
-            <textarea className="field h-28 font-mono text-[11.5px]" placeholder='{"W": 1500, "order": {"S": 60}, "pieces": [...]}' value={text} onChange={(e) => setText(e.target.value)} aria-label="Dán JSON" />
-            <button className="btn btn-primary btn-sm w-full" disabled={!text.trim()} onClick={() => accept(parseInput(text), "dán-từ-bộ-nhớ-tạm")}>Đọc dữ liệu</button>
-          </div>
-        )}
-        {errors.length > 0 && (
-          <div className="rounded border border-bad/50 bg-bad-soft p-2 text-[12.5px] text-bad" role="alert">
-            <div className="mb-1 flex items-center gap-1 font-semibold"><AlertTriangle size={14} /> {input ? "Cảnh báo dữ liệu" : "Dữ liệu không hợp lệ"}</div>
-            <ul className="list-disc space-y-0.5 pl-4">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-          </div>
-        )}
-      </div>
+      </Disclosure>
       {input && (
-        <div className="mt-3 space-y-3">
-          <div className="flex items-center justify-between text-[12.5px]"><span className="truncate text-muted">Đang dùng: <b className="text-fg">{inputName}</b></span><button className="text-accent underline" onClick={() => { clearInput(); setErrors([]); }}>Bỏ</button></div>
-          <div>
-            <label className="mb-0.5 block text-[12px] text-muted" htmlFor="w-ro">Khổ vải W (mm), cố định theo dữ liệu</label>
-            <input id="w-ro" className="field num w-28 bg-surface2 font-mono" readOnly value={input.W} />
-          </div>
-          <table className="tbl">
-            <thead><tr><th>Cỡ</th><th className="text-right">Số lượng đặt</th><th className="text-right">Chi tiết/bộ</th></tr></thead>
-            <tbody>
-              {sizes.map((s) => { const q = input.pieces.filter((p) => p.size === s).reduce((a, p) => a + p.quantity, 0); return (
-                <tr key={s}><td><SizeSwatch size={s} />{s}</td><td className="num text-right">{fmtInt(input.order[s] || 0)}</td><td className="num text-right">{q}</td></tr>); })}
-              <tr className="font-semibold"><td>Tổng</td><td className="num text-right">{fmtInt(sizes.reduce((a, s) => a + (input.order[s] || 0), 0))}</td><td /></tr>
-            </tbody>
-          </table>
+        <div className="mt-1 space-y-2">
+          <Disclosure title="Số lượng và bộ rập" summary={`${sizes.length} cỡ · ${fmtInt(totalQty)} sp`}>
+            <div className="space-y-3 pb-1 pt-2">
+              <Field label="Khổ vải W, cố định theo dữ liệu" unit="mm" id="w-ro" readOnly value={input.W} className="w-36" />
+              <table className="tbl">
+                <thead><tr><th>Cỡ</th><th className="text-right">Số lượng đặt</th><th className="text-right">Chi tiết/bộ</th></tr></thead>
+                <tbody>
+                  {sizes.map((s) => { const q = input.pieces.filter((p) => p.size === s).reduce((a, p) => a + p.quantity, 0); return (
+                    <tr key={s}><td><SizeSwatch size={s} />{s}</td><td className="num text-right">{fmtInt(input.order[s] || 0)}</td><td className="num text-right">{q}</td></tr>); })}
+                  <tr className="font-semibold"><td>Tổng</td><td className="num text-right">{fmtInt(totalQty)}</td><td /></tr>
+                </tbody>
+              </table>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between"><span className="text-[12.5px] text-muted">Bộ rập của cỡ</span>
+                  <Seg size="sm" value={sz} options={sizes.map((s) => ({ v: s, label: s }))} onChange={setGSize} /></div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {pieces.map((p, i) => (
+                    <div key={p.id + i} className="rounded-md border border-line bg-white p-0.5 text-center transition-shadow hover:shadow-[var(--shadow-2)]" title={`${p.id}: ${p.vertices.length} đỉnh`}>
+                      <div className="flex justify-center"><PieceThumb p={p} size={58} /></div>
+                      <div className="truncate text-[11px] font-medium leading-tight">{p.id}</div>
+                      <div className="text-[11px] leading-tight text-muted">x{p.quantity}</div>
+                    </div>))}
+                  {pieces.length === 0 && <div className="col-span-4 text-[12px] text-bad">Cỡ này không có chi tiết.</div>}
+                </div>
+              </div>
+            </div>
+          </Disclosure>
           {warn.length > 0 && (
-            <div className="rounded border border-warn/50 bg-warn-soft p-2 text-[12.5px] text-warn" role="alert" data-testid="set-warning">
+            <div className="nep-rise rounded-md border border-warn/50 bg-warn-soft p-2 text-[12.5px] text-warn" role="alert" data-testid="set-warning">
               <div className="mb-1 flex items-center gap-1 font-semibold"><AlertTriangle size={14} /> Chưa đủ bộ rập</div>
               <ul className="space-y-0.5">
                 {warn.map((w) => (
@@ -96,20 +126,7 @@ function InputSection() {
               </ul>
             </div>
           )}
-          <details>
-            <summary className="cursor-pointer text-[12.5px] font-semibold text-accent">Xem bộ rập theo cỡ</summary>
-            <div className="mb-1 mt-2 flex items-center justify-between"><span className="text-[12px] text-muted">Cỡ</span>
-              <Seg size="sm" value={sz} options={sizes.map((s) => ({ v: s, label: s }))} onChange={setGSize} /></div>
-            <div className="grid grid-cols-4 gap-1.5">
-              {pieces.map((p, i) => (
-                <div key={p.id + i} className="rounded border border-line bg-white p-0.5 text-center" title={`${p.id}: ${p.vertices.length} đỉnh`}>
-                  <div className="flex justify-center"><PieceThumb p={p} size={58} /></div>
-                  <div className="truncate text-[11px] font-medium leading-tight">{p.id}</div>
-                  <div className="text-[11px] leading-tight text-muted">x{p.quantity}</div>
-                </div>))}
-              {pieces.length === 0 && <div className="col-span-4 text-[12px] text-bad">Cỡ này không có chi tiết.</div>}
-            </div>
-          </details>
+          <Button variant="ghost" size="sm" className="!px-1 text-muted" onClick={() => { clearInput(); setErrors([]); }}>← Chọn đơn khác</Button>
         </div>
       )}
     </Section>
@@ -161,58 +178,57 @@ const LIMITS: { k: keyof Limits; label: string; unit: string; hint: string }[] =
   { k: "max_layers", label: "Số lớp tối đa / bàn trải", unit: "lớp", hint: "ví dụ 100" },
 ];
 
-function SettingsSection() {
+function SettingsSection({ showTime }: { showTime: boolean }) {
   const { settings, patchSettings, limitErrors, input } = useApp(); const [rot, setRot] = useState(false);
   const fixed = Object.values(settings.pieceRot).filter((v) => v !== "auto").length;
+  const typed = Object.values(settings.limits).filter((l) => !l.auto).length;
   return (
     <>
-      <Section title="2. Chiều hướng giác">
+      <Section title="Chiều hướng giác">
         <div className="space-y-1.5" role="radiogroup" aria-label="Chiều hướng giác">
-          {MODES.map((m) => (
-            <label key={m.v} className={clsx("flex cursor-pointer gap-2 rounded border px-2.5 py-1.5", settings.mode === m.v ? "border-accent bg-accent-soft" : "border-line hover:bg-surface2")}>
-              <input type="radio" name="mode" className="mt-1 accent-[#14507a]" checked={settings.mode === m.v} onChange={() => patchSettings({ mode: m.v })} />
-              <span><span className="block text-[13px] font-semibold">{m.label}</span><span className="block text-[12px] text-muted">{m.desc}</span></span>
-            </label>))}
+          {MODES.map((m, i) => <div key={m.v} className="nep-rise" style={{ "--i": i } as React.CSSProperties}><RadioCard name="mode" checked={settings.mode === m.v} onChange={() => patchSettings({ mode: m.v })} title={m.label} desc={settings.mode === m.v ? m.desc : undefined} /></div>)}
         </div>
         {settings.mode === "free" && (
-          <button className="btn mt-2 w-full" disabled={!input} onClick={() => setRot(true)}><Settings2 size={14} /> Góc xoay từng chi tiết{fixed ? ` (đã đặt ${fixed})` : " (tất cả Tự động)"}</button>
+          <Button className="mt-2 w-full" disabled={!input} onClick={() => setRot(true)} icon={<Settings2 size={14} />}>Góc xoay từng chi tiết{fixed ? ` (đã đặt ${fixed})` : ""}</Button>
         )}
         {rot && <RotModal onClose={() => setRot(false)} />}
       </Section>
-      <Section title="3. Giới hạn (để trống: phần mềm đề xuất)">
-        <div className="space-y-2.5">
-          {LIMITS.map((l) => { const s = settings.limits[l.k]; return (
-            <div key={l.k}>
-              <div className="mb-1 flex items-center justify-between gap-2"><span className="whitespace-nowrap text-[13px] font-medium">{l.label}</span>
-                <Seg size="sm" value={s.auto ? "auto" : "manual"} options={[{ v: "auto", label: "Đề xuất" }, { v: "manual", label: "Nhập" }]}
-                  onChange={(v) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, auto: v === "auto" } } })} /></div>
-              {!s.auto && (
-                <div className="flex items-center gap-1.5"><input className={clsx("field num font-mono", limitErrors[l.k] && "border-bad")} inputMode="numeric" placeholder={l.hint} value={s.value} aria-label={l.label}
-                  onChange={(e) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, value: e.target.value } } })} /><span className="text-[12px] text-muted">{l.unit}</span></div>)}
-              {!s.auto && limitErrors[l.k] && <div className="mt-0.5 text-[12px] text-bad">{limitErrors[l.k]}</div>}
-            </div>); })}
-        </div>
-      </Section>
-      <Section title="4. Thời gian tính tối đa">
-        <Seg value={settings.timeBudget} options={[1, 3, 5, 10].map((m) => ({ v: m, label: `${m} phút` }))} onChange={(v) => patchSettings({ timeBudget: v })} />
-        <p className="mt-1 text-[12px] text-muted">Có thể bấm Dừng bất kỳ lúc nào để lấy kết quả tốt nhất hiện có.</p>
-      </Section>
+      <section className="border-b border-line px-5 py-3">
+        <Disclosure title="Giới hạn" summary={typed ? `${typed} giá trị do bạn nhập` : "Phần mềm tự đề xuất"} defaultOpen={typed > 0} testid="limits-disc">
+          <div className="space-y-3 pb-1 pt-3">
+            {LIMITS.map((l) => { const s = settings.limits[l.k]; return (
+              <div key={l.k}>
+                <div className="mb-1 flex items-center justify-between gap-2"><span className="whitespace-nowrap text-[13px] font-medium">{l.label}</span>
+                  <Seg size="sm" label={l.label} value={s.auto ? "auto" : "manual"} options={[{ v: "auto", label: "Đề xuất" }, { v: "manual", label: "Nhập" }]}
+                    onChange={(v) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, auto: v === "auto" } } })} /></div>
+                {!s.auto && <Field inputMode="numeric" placeholder={l.hint} value={s.value} aria-label={l.label} unit={l.unit} error={limitErrors[l.k]} className="nep-rise"
+                  onChange={(e) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, value: e.target.value } } })} />}
+              </div>); })}
+          </div>
+        </Disclosure>
+      </section>
+      {showTime && <Section title="Thời gian tối đa">
+        <Seg label="Thời gian tối đa" value={settings.timeBudget} options={[1, 3, 5, 10].map((m) => ({ v: m, label: `${m} phút` }))} onChange={(v) => patchSettings({ timeBudget: v })} />
+        <p className="mt-2 text-[12.5px] text-muted">Bấm Dừng bất kỳ lúc nào để giữ kết quả tốt nhất đã có.</p>
+      </Section>}
     </>
   );
 }
 
+const MODE_SHORT: Record<Mode, string> = { one_way: "1 chiều", per_set: "mỗi bộ 1 chiều", free: "tự do" };
 function RunBar() {
-  const { input, planJob, limitErrors } = useApp(); const { startPlan } = useUx(); const running = planJob.busy;
-  const blocked = !input ? "Chọn dữ liệu ở bước 1 để bắt đầu." : Object.keys(limitErrors).length ? "Giá trị giới hạn nhập chưa hợp lệ." : null;
+  const { input, planJob, limitErrors, settings } = useApp(); const { startPlan } = useUx(); const running = planJob.busy;
+  const blocked = !input ? "Chọn đơn hàng để bắt đầu." : Object.keys(limitErrors).length ? "Giá trị giới hạn nhập chưa hợp lệ." : null;
+  const typed = Object.values(settings.limits).filter((l) => !l.auto).length;
   return (
-    <div className="sticky bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-4px_8px_rgba(15,26,34,.06)]">
-      <button className="btn btn-primary w-full !py-2.5 text-[14.5px]" onClick={startPlan} disabled={!!blocked || running} data-testid="run">
-        <Play size={15} fill="currentColor" />{running ? "Đang tính..." : planJob.state ? "Tính lại kế hoạch cắt" : "Lập kế hoạch cắt"}</button>
+    <div className="bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-6px_12px_rgba(16,28,55,.05)] lg:sticky">
+      {input && !blocked && <div className="mb-2 text-[12.5px] text-muted">Giác {MODE_SHORT[settings.mode]} · {typed ? `${typed} giới hạn tự nhập` : "giới hạn tự đề xuất"} · tối đa {settings.timeBudget} phút</div>}
+      <Button variant="primary" size="lg" className="w-full" onClick={startPlan} disabled={!!blocked} loading={running} data-testid="run" icon={<Play size={15} fill="currentColor" />}>{running ? "Đang tính..." : planJob.state ? "Tính lại kế hoạch cắt" : "Lập kế hoạch cắt"}</Button>
       {blocked && <div className="mt-1.5 text-[12.5px] text-muted">{blocked}</div>}
     </div>);
 }
 
 /** Slot for the assistant (components/Assistant.tsx): mounted just above the settings so it can fill them. */
-export function Sidebar({ assistant }: { assistant?: React.ReactNode } = {}) {
-  return <div className="flex min-h-full flex-col"><div className="flex-1"><InputSection />{assistant}<SettingsSection /></div><RunBar /></div>;
+export function Sidebar({ assistant, showRun = true }: { assistant?: React.ReactNode; showRun?: boolean } = {}) {
+  return <div className="flex min-h-full flex-col"><div className="flex flex-1 flex-col"><InputSection />{assistant}<SettingsSection showTime={showRun} /></div>{showRun && <RunBar />}</div>;
 }

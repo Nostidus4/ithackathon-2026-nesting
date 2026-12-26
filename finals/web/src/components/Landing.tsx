@@ -1,0 +1,78 @@
+import { useEffect, useState } from "react";
+import { ArrowUpRight, Search, ClipboardPaste, Upload, Shapes } from "lucide-react";
+import type { InPiece, SampleInfo } from "../types";
+import { area, bbox } from "../geometry";
+import { api } from "../api";
+import { Skeleton, fmtInt } from "./ui";
+import { sum } from "../metrics";
+
+function Swatch({ name }: {name: string}) {
+  const [pieces, setPieces] = useState<InPiece[]>([]);
+  useEffect(() => {
+    let active = true;
+    api.sample(name).then(({pieces}) => {
+      if (active) setPieces(pieces.filter(p => p.size === pieces[0]?.size)
+        .sort((a,b) => area(b.vertices) - area(a.vertices)).slice(0, 3));
+    }).catch(() => { /* A failed thumbnail should not block selection. */ });
+    return () => { active = false; };
+  }, [name]);
+  return <div className="swatch" aria-hidden>
+    {!pieces.length ? <Shapes size={40}/> : pieces.map((piece,i) => {
+      const b = bbox(piece.vertices);
+      const w = b.x1 - b.x0, h = b.y1 - b.y0;
+      return <svg key={i} viewBox={`${b.x0-2} ${b.y0-2} ${w+4} ${h+4}`}>
+        <polygon points={piece.vertices.join(" ")} fill="currentColor" fillOpacity={0.6-i*.15} stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="1.2"/>
+      </svg>;
+    })}
+  </div>;
+}
+
+interface Props {
+  samples: SampleInfo[]; loading: boolean; over: boolean; error: string;
+  onFile: () => void; onPaste: () => void; onPick: (name: string) => void;
+  onDrop: (file: File) => void; setOver: (over: boolean) => void;
+}
+export function Landing({ samples, loading, over, error, onFile, onPaste, onPick, onDrop, setOver }: Props) {
+  const [query, setQuery] = useState("");
+  const filtered = samples.filter(s => s.name.toLowerCase().includes(query.trim().toLowerCase()));
+  // the whole page accepts a dropped file, not only the cover
+  useEffect(() => {
+    let depth = 0; const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+    const enter = (e: DragEvent) => { if (!hasFiles(e)) return; depth++; setOver(true); };
+    const leave = (e: DragEvent) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) setOver(false); };
+    const overE = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
+    const drop = (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; setOver(false); const f = e.dataTransfer?.files[0]; if (f) onDrop(f); };
+    window.addEventListener("dragenter", enter); window.addEventListener("dragleave", leave); window.addEventListener("dragover", overE); window.addEventListener("drop", drop);
+    return () => { window.removeEventListener("dragenter", enter); window.removeEventListener("dragleave", leave); window.removeEventListener("dragover", overE); window.removeEventListener("drop", drop); };
+  }, [onDrop, setOver]);
+  return <div data-testid="empty" className="landing">
+    <div className={"drop-veil" + (over ? " on" : "")} aria-hidden={!over}><div><Upload size={30}/><b>Thả file đơn hàng vào đây</b><span>File JSON gồm khổ vải, số lượng và bộ rập</span></div></div>
+    <div className={'cover' + (over ? ' dropping' : '')}>
+      <div className="cover-copy nep-rise">
+      <h1>{over ? "Thả file tại đây" : <>Lập kế hoạch<br/><em>cắt vải.</em></>}</h1>
+      <div className="actions">
+        <button onClick={onFile} disabled={loading}><Upload size={18}/>Mở đơn hàng</button>
+        <button onClick={onPaste}><ClipboardPaste size={17}/>Dán JSON</button>
+      </div>
+      </div>
+      <div className="fabric-photo nep-rise" style={{ "--i": 2 } as React.CSSProperties} aria-hidden />
+    </div>
+    {error && <p role="alert" className="mt-4 text-bad">{error}</p>}
+    <div className="catalog">
+      <h2>Đơn hàng mẫu <span>{filtered.length}</span></h2>
+      <label><Search size={16}/><input type="search" placeholder="Tìm mã đơn" value={query}
+        aria-label="Tìm mã đơn" onChange={e => setQuery(e.target.value)} /></label>
+    </div>
+    {!samples.length && !error && <div className="orders" aria-busy aria-label="Đang tải danh sách đơn hàng">{Array.from({ length: 6 }, (_, i) => <div key={i} className="orders-skel"><Skeleton className="h-8 w-28" /><Skeleton className="h-4 w-16" /><Skeleton className="ml-auto h-4 w-20" /></div>)}</div>}
+    {samples.length > 0 && !filtered.length && <p role="status">Không tìm thấy đơn hàng.</p>}
+    <div className="orders">{filtered.map((s, i) =>
+      <button key={s.name} className="nep-rise" style={{ "--i": Math.min(i, 10) + 3 } as React.CSSProperties} disabled={loading} onClick={() => onPick(s.name)}>
+        <Swatch name={s.name}/>
+        <strong>{s.name}</strong>
+        <span className="order-sizes">{Object.keys(s.order).filter(k => s.order[k]).join("  /  ")}</span>
+        <span>{fmtInt(sum(Object.values(s.order)))} sp</span>
+        <span>{fmtInt(s.W)} mm</span>
+        <ArrowUpRight size={18}/>
+      </button>)}</div>
+  </div>;
+}
