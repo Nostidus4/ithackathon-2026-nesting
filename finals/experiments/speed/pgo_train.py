@@ -13,4 +13,4 @@ def run(a):
     cnt = [1 if i < 3 else 0 for i in range(len(o.sizes))] if k == 0 else [2 if i == 0 else 1 if i == 1 else 0 for i in range(len(o.sizes))]
     n = dict(zip(o.sizes, cnt)); it = build_items(o, n, "free")
     MarkerRun(o, it, secs, seed + 100, 1, .5).run()
-with ThreadPoolExecutor(8) as ex: list(ex.map(run, JOBS))
+with ThreadPoolExecutor(4) as ex: list(ex.map(run, JOBS))

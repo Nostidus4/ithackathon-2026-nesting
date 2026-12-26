@@ -1,6 +1,4 @@
 use crate::quantify::quantify_collision_poly_container;
-#[cfg(not(any(feature = "simd", feature = "lanes")))]
-use crate::quantify::quantify_collision_poly_poly;
 #[cfg(feature = "lanes")]
 use crate::quantify::lanes::{quantify_collision_poly_poly_lanes_bounded, PolesSoA};
 #[cfg(feature = "simd")]
@@ -97,8 +95,8 @@ impl<'a> CollisionLossEvaluator<'a> {
 
                 #[cfg(not(any(feature = "simd", feature = "lanes")))]
                 {
-                    let loss = quantify_collision_poly_poly(other_shape, shape) * weight;
-                    (loss <= max_loss).then_some(loss)
+                    crate::quantify::quantify_collision_poly_poly_bounded(other_shape, shape, max_loss / weight)
+                        .map(|loss| loss * weight).filter(|&l| l <= max_loss)
                 }
             }
             BasicHazardEntity::Exterior => Some(

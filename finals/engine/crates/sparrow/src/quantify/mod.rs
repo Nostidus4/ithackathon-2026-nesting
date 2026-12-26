@@ -26,6 +26,21 @@ pub fn quantify_collision_poly_poly(s1: &SPolygon, s2: &SPolygon) -> f32 {
     overlap_proxy.sqrt() * penalty
 }
 
+/// KAS F24: `quantify_collision_poly_poly` that returns `None` once the loss is certain to exceed `max_loss`.
+#[inline(always)]
+pub fn quantify_collision_poly_poly_bounded(s1: &SPolygon, s2: &SPolygon, max_loss: f32) -> Option<f32> {
+    let epsilon = f32::max(s1.diameter(), s2.diameter()) * OVERLAP_PROXY_EPSILON_DIAM_RATIO;
+    let penalty = calc_shape_penalty(s1, s2);
+    let max_unscaled = if max_loss.is_finite() {
+        let m = max_loss / penalty;
+        let o = (m * m - epsilon * epsilon) / std::f32::consts::PI;
+        if o < 0.0 { return None; }
+        o
+    } else { f32::INFINITY };
+    let proxy = overlap_proxy::overlap_area_proxy_bounded(s1.surrogate(), s2.surrogate(), epsilon, max_unscaled)? + epsilon.powi(2);
+    Some(proxy.sqrt() * penalty)
+}
+
 pub fn calc_shape_penalty(s1: &SPolygon, s2: &SPolygon) -> f32 {
     // The shape-based penalty between two shapes is defined as the geometric mean of the square roots of their convex hull areas.
     if let Some(e) = crate::config::knobs().pen_exp {
