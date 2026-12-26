@@ -190,3 +190,15 @@ button { font-family: inherit; }
 .app-shell header nav [aria-selected=true] { box-shadow: none; }
 .app-shell header nav button { transition: color var(--dur-fast), background-color var(--dur-fast); }
 .app-shell header nav .tabs-ind { bottom: 0; }
+
+/* pattern desk (PatternDesk.tsx) */
+@keyframes nep-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes nep-shape-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.draw-in { transform-box: fill-box; }
+.draw-shape { transform-box: fill-box; transform-origin: center; animation: nep-shape-in var(--dur-slow) var(--ease-out) both; }
+.draw-dim { stroke-dasharray: 1; animation: nep-draw 520ms var(--ease-out) 120ms both; }
+.draw-text { animation: nep-fade-in var(--dur) var(--ease-out) 380ms both; }
+.pieces button { transition: background-color var(--dur-fast), box-shadow var(--dur-fast); }
+.pieces button:hover { background: var(--accent-soft); }
+.pieces button:focus-visible { outline-offset: -2px; }
+.desk-nav button { transition: color var(--dur-fast), border-color var(--dur) var(--ease-out); }
