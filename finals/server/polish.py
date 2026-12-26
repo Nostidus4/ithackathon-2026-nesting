@@ -20,7 +20,7 @@ from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
 from .core import max_overlap, rot, to_placements
 
-SAFE = 0.004          # accepted overlap (mm); the exam allows 0.01, planner.accept uses 0.006
+SAFE = 0.002          # accepted overlap depth (mm) by _check (area proxy and vertex depth); the exam allows 0.01
 
 
 def _polys(items, placed):
@@ -39,7 +39,11 @@ def _check(polys, W):
     for i, j in zip(a, b):
         if i < j:
             x = polys[i].intersection(polys[j])
-            if x.area > 0: worst = max(worst, 2 * x.area / max(x.length, 1e-9))
+            if x.area > 0:
+                worst = max(worst, 2 * x.area / max(x.length, 1e-9))
+                for u, v in ((polys[i], polys[j]), (polys[j], polys[i])):    # tips: depth of the vertices of the overlap inside both pieces
+                    pts = shapely.get_coordinates(x); pp = shapely.points(pts)
+                    worst = max(worst, float(np.max(np.minimum(shapely.distance(pp, u.exterior), shapely.distance(pp, v.exterior)))))
     out = max(max(max(-p.bounds[1], p.bounds[3] - W) for p in polys), 0.0)
     return worst, out
 
