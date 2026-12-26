@@ -34,3 +34,8 @@ web-react/dist/
 finals/engine/target/
 finals/web/dist/
 finals/runs/
+
+# secrets
+.env
+.env.*
+!.env.example
