@@ -31,13 +31,14 @@ await T("delete then let software place it (renest)", async () => {
   const msg = await page.$('[data-testid="editor-msg"]'); if (msg) throw new Error("renest error: " + (await msg.evaluate((e) => e.innerText)));
 });
 await T("delta panel present", async () => { const t = await text('[data-testid="delta"]'); return t.replace(/\s+/g, " "); });
-await T("lock all but one, drag it onto others, renest, locked unmoved", async () => {
+await T("lock all but one, drag it onto others, renest, save, export", async () => {
   await page.keyboard.down("Control"); await page.keyboard.press("a"); await page.keyboard.up("Control"); await sleep(100); await page.keyboard.press("l"); await sleep(200);
   await page.keyboard.press("Escape"); await sleep(100);
   const [x, y, t] = await pickPiece(); await page.keyboard.press("l"); await sleep(150);   // unlock that one piece
-  const b = await canvasBox(); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 60, y + 5, { steps: 6 }); await page.mouse.move(x + 90, y + 20, { steps: 6 }); await sleep(100); await shot("B4-dragging"); await page.mouse.up(); await sleep(300);
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 60, y + 5, { steps: 6 }); await page.mouse.move(x + 90, y + 20, { steps: 6 }); await sleep(100); await shot("B4-dragging"); await page.mouse.up(); await sleep(300);
   await shot("B5-dropped"); const info = await E(); const over = /Chồng lấn\s*\n?\s*(\d+)/.exec(info);
-  await page.click('[data-testid="save-edit"]').catch(() => {});   // saving pre-renest copy is not wanted; ignore
-  return "overlap text: " + (over ? over[0].replace(/\s+/g, " ") : "none");
+  await page.click('[data-testid="renest"]'); await page.waitForFunction(() => document.querySelector('[data-testid="editor-msg"]') || !document.querySelector('[data-testid="renest"]').disabled && !document.body.innerText.includes("Giác lại phần chưa khóa"), { timeout: 60000 }); await sleep(800); await shot("B6-after-renest");
+  const msg = await page.$('[data-testid="editor-msg"]'); if (msg) throw new Error("renest error: " + (await msg.evaluate((e) => e.innerText)).replace(/\s+/g, " "));
+  await page.click('[data-testid="save-edit"]'); await sleep(2500); await exportJson("edit_after"); return "overlap before renest: " + (over ? over[0].replace(/\s+/g, " ") : "none");
 });
 await done();
