@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { planLabel } from "../planLabel";
 import { Presentation, X, Download, Tags, Blend, Check } from "lucide-react";
 import { useApp } from "../store";
 import { fmt } from "./ui";
@@ -73,7 +74,7 @@ export default function Present({ plan }: {plan: Plan}) {
           <button className="btn" onClick={closeStage}><X size={16}/>Đóng</button>
         </div>
         <div className="stage-plans">
-          {plans.map(p => <button key={p.id} aria-pressed={plan.id === p.id} onClick={() => { highlight(""); select(0); setSelectedId(p.id); }}>{p.name}</button>)}
+          {plans.map(p => <button key={p.id} aria-pressed={plan.id === p.id} onClick={() => { highlight(""); select(0); setSelectedId(p.id); }}>{planLabel(p, plans)}</button>)}
         </div>
         <div className="stage-work">
           <div key={plan.id} ref={list} className="marker-list" role="group" aria-label="Chọn sơ đồ (phím mũi tên trái và phải)">

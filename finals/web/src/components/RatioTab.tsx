@@ -8,7 +8,7 @@ import { sizesOf } from "../geometry";
 import { download, markerDxf, markerSvg, safeName } from "../exporters";
 import { sizeColor } from "../colors";
 import { MarkerViewer } from "./MarkerViewer";
-import { Badge, Seg, fmt } from "./ui";
+import { Badge, Progress, Seg, fmt } from "./ui";
 import { sum } from "../metrics";
 import type { Mix, Plan, SizeName } from "../types";
 
@@ -16,7 +16,7 @@ interface Run { id: string; label: string; auto: boolean; counts: Record<SizeNam
 const mixText = (c: Record<SizeName, number>, sizes: SizeName[]) => sizes.filter((s) => (c[s] || 0) > 0).map((s) => `${c[s]}${s}`).join(" + ");
 
 /** What the tab remembers while the user is on another tab (module scope: the tab itself unmounts). Reset when another input is loaded. */
-const KEEP: { input: unknown; auto: boolean; vals: Record<string, string>; runs: Run[]; shown: string | null; colorBy: "size" | "set" } = { input: null, auto: true, vals: {}, runs: [], shown: null, colorBy: "size" };
+const KEEP: { input: unknown; auto: boolean; vals: Record<string, string>; runs: Run[]; shown: string | null; colorBy: "size" | "set"; budget: number } = { input: null, auto: true, vals: {}, runs: [], shown: null, colorBy: "size", budget: 30 };
 
 export function RatioTab() {
   const { input, inputName, buildRequest, ratioJob, limitErrors, settings } = useApp();
@@ -24,8 +24,9 @@ export function RatioTab() {
   const [auto, setAuto] = useState(same ? KEEP.auto : true); const [vals, setVals] = useState<Record<string, string>>(same ? KEEP.vals : {});
   const [colorBy, setColorBy] = useState<"size" | "set">(same ? KEEP.colorBy : "size");
   const [runs, setRuns] = useState<Run[]>(same ? KEEP.runs : []); const [shown, setShown] = useState<string | null>(same ? KEEP.shown : null);
+  const [budget, setBudget] = useState(KEEP.budget);
   const first = useRef(true);
-  useEffect(() => { Object.assign(KEEP, { input, auto, vals, runs, shown, colorBy }); }, [input, auto, vals, runs, shown, colorBy]);
+  useEffect(() => { Object.assign(KEEP, { input, auto, vals, runs, shown, colorBy, budget }); }, [input, auto, vals, runs, shown, colorBy, budget]);
   const nextAuto = useRef(true);
   const sizes = useMemo(() => (input ? sizesOf(input).filter((s) => (input.order[s] || 0) > 0) : []), [input]);
   useEffect(() => {   // "2 bộ S, 3 bộ M" typed to the assistant: fill the boxes (the assistant asks first and only then sends this event)
@@ -37,7 +38,7 @@ export function RatioTab() {
   const maxSets = !settings.limits.max_sets.auto ? numOrNull(settings.limits.max_sets.value) : null;
   const err = !input ? "Hãy nạp dữ liệu đầu vào trong bảng điều khiển." : Object.keys(limitErrors).length ? "Giá trị giới hạn chưa hợp lệ." : !auto && anyBad ? "Số bộ phải là số nguyên không âm." : !auto && total < 1 ? "Nhập ít nhất 1 bộ cho một cỡ." : !auto && maxSets && total > maxSets ? `Tổng ${total} bộ vượt giới hạn ${maxSets} bộ trên một sơ đồ.` : null;
   const run = () => {
-    const c = auto ? null : Object.fromEntries(nums.map((x) => [x.s, x.n])); const r = buildRequest("marker", { counts: c, time_budget_s: 30 });
+    const c = auto ? null : Object.fromEntries(nums.map((x) => [x.s, x.n])); const r = buildRequest("marker", { counts: c, time_budget_s: budget });
     if (r) { nextAuto.current = auto; void ratioJob.start(r); }
   };
   const st = ratioJob.state;
@@ -65,7 +66,10 @@ export function RatioTab() {
       <div className="ratio-form">
         <h2>Giác theo tỷ lệ cỡ</h2>
         <Seg value={auto ? "auto" : "manual"} options={[{ v: "manual", label: "Tự nhập" }, { v: "auto", label: "Tự động" }]} onChange={(v) => setAuto(v === "auto")} />
-        <p>{auto ? "Tìm tỷ lệ phối cỡ tiết kiệm vải cho một sơ đồ." : "Chọn số bộ của từng cỡ trên một sơ đồ."}</p>
+        <p>{auto ? "Phần mềm giác thử nhiều tỷ lệ phối cỡ trên một sơ đồ và chọn tỷ lệ tốn ít vải nhất cho mỗi bộ." : "Chọn số bộ của từng cỡ trên một sơ đồ."}</p>
+        {input && <p className="!mt-1 text-[12.5px] text-muted" data-testid="ratio-explain">{auto
+          ? <>Số dưới đây là tổng đặt hàng của từng cỡ, chỉ để tham khảo; nó không phải số bộ sẽ giác. Số bộ trên sơ đồ do phần mềm chọn{maxSets ? <>, và không được vượt giới hạn {maxSets} bộ/sơ đồ ở bên trái</> : <>; muốn khống chế, đặt “Số bộ tối đa / sơ đồ” ở mục Giới hạn bên trái</>}.</>
+          : <>Số trong ô là số bộ (mỗi bộ gồm đủ chi tiết của một cỡ) đặt lên cùng một sơ đồ{maxSets ? <>; tổng không được vượt {maxSets} bộ theo giới hạn bên trái</> : null}.</>}</p>}
         {input && <div className="counts nep-rise" key={auto ? "auto" : "manual"} style={{ ["--i" as string]: 0 }}>
           {nums.map(x => {
             const count = x.bad ? 0 : x.n;
@@ -86,19 +90,23 @@ export function RatioTab() {
           <button className="btn btn-primary" onClick={run} disabled={!!err || ratioJob.busy} data-testid="run-ratio"><Play size={14} fill="currentColor" />{ratioJob.busy ? "Đang giác..." : "Giác sơ đồ"}</button>
           {ratioJob.busy && <button className="btn" onClick={() => void ratioJob.stop()} disabled={ratioJob.stopping || st?.status === "queued"} data-testid="stop-ratio"><Square size={13} />{ratioJob.stopping ? "Đang dừng..." : "Dừng sớm"}</button>}
           {lastAuto && !ratioJob.busy && <button className="btn" onClick={useProposal} data-testid="use-proposal" title="Điền số bộ đề xuất vào các ô nhập để chỉnh và so sánh"><Wand2 size={14} />Dùng tỷ lệ đề xuất ({mixText(lastAuto.counts, sizes)})</button>}
-          {err && <span className="text-[13px] text-muted">{err}</span>}
+          <div className="ml-auto flex items-center gap-2 text-[13px] text-muted"><span>Chạy tối đa</span>
+            <Seg size="sm" label="Thời gian chạy" value={budget} options={[{ v: 15, label: "15 giây" }, { v: 30, label: "30 giây" }, { v: 60, label: "1 phút" }, { v: 120, label: "2 phút" }]} onChange={setBudget} /></div>
+          {err && <span className="basis-full text-[13px] text-muted">{err}</span>}
         </div>
       </div>
       {ratioJob.reconnecting && <div className="rounded border border-warn/50 bg-warn-soft p-2 text-[13px] text-warn" role="status">{LOST_TEXT}...</div>}
       {ratioJob.error && <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert">{ratioJob.error}</div>}
       {st && (st.status === "error" || st.status === "infeasible") && <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert"><b>Không giác được: </b>{st.error}</div>}
       {ratioJob.busy && (
-        <div className="card text-[13px]" data-testid="ratio-busy">
-          <div className="p-3">
+        <div className="space-y-2" data-testid="ratio-busy" role="status">
+          <Progress value={st?.progress ?? 0} label="Tiến độ giác" indeterminate={st?.status === "queued"} />
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-[13px]">
             {st?.status === "queued" ? <span data-testid="queue-note"><b>Đang xếp hàng:</b> còn {st.ahead ?? 0} lượt tính chạy trước. Máy chủ chỉ tính một lượt một lúc để mỗi lượt dùng hết sức máy.</span>
-              : <>{st?.phase || "Đang gửi yêu cầu..."} ({Math.round((st?.progress ?? 0) * 100)}%, {Math.round(st?.elapsed_s ?? 0)} giây){live && <span className="num ml-2 text-muted">Sơ đồ tốt nhất hiện có: {mixText(live.counts, sizes)}, dài {fmt(live.length_mm / 1000)} m, hiệu suất {fmt(live.efficiency)}%</span>}</>}
+              : <><span><b>{st?.phase || "Đang gửi yêu cầu..."}</b> <span className="num text-muted">{Math.round((st?.progress ?? 0) * 100)}% · {Math.round(st?.elapsed_s ?? 0)} / {budget} giây</span></span>
+                {live && <span className="num text-muted">Sơ đồ tốt nhất hiện có: {mixText(live.counts, sizes)}, dài <b className="text-fg">{fmt(live.length_mm / 1000)} m</b>, hiệu suất <b className="text-fg">{fmt(live.efficiency)}%</b></span>}</>}
           </div>
-          {live && input && <MarkerViewer className="h-[260px] border-x-0 border-b-0" placements={live.placements} W={input.W} length={live.length_mm} colorBy={colorBy} labels={false} compact fitKey={"live" + st?.job_id} />}
+          {live && input && <div className="overflow-hidden rounded-md shadow-[var(--shadow-card)]"><MarkerViewer className="h-[clamp(240px,40vh,460px)] border-0" placements={live.placements} W={input.W} length={live.length_mm} colorBy={colorBy} labels={false} compact presentation fitKey={"live" + st?.job_id} /></div>}
         </div>)}
       {cur && cur.mixes && cur.mixes.length > 0 && input && (
         <div className="card p-4" data-testid="mix-table">

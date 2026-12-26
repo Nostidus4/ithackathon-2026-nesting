@@ -31,7 +31,7 @@ function useIndicator(active: string, deps: unknown[]) {
   useEffect(() => { const el = box.current; if (!el || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(measure); ro.observe(el); return () => ro.disconnect(); }, [measure]);
   return { box, st };
 }
-export function Segmented<T extends string | number>({ value, options, onChange, size = "md", label }: { value: T; options: { v: T; label: ReactNode; title?: string; disabled?: boolean }[]; onChange: (v: T) => void; size?: "sm" | "md"; label?: string }) {
+export function Segmented<T extends string | number>({ value, options, onChange, size = "md", label, className }: { className?: string; value: T; options: { v: T; label: ReactNode; title?: string; disabled?: boolean }[]; onChange: (v: T) => void; size?: "sm" | "md"; label?: string }) {
   const { box, st } = useIndicator(String(value), [options.length]);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return; e.preventDefault();
@@ -39,7 +39,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
     requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[data-active="true"]')?.focus());
   };
   return (
-    <div ref={box} className={clsx("seg", size === "sm" && "seg-sm")} role="group" aria-label={label} onKeyDown={onKey}>
+    <div ref={box} className={clsx("seg", size === "sm" && "seg-sm", className)} role="group" aria-label={label} onKeyDown={onKey}>
       <span aria-hidden className="seg-ind" data-ready={st.ready} style={{ transform: `translateX(${st.x}px) scaleX(${st.w / 100})`, opacity: st.w ? 1 : 0 }} />
       {options.map((o) => <button key={String(o.v)} type="button" title={o.title} disabled={o.disabled} onClick={() => onChange(o.v)} aria-pressed={o.v === value} data-active={o.v === value} tabIndex={o.v === value ? 0 : -1}>{o.label}</button>)}
     </div>
@@ -177,7 +177,7 @@ export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]); const seq = useRef(0);
   const dismiss = useCallback((id: number) => { setItems((a) => a.map((t) => (t.id === id ? { ...t, leaving: true } : t))); setTimeout(() => setItems((a) => a.filter((t) => t.id !== id)), 220); }, []);
-  const push = useCallback((msg: ReactNode, kind: ToastItem["kind"] = "info") => { const id = ++seq.current; setItems((a) => [...a.slice(-3), { id, msg, kind }]); setTimeout(() => dismiss(id), kind === "bad" ? 7000 : 4000); }, [dismiss]);
+  const push = useCallback((msg: ReactNode, kind: ToastItem["kind"] = "info") => { const id = ++seq.current; setItems((a) => [...a.slice(-3), { id, msg, kind }]); setTimeout(() => dismiss(id), kind === "bad" ? 7000 : 3200); }, [dismiss]);
   return (
     <ToastCtx.Provider value={push}>{children}
       {createPortal(<div className="toasts no-print" role="status" aria-live="polite">{items.map((t) => (
@@ -189,8 +189,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function Section({ title, children, aside, id, attrs }: { title: string; children: ReactNode; aside?: ReactNode; id?: string; attrs?: Record<string, string> }) {
   return (
-    <section id={id} {...attrs} className="border-b border-line px-4 py-4">
-      <div className="mb-2 flex min-h-[20px] items-center justify-between"><h3 className="h-sec">{title}</h3>{aside}</div>
+    <section id={id} {...attrs} className="border-b border-line px-4 py-3">
+      <div className="mb-1.5 flex min-h-[20px] items-center justify-between"><h3 className="h-sec">{title}</h3>{aside}</div>
       {children}
     </section>
   );
@@ -209,3 +209,6 @@ const PAT: Record<string, string> = {
 export function SizeSwatch({ size, className }: { size: string; className?: string }) {
   return <span aria-hidden className={clsx("mr-1 inline-block h-3 w-3 border border-ink/50 align-[-1px]", className)} style={{ backgroundColor: sizeColor(size), backgroundImage: PAT[sizePattern(size)] }} />;
 }
+
+/** Plan names like "Bản chỉnh tay từ P1" read better as "Phương án 1". */
+export const plainName = (n: string) => n.replace(/\bP(\d+)\b/g, "Phương án $1");

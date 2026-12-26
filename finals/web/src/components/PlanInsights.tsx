@@ -7,13 +7,14 @@ import { produced, sum } from "../metrics";
 import type { Plan } from "../types";
 import { AnimatedNumber, Disclosure, fmt, fmtInt } from "./ui";
 import { Hero } from "./Hero";
+import { planLabel } from "../planLabel";
 import { MarkerViewer } from "./MarkerViewer";
 import "./insights.css";
-import { minOf } from "../safe";
+import { maxOf, minOf } from "../safe";
 
 /** The answer as a statement: efficiency and fabric on the dark panel, the marker drawing at full width right under it. */
 export function PlanHero({plan}: {plan: Plan}) {
-  const { input, validating, validateError } = useApp(); const [position, setPosition] = useState(0);
+  const { input, validating, validateError, plans } = useApp(); const [position, setPosition] = useState(0);
   useEffect(() => { setPosition(0); }, [plan.id]);
   if (!input) return null;
   const m = plan.metrics; const sizes = sizesOf(input); const made = produced(plan.markers, sizes);
@@ -23,7 +24,7 @@ export function PlanHero({plan}: {plan: Plan}) {
   const index = position < plan.markers.length ? position : 0; const marker = plan.markers[index];
   const status = validating.has(plan.id) ? <span>Đang kiểm tra…</span> : validateError ? <span>Chưa xác minh</span> :
     plan.validation.ok ? <b className="inline-flex items-center gap-1 hero-ok"><ShieldCheck size={15}/>Hợp lệ</b> : <b className="inline-flex items-center gap-1 hero-bad"><TriangleAlert size={15}/>{plan.validation.errors.length} lỗi</b>;
-  return <Hero testid="plan-hero" label={<>Hiệu suất sử dụng vải · {plan.name}</>}
+  return <Hero testid="plan-hero" label={<>Hiệu suất sử dụng vải · {planLabel(plan, plans)}</>}
     figure={<AnimatedNumber value={m.efficiency} decimals={2} suffix="%" />}
     stats={[
       { label: "Tổng vải", value: <><AnimatedNumber value={m.total_fabric_m} decimals={2} /><small>m</small></> },
@@ -57,20 +58,27 @@ export function PlanInsights({plan}: {plan: Plan}) {
   const minimum = minOf(plans.map(p => p.metrics.total_fabric_m));
   let shown = plans.slice(0, 3); if (!shown.some(p => p.id === plan.id)) shown = [...shown.slice(0, 2), plan];
   const rest = plans.filter(p => !shown.some(q => q.id === p.id));
+  const effSpread = maxOf(plans.map(p => p.metrics.efficiency)) - minOf(plans.map(p => p.metrics.efficiency));
+  const fabSpread = maxOf(plans.map(p => p.metrics.total_fabric_m)) - minimum;
+  const longestOf = (p: Plan) => Math.max(maxOf(p.markers.map(m => m.length_mm)), 0) / 1000;
+  const same = plans.length > 1 && fabSpread / Math.max(minimum, 1) < 0.01;
+  const join = (f: (p: Plan) => string) => shown.map(f).join(" / ");
+  const diffs = [`số sơ đồ (${join(p => String(p.metrics.n_markers))})`, `số bàn trải (${join(p => String(p.metrics.n_spreads))})`, `sơ đồ dài nhất (${join(p => fmt(longestOf(p)))} m)`];
   const extra = (p: Plan) => { const d = p.metrics.total_fabric_m - minimum; return d < .005 ? "Ít vải nhất" : "+" + fmt(d) + " m vải"; };
   return <section aria-label="Chọn phương án" data-testid="plan-picker">
     <div className="picker-head"><h3>Phương án</h3><span>{plans.length} phương án, chọn một để xem sơ đồ</span></div>
+    {same && <p className="picker-note" data-testid="plans-close">Các phương án gần như bằng nhau: hiệu suất chỉ chênh {fmt(effSpread)} điểm phần trăm, vải chênh {fmt(fabSpread)} m (dưới 1%). Điểm khác nhau thật là {diffs.join("; ")}.</p>}
     <div className="picker-row">
       {shown.map(p => <button key={p.id} className="pick" aria-pressed={plan.id === p.id} data-testid="plan-pick" onClick={() => setSelectedId(p.id)}>
-        <span className="pick-name"><span className="truncate">{p.name}</span>{p.recommended && <span className="pick-tag">Đề xuất</span>}</span>
+        <span className="pick-name"><span className="truncate">{planLabel(p, plans)}</span>{p.recommended && <span className="pick-tag">Đề xuất</span>}</span>
         <span className="pick-eff"><AnimatedNumber value={p.metrics.efficiency} decimals={2} /><small>%</small></span>
         <small className="line">{fmt(p.metrics.total_fabric_m)} m · {extra(p)}</small>
-        <small className="line">{p.metrics.n_markers} sơ đồ · {p.metrics.n_spreads} bàn trải{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</small>
+        <small className="line">{p.metrics.n_markers} sơ đồ · {p.metrics.n_spreads} bàn trải · dài nhất {fmt(longestOf(p))} m{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</small>
       </button>)}
     </div>
     {rest.length > 0 && <div className="picker-more"><Disclosure title={`Xem thêm ${rest.length} phương án`}>
       <div className="pb-1 pt-1">{rest.map(p => <button key={p.id} className="row" aria-pressed={plan.id === p.id} onClick={() => setSelectedId(p.id)}>
-        <span className="truncate">{p.name}{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</span><span>{fmt(p.metrics.efficiency)}%</span><span>{extra(p)}</span></button>)}</div>
+        <span className="truncate">{planLabel(p, plans)}{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</span><span>{fmt(p.metrics.efficiency)}%</span><span>{extra(p)}</span></button>)}</div>
     </Disclosure></div>}
   </section>;
 }
