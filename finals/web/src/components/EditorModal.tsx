@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, History, Keyboard, Loader2, Lock, Redo2, RotateCw, Sparkles, Trash2, Undo2, Unlock, X, Plus } from "lucide-react";
-import clsx from "clsx";
+import { AlertTriangle, Check, PanelRight, X, Plus } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useApp } from "../store";
 import { useGrow } from "./grow";
@@ -9,14 +8,16 @@ import { bbox, bboxCenter, conflictsFromPairs, outsideSet, overlapPairs, rot180,
 import { markerLength, setStatus, withMarker } from "../metrics";
 import { area } from "../geometry";
 import { MarkerViewer } from "./MarkerViewer";
-import { AnimatedNumber, Badge, Modal, Seg, fmt, useToast } from "./ui";
+import { AnimatedNumber, Badge, Modal, useToast } from "./ui";
 import { dbApi } from "../dbApi";
 import { useJob } from "../jobs";
 import { noDot } from "../errors";
 import { maxOf, minOf } from "../safe";
+import type { Item, Snap } from "./editor/types";
+import { snapDelta as snapDeltaFor } from "./editor/snap";
+import { EditorToolbar } from "./editor/EditorToolbar";
+import { EditorSide } from "./editor/EditorSide";
 
-interface Item { uid: number; p: Placement; locked: boolean }
-interface Snap { items: Item[]; removed: Item[] }
 
 export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Plan; markerIdx: number; onClose: () => void }) {
   const grow = useGrow<HTMLDivElement>(); const onClose = () => grow.close(onCloseNow);
@@ -26,7 +27,7 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
   const initial = useRef<Snap>({ items: marker.placements.map((p, i) => ({ uid: i, p, locked: false })), removed: [] });
   const [cur, setCur] = useState<Snap>(initial.current);
   const hist = useRef<{ snap: Snap; label: string }[]>([{ snap: initial.current, label: "Kết quả ban đầu" }]); const [hi, setHi] = useState(0); const hiRef = useRef(0); hiRef.current = hi;
-  const [glide, setGlide] = useState(false); const glideT = useRef(0); const [help, setHelp] = useState(false); const [guides, setGuides] = useState<{ x?: number; y?: number }[]>([]);
+  const [glide, setGlide] = useState(false); const glideT = useRef(0); const [help, setHelp] = useState(false); const [panel, setPanel] = useState(false); const [guides, setGuides] = useState<{ x?: number; y?: number }[]>([]);
   const withGlide = () => { setGlide(true); window.clearTimeout(glideT.current); glideT.current = window.setTimeout(() => setGlide(false), 1200); };
   const [sel, setSel] = useState<Set<number>>(new Set()); const [colorBy, setColorBy] = useState<"size" | "set">("size");
   const [labels, setLabels] = useState(true); const [whole, setWhole] = useState(settings.mode === "per_set"); const [snap, setSnap] = useState(true);
@@ -58,34 +59,11 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
 
   // live metrics
   const len = markerLength(pls); const areaSum = useMemo(() => pls.reduce((s, p) => s + area(p.vertices), 0), [pls]);
-  // the viewer gets the height its marker needs at the current width (a long marker is a wide strip), the rest goes to the notes below it
-  const colRef = useRef<HTMLDivElement>(null); const [colH, setColH] = useState(700);
-  useEffect(() => { const el = colRef.current; if (!el) return; const ro = new ResizeObserver(() => { setColH(el.clientHeight); }); ro.observe(el); return () => ro.disconnect(); }, []);
-  const vh = Math.round(Math.max(260, colH - 190));
   const eff = len > 0 ? (areaSum / (len * W)) * 100 : 0;
   const layers = marker.spreads.reduce((a, b) => a + b, 0); const dLen = len - algo.length_mm; const dEff = eff - algo.efficiency; const dFab = (dLen * layers) / 1000;
-  const sgn = (v: number, d: number) => (v > 0 ? "+" : "") + fmt(v, d);
 
   // --- drag ---
-  const snapDelta = (dx: number, dy: number, scale: number): { d: [number, number]; g: { x?: number; y?: number }[] } => {
-    if (!snap || dragSel.size === 0) return { d: [dx, dy], g: [] };
-    const th = 8 / scale; let sb: BBox | null = null;
-    for (const i of dragSel) { const b = boxes[i]; sb = sb ? { x0: Math.min(sb.x0, b.x0), y0: Math.min(sb.y0, b.y0), x1: Math.max(sb.x1, b.x1), y1: Math.max(sb.y1, b.y1) } : { ...b }; }
-    if (!sb) return { d: [dx, dy], g: [] };
-    const m = { x0: sb.x0 + dx, x1: sb.x1 + dx, y0: sb.y0 + dy, y1: sb.y1 + dy };
-    let bx = th, by = th, rx = dx, ry = dy; let gx: number | undefined, gy: number | undefined;
-    const tryX = (d: number, line: number) => { if (Math.abs(d) < Math.abs(bx)) { bx = d; rx = dx + d; gx = line; } };
-    const tryY = (d: number, line: number) => { if (Math.abs(d) < Math.abs(by)) { by = d; ry = dy + d; gy = line; } };
-    tryX(-m.x0, 0); tryY(-m.y0, 0); tryY(W - m.y1, W);
-    for (let i = 0; i < boxes.length; i++) {
-      if (dragSel.has(i)) continue; const o = boxes[i];
-      if (o.y1 > m.y0 - th && o.y0 < m.y1 + th) { tryX(o.x1 - m.x0, o.x1); tryX(o.x0 - m.x1, o.x0); tryX(o.x0 - m.x0, o.x0); tryX(o.x1 - m.x1, o.x1); }
-      if (o.x1 > m.x0 - th && o.x0 < m.x1 + th) { tryY(o.y1 - m.y0, o.y1); tryY(o.y0 - m.y1, o.y0); tryY(o.y0 - m.y0, o.y0); tryY(o.y1 - m.y1, o.y1); }
-    }
-    const okx = Math.abs(bx) < th, oky = Math.abs(by) < th; const g: { x?: number; y?: number }[] = [];
-    if (okx && gx !== undefined) g.push({ x: gx }); if (oky && gy !== undefined) g.push({ y: gy });
-    return { d: [okx ? rx : dx, oky ? ry : dy], g };
-  };
+  const snapDelta = (dx: number, dy: number, scale: number) => snapDeltaFor(boxes, dragSel, W, snap, dx, dy, scale);
   const onDragMove = (dx: number, dy: number, scale: number) => {
     const { d: [sx, sy], g } = snapDelta(dx, dy, scale); setGuides(g);
     if (!dragBase.current) { dragBase.current = { pairs: conf.pairs.filter(([a, b]) => !dragSel.has(a) && !dragSel.has(b)) }; }
@@ -201,31 +179,17 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
         {dirty && <Badge kind="warn">Có thay đổi chưa lưu</Badge>}
         {dirty && valid && Math.abs(dFab) > 0.0005 && <Badge kind={dFab < 0 ? "good" : "bad"}><span data-testid="saved-chip">{dFab < 0 ? "Tiết kiệm " : "Tốn thêm "}<AnimatedNumber value={Math.abs(dFab) * 100} decimals={0} duration={500} /> cm vải cả đơn</span></Badge>}
         <div className="ml-auto flex gap-2">
-          <button className="btn whitespace-nowrap" onClick={cancel}><X size={14} />Đóng không lưu</button>
-          <button className="btn btn-primary whitespace-nowrap" onClick={save} disabled={!dirty || !!blockReason} title={blockReason ?? undefined} data-testid="save-edit"><Check size={14} />Lưu và kiểm tra lại</button>
+          <button className="btn whitespace-nowrap lg:hidden" onClick={() => setPanel(true)}><PanelRight size={14} />Thông tin</button>
+          <button className="btn whitespace-nowrap" onClick={cancel} aria-label="Đóng không lưu"><X size={14} /><span className="hidden sm:inline">Đóng không lưu</span></button>
+          <button className="btn btn-primary whitespace-nowrap" onClick={save} disabled={!dirty || !!blockReason} title={blockReason ?? undefined} data-testid="save-edit"><Check size={14} />Lưu<span className="hidden sm:inline"> và kiểm tra lại</span></button>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-white px-4 py-1.5">
-        <div className="flex gap-1">
-          <button className="btn btn-sm" onClick={undo} disabled={hi === 0} title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác"><Undo2 size={14} /><span className="hidden min-[1700px]:inline">Hoàn tác</span></button>
-          <button className="btn btn-sm" onClick={redo} disabled={hi >= hist.current.length - 1} title="Làm lại (Ctrl+Shift+Z)" aria-label="Làm lại"><Redo2 size={14} /><span className="hidden min-[1700px]:inline">Làm lại</span></button>
-        </div>
-        <div className="h-5 w-px bg-line" />
-        <button className="btn btn-sm" onClick={doRotate} disabled={!canRotate} title={settings.mode === "one_way" ? "Chế độ Tất cả 1 chiều không cho xoay" : settings.mode === "per_set" ? "Xoay 180° cả bộ (R)" : "Xoay 180° (R)"} data-testid="rotate"><RotateCw size={14} />{settings.mode === "per_set" ? "Xoay 180° cả bộ" : "Xoay 180°"}</button>
-        <button className="btn btn-sm" onClick={() => doLock(true)} disabled={!selItems.length || selItems.every((i) => i.locked)} data-testid="lock" title="Khóa chi tiết đang chọn" aria-label="Khóa"><Lock size={14} /><span className="hidden min-[1700px]:inline">Khóa</span></button>
-        <button className="btn btn-sm" onClick={() => doLock(false)} disabled={!selItems.some((i) => i.locked)} title="Mở khóa" aria-label="Mở khóa"><Unlock size={14} /><span className="hidden min-[1700px]:inline">Mở khóa</span></button>
-        <button className="btn btn-sm btn-danger" onClick={doDelete} disabled={!selItems.length} data-testid="delete"><Trash2 size={14} />Xóa chi tiết</button>
-        <div className="h-5 w-px bg-line" />
-        <label className="flex items-center gap-1 text-[12.5px]"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />Chọn cả bộ</label>
-        <label className="flex items-center gap-1 text-[12.5px]"><input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />Bắt dính mép</label>
-        <Seg size="sm" value={colorBy} options={[{ v: "size", label: "Màu theo cỡ" }, { v: "set", label: "Màu theo bộ" }]} onChange={setColorBy} />
-        <button className={clsx("btn btn-sm", labels && "btn-on")} onClick={() => setLabels(!labels)} aria-pressed={labels}>Nhãn</button>
-        <button className="btn btn-sm" onClick={() => setHelp(true)} title="Phím tắt (?)" aria-label="Phím tắt"><Keyboard size={14} /><span className="hidden min-[1700px]:inline">Phím tắt</span></button>
-        <div className="ml-auto flex gap-1.5">
-          <button className="btn btn-sm" onClick={revert} data-testid="revert" title="Về kết quả của thuật toán">Về bản thuật toán</button>
-          <button className="btn btn-sm btn-primary" onClick={doRenest} disabled={renest.busy || !!blockReason} title={blockReason ?? undefined} data-testid="renest">{renest.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}Tự giác lại phần còn lại</button>
-        </div>
-      </div>
+      <EditorToolbar canUndo={hi > 0} canRedo={hi < hist.current.length - 1} undo={undo} redo={redo}
+        canRotate={canRotate} rotateLabel={settings.mode === "per_set" ? "Xoay 180° cả bộ" : "Xoay 180°"}
+        rotateTitle={settings.mode === "one_way" ? "Chế độ Tất cả 1 chiều không cho xoay" : settings.mode === "per_set" ? "Xoay 180° cả bộ (R)" : "Xoay 180° (R)"} doRotate={doRotate}
+        hasSel={selItems.length > 0} canLock={selItems.length > 0 && !selItems.every((i) => i.locked)} canUnlock={selItems.some((i) => i.locked)} doLock={doLock} doDelete={doDelete}
+        whole={whole} setWhole={setWhole} snap={snap} setSnap={setSnap} colorBy={colorBy} setColorBy={setColorBy} labels={labels} setLabels={setLabels}
+        openHelp={() => setHelp(true)} revert={revert} doRenest={doRenest} renestBusy={renest.busy} blockReason={blockReason} />
       {vanished.length > 0 && (
         <div className="border-b border-bad/40 bg-bad-soft px-4 py-1.5 text-[13px] text-bad" role="alert" data-testid="vanished-banner">
           <div className="flex flex-wrap items-center gap-2 font-semibold"><AlertTriangle size={14} />{blockReason}
@@ -237,86 +201,23 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
           <div className="flex items-center gap-1.5 font-semibold" data-testid="missing-banner"><AlertTriangle size={14} />Bộ còn thiếu chi tiết: {missing.length} bộ chưa đủ. Bấm "Thêm lại" ở danh sách bên phải, hoặc bấm "Tự giác lại phần còn lại" để phần mềm tự đặt chi tiết thiếu.</div>
         </div>)}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div ref={colRef} className="flex min-h-[260px] min-w-0 flex-1 flex-col">
-        <div className="relative shrink-0 p-2" style={{ height: vh }}>
+        <div className="relative min-h-[260px] min-w-0 flex-1 p-2">
           {(msg || renest.error) && (
             <div className="absolute left-12 right-12 top-8 z-20 flex items-start justify-between gap-3 rounded border border-bad/50 bg-bad-soft px-3 py-1.5 text-[13px] text-bad shadow" role="alert" data-testid="editor-msg">
               <span>{msg || renest.error}</span><button className="shrink-0 underline" onClick={() => setMsg(null)}>Ẩn</button></div>)}
-          <MarkerViewer className="h-full" fillHeight={2.8} placements={pls} W={W} length={Math.max(len, 1)} colorBy={colorBy} labels={labels} editable
+          <MarkerViewer className="h-full" fillHeight={3.5} placements={pls} W={W} length={Math.max(len, 1)} colorBy={colorBy} labels={labels} editable
             locked={lockedIdx} selected={dragSel.size && drag ? dragSel : selIdx} overlap={liveOverlap.overlap} outside={liveOverlap.outside}
             dragOffset={drag ? drag.off : null} overlapPairs={liveOverlap.pairs} guides={guides} animateChanges={glide} onSelect={select} onDragMove={(dx, dy, s) => onDragMove(dx, dy, s)} onDragEnd={onDragEnd}
             canDrag={(i) => !items[i].locked} limitLength={plan.suggested.max_length} limitKind={plan.suggested_source.max_length} fitKey={plan.id + marker.marker_id} />
           {renest.busy && (
-            <div className="absolute inset-2 flex items-center justify-center bg-white/60"><div className="card w-[360px] p-4 text-[13px] shadow-lg">
+            <div className="absolute inset-2 flex items-center justify-center bg-white/60"><div className="card w-[360px] max-w-[90%] p-4 text-[13px] shadow-lg">
               <div className="mb-1 font-semibold">{rs?.phase || "Đang gửi yêu cầu..."}</div>
               <div className="h-1.5 w-full overflow-hidden rounded bg-line"><div className="h-full bg-accent transition-all" style={{ width: `${Math.round((rs?.progress || 0) * 100)}%` }} /></div>
               <button className="btn btn-sm mt-3" onClick={() => renest.stop()}>Dừng</button></div></div>)}
         </div>
-        <div className="grid min-h-0 flex-1 gap-x-6 gap-y-3 overflow-auto border-t border-line bg-white px-4 py-3 text-[13px] md:grid-cols-3" data-testid="editor-strip">
-          <div>
-            <div className="h-sec mb-1">Đang chọn</div>
-            {selItems.length === 0 ? <div className="text-muted">Bấm vào chi tiết để chọn. Shift + bấm để chọn thêm. Kéo để di chuyển.</div> : one ? (
-              <div>{one.p.piece_id} <span className="text-muted">cỡ {one.p.size}, bộ {one.p.set_id}, góc {one.p.rotation ?? 0}°</span> {one.locked && <Badge kind="neutral">đã khóa</Badge>}</div>
-            ) : <div>{selItems.length} chi tiết</div>}
-          </div>
-          <div>
-            <div className="h-sec mb-1">Lưu thành bản riêng</div>
-            <input className="field mb-1" value={vName} onChange={(e) => setVName(e.target.value)} maxLength={60} placeholder="Tên bản lưu (không bắt buộc)" aria-label="Tên bản lưu" data-testid="version-name" />
-            <input className="field" value={vNote} onChange={(e) => setVNote(e.target.value)} maxLength={200} placeholder="Ghi chú, ví dụ: dời tay 3 chi tiết" aria-label="Ghi chú bản lưu" data-testid="version-note" />
-            <div className="mt-0.5 text-[11.5px] text-muted">Khi bấm Lưu, bản này cũng được lưu lên máy chủ và kiểm tra độc lập.</div>
-          </div>
-          <div data-testid="history">
-            <div className="h-sec mb-1 flex items-center gap-1"><History size={13} />Lịch sử chỉnh sửa</div>
-            <ol className="max-h-40 space-y-0.5 overflow-auto">
-              {hist.current.map((h, i) => <li key={i}><button className={clsx("flex w-full items-center gap-2 rounded px-1.5 py-0.5 text-left text-[12.5px] hover:bg-surface2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent", i === hi ? "bg-accent-soft font-semibold text-accent" : i > hi ? "text-muted line-through decoration-line-strong" : "")} onClick={() => goto(i)} aria-current={i === hi}><span className="num w-5 text-right text-muted">{i}</span>{h.label}</button></li>)}
-            </ol>
-          </div>
-        </div>
-        </div>
-        <aside className="scroll-thin max-h-[42vh] w-full shrink-0 space-y-3 overflow-auto border-t border-line bg-white p-3 text-[13px] lg:max-h-none lg:w-[310px] lg:border-l lg:border-t-0">
-          <div>
-            <div className="h-sec mb-1">Trạng thái sơ đồ (tính tại máy)</div>
-            <dl className="num grid grid-cols-2 gap-x-3 gap-y-0.5">
-              <dt className="text-muted">Chiều dài</dt><dd className="text-right font-semibold"><AnimatedNumber value={len / 1000} decimals={2} duration={450} /> m</dd>
-              <dt className="text-muted">Hiệu suất</dt><dd className="text-right font-semibold"><AnimatedNumber value={eff} decimals={2} duration={450} />%</dd>
-              <dt className="text-muted">Chi tiết</dt><dd className="text-right">{items.length}</dd>
-              <dt className="text-muted">Chồng lấn</dt><dd className={clsx("text-right font-semibold", overlapCount ? "text-bad" : "text-good")}>{overlapCount ? `${overlapCount} chi tiết` : "Không"}</dd>
-              <dt className="text-muted">Ngoài vải</dt><dd className={clsx("text-right font-semibold", outsideCount ? "text-bad" : "text-good")}>{outsideCount ? `${outsideCount} chi tiết` : "Không"}</dd>
-              <dt className="text-muted">Đã khóa</dt><dd className="text-right">{lockedIdx.size}</dd>
-            </dl>
-          </div>
-          <div data-testid="delta">
-            <div className="h-sec mb-1">So với kết quả thuật toán</div>
-            {!valid ? <div className="text-[12.5px] text-muted" data-testid="delta-na">Chưa so sánh được vì {problems.join(", ")}. Sơ đồ chỉ được tính là tiết kiệm khi hợp lệ và đủ bộ.</div> : <>
-            <dl className="num grid grid-cols-2 gap-x-3 gap-y-0.5">
-              <dt className="text-muted">Dài thuật toán</dt><dd className="text-right">{fmt(algo.length_mm / 1000, 3)} m</dd>
-              <dt className="text-muted">Chênh chiều dài</dt><dd className={clsx("text-right font-semibold", dLen > 0.5 ? "text-bad" : dLen < -0.5 ? "text-good" : "")}>{sgn(dLen, 1)} mm</dd>
-              <dt className="text-muted">Chênh hiệu suất</dt><dd className={clsx("text-right font-semibold", dEff < -0.005 ? "text-bad" : dEff > 0.005 ? "text-good" : "")}>{sgn(dEff, 2)} điểm %</dd>
-              <dt className="text-muted">Vải toàn đơn ({layers} lớp)</dt><dd className={clsx("text-right font-semibold", dFab > 0.0005 ? "text-bad" : dFab < -0.0005 ? "text-good" : "")} data-testid="delta-fabric">{dFab > 0.0005 ? "+" : ""}<AnimatedNumber value={dFab} decimals={3} duration={500} /> m</dd>
-            </dl>
-            <div className="mt-0.5 text-[11.5px] text-muted">{dFab > 0.0005 ? "Chỉnh tay đang tốn thêm vải." : dFab < -0.0005 ? "Chỉnh tay đang tiết kiệm vải." : "Bằng kết quả thuật toán."}</div></>}
-          </div>
-          <div data-testid="missing-list">
-            <div className="h-sec mb-1">Kiểm tra đủ bộ</div>
-            {missing.length === 0 && vanished.length === 0 && items.length > 0 ? <div className="flex items-center gap-1 text-good"><Check size={14} />Mọi bộ đều đủ chi tiết.</div> : missing.length === 0 ? <div className="text-bad">{items.length === 0 ? "Đã xóa hết chi tiết." : "Có bộ đã bị xóa hết chi tiết, xem phần cảnh báo phía trên."}</div> : (
-              <ul className="space-y-1.5">
-                {missing.map((s) => (
-                  <li key={s.set_id} className="rounded border border-bad/40 bg-bad-soft p-1.5 text-bad">
-                    <b>Bộ {s.set_id} (cỡ {s.size})</b> còn thiếu: {s.missing.map((m) => `${m.piece_id} (${m.need - m.have})`).join(", ")}
-                    {s.extra.length > 0 && <div>Thừa: {s.extra.map((m) => m.piece_id).join(", ")}</div>}
-                    <div className="mt-1 flex flex-wrap gap-1">{cur.removed.filter((r) => r.p.set_id === s.set_id).map((r) => <button key={r.uid} className="btn btn-sm !border-bad/50 !text-bad" onClick={() => restore([r.uid])}><Plus size={12} />{r.p.piece_id}</button>)}</div>
-                  </li>))}
-              </ul>)}
-          </div>
-          {removedGroups.length > 0 && (
-            <div>
-              <div className="h-sec mb-1">Chi tiết đã xóa</div>
-              <ul className="space-y-1">{removedGroups.map(([sid, g]) => (
-                <li key={sid} className="flex items-center justify-between gap-2 rounded border border-line p-1.5"><span>Bộ {sid}: {g.map((x) => x.p.piece_id).join(", ")}</span>
-                  <button className="btn btn-sm shrink-0" onClick={() => restore(g.map((x) => x.uid))} data-testid="restore"><Plus size={12} />Thêm lại</button></li>))}</ul>
-            </div>)}
-          <div className="text-[12px] text-muted">Bấm <kbd className="rounded border border-line-strong bg-white px-1">?</kbd> để xem phím tắt. Phần chồng lấn được tô đỏ ngay khi kéo.</div>
-        </aside>
+        <EditorSide open={panel} onClose={() => setPanel(false)} selItems={selItems} one={one} len={len} eff={eff} itemCount={items.length} overlapCount={overlapCount} outsideCount={outsideCount} lockedCount={lockedIdx.size}
+          valid={valid} problems={problems} algoLen={algo.length_mm} dLen={dLen} dEff={dEff} dFab={dFab} layers={layers} vanishedCount={vanished.length} missing={missing} removed={cur.removed} removedGroups={removedGroups} restore={restore}
+          vName={vName} setVName={setVName} vNote={vNote} setVNote={setVNote} history={hist.current} hi={hi} goto={goto} />
       </div>
       {help && (
         <Modal title="Phím tắt khi chỉnh tay" onClose={() => setHelp(false)} footer={<button className="btn btn-primary" onClick={() => setHelp(false)}>Đã rõ</button>}>
