@@ -1,0 +1,2 @@
+*.sh text eol=lf
+finals/tests/fake_engine.py text eol=lf

@@ -152,6 +152,19 @@ def test_resume_skips_only_what_is_really_the_same():
     assert len(F.pending(js, rs[:1] + [{**rs[1], "pair": "other"}] + rs[2:])) == 1      # halves from two containers are not a pair
 
 
+def test_local_run_completes_a_started_pair(monkeypatch):
+    js = [{**j, "code": F.code_hash()} for j in jobs()[:1]]; ran = []
+    monkeypatch.setattr(F, "spawn", lambda path, job, name, cfg: ran.append(name) or {"status": "ok", "wall_s": 300.0})
+    first = next(F.local(js))[0]; assert ran == ["base"] and F.pending(js, [first])                 # interrupted after one run of 300 s
+    (second,), = F.local(js, [first]); assert ran == ["base", "chain"] and second["pair"] == first["pair"] and second["position"] == 1 and second["resumed"] and not first["resumed"]
+    assert not F.pending(js, [first, second]) and len(list(F.local(js, [{**first, "code": "old"}]))) == 2      # rows of other code do not count
+
+
+def test_interrupted_row_by_row_run_keeps_its_rows(tmp_path):
+    def run(js): yield [{**row("9968", 0, "base"), **F.tags(js[0], "base")}]; yield RuntimeError("gone")
+    F.drive(args(tmp_path, "--names", "9968", "--seeds", "0"), run, 8, "m"); assert [(r["cfg"], r["status"]) for r in F.read_rows(tmp_path / "out" / "r.jsonl")] == [("base", "ok"), ("chain", "lost")]
+
+
 def test_rotation_gives_each_configuration_both_positions():
     first = [list(j["cfgs"])[j["rotate"] % 2] for j in jobs()]; assert first == ["base", "chain", "chain", "base"]
 
@@ -235,6 +248,7 @@ def test_unknown_keys(tmp_path, monkeypatch):
     assert F.unknown_keys({"x": {"a": 1, "b": 1}}) == ["b"]      # a default that nothing reads
     (tmp_path / "server" / "kinds" / "plan.py").write_text("    from ..pool import pooled_run\n"); assert F.unknown_keys({"x": {"a": 1}}) == ["(missing file pool.py)"]
     (tmp_path / "server" / "kinds" / "plan.py").write_text("    if x: from ..other import run\n"); assert F.unknown_keys({"x": {"a": 1}}) == ["(missing file other.py)"]
+    (tmp_path / "server" / "kinds" / "plan.py").write_text("    if x: from .. import planner, ahead; ahead.run()\n"); assert F.unknown_keys({"x": {"a": 1}}) == ["(missing file ahead.py)"]
 
 
 def test_plain_and_price():

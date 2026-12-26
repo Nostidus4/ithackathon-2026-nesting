@@ -98,6 +98,8 @@ def spawn(path, job, name, cfg):
     except subprocess.TimeoutExpired:
         os.killpg(p.pid, signal.SIGKILL) if os.name == "posix" else p.kill()          # its engine processes as well
         text, _ = p.communicate(); status = "timeout"
+    except BaseException:                                     # Ctrl+C or a closed window: the run has its own session and would go on using the cores
+        os.killpg(p.pid, signal.SIGKILL) if os.name == "posix" else p.kill(); raise
     if status == "crash" and p.returncode == 0 and out.exists(): return json.loads(out.read_text(encoding="utf-8"))
     return {"status": status, "valid": False, "error": f"exit code {p.returncode}: {text[-1500:]}", "wall_s": round(time.time() - t0, 1)}
 
@@ -108,16 +110,23 @@ def tags(job, name): return {**{k: job[k] for k in KEY if k in job}, "commit": j
 def job_id(job): return sha("".join(dump(key(tags(job, c))) for c in job["cfgs"]).encode())
 
 
-def pair(job, keep=lambda row: None):
-    """All configurations of one (order, seed) on this machine. Returns one row per configuration; keep(row) gets each one as soon as it is finished."""
+def arms(job, have=()):
+    """All configurations of one (order, seed) on this machine, one row at a time. have: finished rows of an interrupted pair on this same machine; only the rest runs."""
     if code_hash() != job["code"]: raise RuntimeError("the code changed between planning the job and running it")
-    names = list(job["cfgs"]); k = job["rotate"] % len(names); pid = uuid.uuid4().hex[:12]; rows = []
+    names = list(job["cfgs"]); k = job["rotate"] % len(names); pid = have[-1]["pair"] if have else uuid.uuid4().hex[:12]; got = {r["cfg"] for r in have if r["pair"] == pid}
     cpu = next((l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "") if os.path.exists("/proc/cpuinfo") else ""
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "order.json"; path.write_text(json.dumps(job["raw"]), encoding="utf-8")
         for pos, name in enumerate(names[k:] + names[:k]):
-            r = {**spawn(path, job, name, job["cfgs"][name]), **tags(job, name), "pair": pid, "position": pos, "cpu": cpu, "container": os.environ.get("MODAL_TASK_ID", "")}
-            r.update(over_budget_s=round(r["wall_s"] - r["budget"], 3), overtime=overtime(r)); r["failed"] = r["status"] != "ok" or r["overtime"]; rows.append(r); keep(r)
+            if name in got: continue
+            r = {**spawn(path, job, name, job["cfgs"][name]), **tags(job, name), "pair": pid, "position": pos, "cpu": cpu, "container": os.environ.get("MODAL_TASK_ID", ""), "resumed": bool(have)}
+            r.update(over_budget_s=round(r["wall_s"] - r["budget"], 3), overtime=overtime(r)); r["failed"] = r["status"] != "ok" or r["overtime"]; yield r
+
+
+def pair(job, keep=lambda row: None):
+    """arms() as a list; keep(row) gets each row as soon as it is finished."""
+    rows = []
+    for r in arms(job): rows.append(r); keep(r)
     return rows
 
 
@@ -224,7 +233,7 @@ def unknown_keys(cfgs):
     """A misspelt or not yet implemented key would silently compare base with base."""
     srcs = {f: f.read_text(encoding="utf-8") for f in (FIN / "server").rglob("*.py")}; src = "\n".join(srcs.values())
     used = lambda k: re.search(rf"""CFG(\[|\.get\()\s*["']{re.escape(k)}["']""", src)       # listed among the defaults is not enough: something must read it
-    lost = {m for f, x in srcs.items() for m in re.findall(r"(?:^|:)\s*from \.\.?(\w+) import", x, re.M) if not any((d / m).is_dir() or (d / f"{m}.py").exists() for d in (f.parent, f.parent.parent))}
+    lost = {m for f, x in srcs.items() for m in [*re.findall(r"(?:^|:)\s*from \.\.?(\w+) import", x, re.M), *(w for l in re.findall(r"(?:^|:)\s*from \.\.? import ([\w ,]+)", x, re.M) for w in re.findall(r"(?:^|,)\s*(\w+)", l))] if not any((d / m).is_dir() or (d / f"{m}.py").exists() for d in (f.parent, f.parent.parent))}
     return sorted({k for c in cfgs.values() for k in c if not used(k)} | {f"(missing file {m}.py)" for m in lost})
 
 
@@ -362,6 +371,8 @@ def activity(rows, cfgs, say):
     for c in cfgs:
         fs = [flat({"jobs": r.get("jobs"), "pooled": int(r.get("pooled", False)), **(r.get("stats") or {})}) for r in latest(rows) if r["cfg"] == c and r.get("stats")]
         if fs: say(f"  {c}: " + ", ".join(f"{k} {np.mean([f[k] for f in fs if k in f]):.4g}" for k in dict.fromkeys(k for f in fs for k in f)))
+        errs = Counter(r["last_err"][:200] for r in latest(rows) if r["cfg"] == c and r.get("last_err") not in (None, "", "None"))
+        for e, n in errs.most_common(3): say(f"    caught inside the search in {n} runs: {e}")
 
 
 # ---- files in the format of the exam
@@ -443,7 +454,7 @@ def drive(a, execute, cores, machine, max_seconds=math.inf, gib=None, parallel=1
         if unknown: raise SystemExit("refused: those keys would have no effect")
         if len(a.cfgs) * child_timeout(a.budget) + 120 > max_seconds: raise SystemExit("refused: a job could exceed the time limit of its container")
         guard(where == "held-out", a.frozen, a.out, f"code={jobs[0]['code']} jobs={len(todo)} seeds={a.seeds} budget={a.budget:g} machine={machine!r} cfgs={dump(a.cfgs)} data={Path(a.data_dir).resolve()} out={Path(a.out).name}")
-        os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True); t0 = time.time(); left = {key(tags(j, "base")): j for j in todo}
+        os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True); t0 = time.time(); left = {key(tags(j, c)): (j, c) for j in todo for c in j["cfgs"]}
         def save(rs):
             text = "".join(json.dumps(r) + "\n" for r in rs)
             with open(a.out, "ab+") as f:
@@ -452,15 +463,18 @@ def drive(a, execute, cores, machine, max_seconds=math.inf, gib=None, parallel=1
         have = {(key(r), r["pair"]) for r in read_rows(a.out)}
         for rs in execute(todo):
             if isinstance(rs, BaseException): print("FAILED JOB", repr(rs)[:1500], flush=True); continue
-            rs = [plain(r) for r in rs]; save([r for r in rs if (key(r), r["pair"]) not in have]); have |= {(key(r), r["pair"]) for r in rs}; left.pop(key(next(r for r in rs if r["cfg"] == "base")), None)
+            rs = [plain(r) for r in rs]; save([r for r in rs if (key(r), r["pair"]) not in have]); have |= {(key(r), r["pair"]) for r in rs}; [left.pop(key(r), None) for r in rs]
             print(f"{time.time() - t0:6.0f} s  {order_id(rs[0])} seed {rs[0]['seed']}: " + ", ".join(f"{r['cfg']} {100 * r['eff']:.2f} %" if r["status"] == "ok" else f"{r['cfg']} {r['status'].upper()}" for r in rs), flush=True)
-        for j in left.values(): save([{**tags(j, c), "status": "lost", "valid": False, "error": "no result from the container", "wall_s": None, "pair": ""} for c in j["cfgs"]])     # not dropped; run again by the next launch
+        done = {k for k, _ in have}; save([{**tags(j, c), "status": "lost", "valid": False, "error": "no result from the container", "wall_s": None, "pair": ""} for k, (j, c) in left.items() if k not in done])     # not dropped; run again by the next launch
     ids = {key(tags(j, c)) for j in jobs for c in j["cfgs"]}; return report([r for r in read_rows(a.out) if key(r) in ids], [(order_id(j), j["seed"], c) for j in jobs for c in j["cfgs"]])
 
 
-def local(jobs):
+def local(jobs, rows=()):
+    """One row at a time, so that an interruption of a long budget costs one run and not the whole pair. rows: earlier results; a started pair is completed."""
     for j in jobs:
-        try: yield pair(j)
+        ks = {key(tags(j, c)) for c in j["cfgs"]}
+        try:
+            for r in arms(j, [r for r in rows if r["status"] != "lost" and key(r) in ks]): yield [r]
         except Exception as e: yield e
 
 
@@ -473,7 +487,10 @@ def main():
     p = sub.add_parser("export"); p.add_argument("file"); p.add_argument("--arm", required=True); p.add_argument("--out-dir", default="runs/f32-export"); p.add_argument("--data-dir", default=str(FIN / "data")); a = ap.parse_args()
     if a.cmd == "report": report(read_rows(a.file), base=a.base)
     elif a.cmd == "export": sys.exit(0 if all(l["valid"] for l in export(read_rows(a.file), a.arm, a.out_dir, a.data_dir)) else 1)
-    elif a.cmd == "run": drive(a, local, a.procs, f"local {os.uname().nodename if os.name == 'posix' else os.environ.get('COMPUTERNAME', '')}")
+    elif a.cmd == "run":
+        for s in ("SIGTERM", "SIGHUP"):                       # as Ctrl+C: spawn() then ends the run that is under way
+            if hasattr(signal, s): signal.signal(getattr(signal, s), lambda n, _: sys.exit(128 + n))
+        drive(a, lambda jobs: local(jobs, read_rows(a.out)), a.procs, f"local {os.uname().nodename if os.name == 'posix' else os.environ.get('COMPUTERNAME', '')}")
     else:
         if not os.environ.get("F22_CHILD"): guard(held_out(Path(a.file).resolve().parent), a.frozen, a.out, f"code={code_hash()} one={a.file} seed={a.seed} cfg={os.environ.get('PLANNER_CFG', '{}')}")
         row = one(json.loads(Path(a.file).read_text(encoding="utf-8")), a.name or Path(a.file).stem, a.mode, a.limits, a.budget, a.seed)
