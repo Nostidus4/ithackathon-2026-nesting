@@ -35,23 +35,19 @@ function RunPanel({ st, stopping, onStop, total, plansSoFar }: { st: JobState | 
         <button className="btn btn-danger ml-auto" onClick={onStop} disabled={stopping || !st} data-testid="stop"><Square size={13} fill="currentColor" />{stopping ? "Đang dừng..." : "Dừng, giữ kết quả tốt nhất"}</button>
       </div>
       <div className="mb-3 h-2 w-full overflow-hidden rounded bg-line" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-accent transition-all duration-500" style={{ width: `${pct}%` }} /></div>
+      <div className="mb-2 flex flex-wrap items-end gap-x-8 gap-y-1">
+        <div><div className="h-sec">Hiệu suất tốt nhất hiện có</div><div className="num text-[38px] font-semibold leading-tight">{best == null ? "–" : fmt(best)}<span className="ml-1 text-[16px] font-normal text-muted">%</span></div></div>
+        <div><div className="h-sec">Phương án đã có</div><div className="num text-[38px] font-semibold leading-tight">{plansSoFar}</div></div>
+      </div>
+      {pv && input && pv.placements.length > 0 && (
+        <div className="mb-3" data-testid="preview">
+          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><span className="h-sec">Sơ đồ đang giác (bản tạm, cập nhật theo thời gian)</span>
+            <span className="num text-[13px] text-muted">{Object.entries(pv.counts).filter(([, n]) => n > 0).map(([s, n]) => `${s} x${n}`).join(" · ")} · dài <b className="text-fg">{fmt(pv.length_mm / 1000)} m</b> · hiệu suất sơ đồ này <b className="text-fg">{fmt(pv.efficiency)}%</b></span></div>
+          <MarkerViewer className="h-[clamp(240px,calc(100vh-420px),520px)]" placements={pv.placements} W={input.W} length={pv.length_mm} colorBy="size" labels live compact fitKey={Math.round(pv.length_mm / 200)} />
+        </div>)}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div>
-          <div className="mb-1 flex items-end gap-6">
-            <div><div className="h-sec">Hiệu suất tốt nhất hiện có</div><div className="num text-[34px] font-semibold leading-tight">{best == null ? "–" : fmt(best)}<span className="ml-1 text-[15px] font-normal text-muted">%</span></div></div>
-            <div><div className="h-sec">Phương án đã có</div><div className="num text-[34px] font-semibold leading-tight">{plansSoFar}</div></div>
-          </div>
-          <TraceChart trace={st?.trace ?? []} total={Math.min(total, Math.max(elapsed, 10))} />
-        </div>
-        <div>
-          {pv && input && pv.placements.length > 0 ? (
-            <div className="mb-2" data-testid="preview">
-              <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><span className="h-sec">Sơ đồ đang giác (bản tạm)</span>
-                <span className="num text-[12.5px] text-muted">{Object.entries(pv.counts).filter(([, n]) => n > 0).map(([s, n]) => `${s} x${n}`).join(" · ")} · dài <b className="text-fg">{fmt(pv.length_mm / 1000)} m</b> · hiệu suất <b className="text-fg">{fmt(pv.efficiency)}%</b></span></div>
-              <MarkerViewer className="h-[170px]" placements={pv.placements} W={input.W} length={pv.length_mm} colorBy="size" labels={false} compact fitKey={Math.round(pv.length_mm / 50)} />
-            </div>) : null}
-          <div className="h-sec mb-1">Nhật ký</div><LogList st={st} h={pv?.placements?.length ? "h-[100px]" : "h-[190px]"} />
-        </div>
+        <div><div className="h-sec mb-1">Hiệu suất theo thời gian</div><TraceChart trace={st?.trace ?? []} total={Math.min(total, Math.max(elapsed, 10))} /></div>
+        <div><div className="h-sec mb-1">Nhật ký</div><LogList st={st} h="h-[130px]" /></div>
       </div>
     </div>
   );

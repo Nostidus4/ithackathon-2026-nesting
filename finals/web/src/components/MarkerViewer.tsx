@@ -11,7 +11,7 @@ export interface ViewerProps {
   locked?: Set<number>; selected?: Set<number>; overlap?: Set<number>; outside?: Set<number>;
   sideTools?: React.ReactNode;
   presentation?: boolean; patterns?: boolean; highlightSize?: string;
-  editable?: boolean; compact?: boolean; limitLength?: number | null; limitKind?: "user" | "auto";
+  editable?: boolean; compact?: boolean; limitLength?: number | null; limitKind?: "user" | "auto"; live?: boolean;
   dragOffset?: [number, number] | null;
   onSelect?: (idx: number | null, additive: boolean) => void;
   onDragMove?: (dx: number, dy: number, scale: number) => void;
@@ -132,9 +132,10 @@ export function MarkerViewer(p: ViewerProps) {
       const hx = dirR ? cx + L2 / 2 : cx - L2 / 2, d = dirR ? -1 : 1;
       ctx.beginPath(); ctx.moveTo(hx, ay); ctx.lineTo(hx + d * 5, ay - 3); ctx.lineTo(hx + d * 5, ay + 3); ctx.closePath(); ctx.fill();
       if (q.labels && bh > 30 && bw > 36) {
-        const cand = [`${pl.size} · ${pl.piece_id} · bộ ${pl.set_id}`, `${pl.size} ${pl.piece_id}`, pl.piece_id]; let txt = cand[2], fs = 10;
+        const cand = [`${pl.size} · ${pl.piece_id} · bộ ${pl.set_id}`, pl.piece_id]; let txt = ""; let fs = 10;
         const maxFs = Math.min(17, bh / 3.2);
-        for (const c of cand) { ctx.font = "700 10px 'Inter Variable', system-ui, sans-serif"; const f = Math.min(maxFs, (bw * 0.88 / ctx.measureText(c).width) * 10); if (f >= 10) { txt = c; fs = f; break; } }
+        for (const c of cand) { ctx.font = "700 10px 'Inter Variable', system-ui, sans-serif"; const f = Math.min(maxFs, (bw * 0.88 / ctx.measureText(c).width) * 10); if (f >= (c === pl.piece_id ? 8 : 10)) { txt = c; fs = f; break; } }
+        if (!txt) continue;
         ctx.font = `700 ${fs.toFixed(1)}px 'Inter Variable', system-ui, sans-serif`;
         ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.strokeText(txt, cx, cy - 4);
         ctx.fillStyle = "#0e151b"; ctx.fillText(txt, cx, cy - 4);
@@ -275,7 +276,7 @@ export function MarkerViewer(p: ViewerProps) {
       <div className={p.sideTools ? "drawing-surface" : "absolute inset-0"}>
       <canvas ref={cv} className={"block touch-none " + (p.editable ? "cursor-default" : "cursor-grab")} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onContextMenu={(e) => e.preventDefault()} onDoubleClick={refit} />
       </div>
-      <div className={p.sideTools ? "drawing-tools" : p.presentation ? "canvas-tools absolute inset-x-0 bottom-0" : "absolute right-2 top-[28px] flex gap-1"} style={p.presentation && !p.sideTools ? {height:TOOLBAR_HEIGHT} : undefined}>
+      <div className={p.sideTools ? "drawing-tools" : p.presentation ? "canvas-tools absolute inset-x-0 bottom-0" : "absolute right-2 top-[28px] flex gap-1 " + (p.live ? "hidden" : "")} style={p.presentation && !p.sideTools ? {height:TOOLBAR_HEIGHT} : undefined}>
         {p.sideTools}
         {p.presentation && !p.sideTools && <span>{fmtM(p.length)} × {fmtM(p.W)} m</span>}
         <button className="vbtn" title="Phóng to (+)" aria-label="Phóng to" onClick={() => zoomSmooth(size.current.w / 2, size.current.h / 2, 1.5)}><Plus size={15} /></button>
@@ -283,7 +284,7 @@ export function MarkerViewer(p: ViewerProps) {
         <button className="vbtn" title="Vừa khung (0, hoặc nhấp đúp vào hình)" aria-label="Vừa khung" onClick={refit}><Maximize2 size={14} /></button>
         <button className="vbtn" title={full ? "Thoát toàn màn hình (Esc)" : "Toàn màn hình (F)"} aria-label="Toàn màn hình" onClick={toggleFull}>{full ? <Minimize size={14} /> : <Maximize size={14} />}</button>
       </div>
-      {p.compact && !p.presentation && <div className="absolute left-[50px] bottom-1.5 text-[10.5px] text-muted bg-white/80 px-1.5 rounded">Kéo để di chuyển, Ctrl + cuộn để phóng, F toàn màn hình</div>}
+      {p.compact && !p.live && !p.presentation && <div className="absolute left-[50px] bottom-1.5 text-[10.5px] text-muted bg-white/80 px-1.5 rounded">Kéo để di chuyển, Ctrl + cuộn để phóng, F toàn màn hình</div>}
       {hp && hover && (
         <div className="pointer-events-none absolute z-10 rounded border border-line-strong bg-white px-2 py-1.5 text-[12px] shadow-md leading-snug" style={{ left: Math.min(hover.x + 14, size.current.w - 190), top: Math.min(hover.y + 14, size.current.h - 100) }}>
           <div className="font-semibold">{hp.piece_id} <span className="font-normal text-muted">cỡ {hp.size}, bộ {hp.set_id}</span></div>

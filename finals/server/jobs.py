@@ -227,11 +227,19 @@ class Job:
     def run_renest(self):
         self.phase = "Giác lại phần chưa khóa"; pl = self.req.get("placements") or []; locked = set(self.req.get("locked") or []); lib = {(p["size"], p["id"]): p for p in self.o.pieces}
         if not pl: raise ValueError("Sơ đồ trống")
-        items, warm, idx, pinned = [], [], {}, []; sets = {}
+        items, warm, idx, pinned = [], [], {}, []; sets = {}; set_ang, angle = {}, {}
+        def err(q, a):                                     # how badly the piece turned by a matches the placed polygon
+            p = lib.get((q["size"], q["piece_id"])); V = q["vertices"]
+            if p is None or len(p["vertices"]) != len(V): raise ValueError(f"Chi tiết {q['piece_id']} cỡ {q['size']} không khớp với rập")
+            r = rot(p["vertices"], a); return sum(abs((x - V[0][0]) - (u - r[0][0])) + abs((y - V[0][1]) - (w - r[0][1])) for (x, y), (u, w) in zip(V, r))
+        for sid in {q["set_id"] for q in pl}:              # nearly symmetric pieces are ambiguous alone, so the set decides
+            set_ang[sid] = min((0, 180), key=lambda a: sum(err(q, a) for q in pl if q["set_id"] == sid))
+        for i, q in enumerate(pl):
+            angle[i] = 0 if self.mode == "one_way" else set_ang[q["set_id"]] if self.mode == "per_set" else min((0, 180), key=lambda a: err(q, a))
         for i, q in enumerate(pl):
             p = lib.get((q["size"], q["piece_id"]))
             if p is None: raise ValueError(f"Không có rập {q['piece_id']} cỡ {q['size']}")
-            V, P0 = q["vertices"], p["vertices"]; d = min((0, 180), key=lambda a: sum(abs((x - V[0][0]) - (u - r[0][0])) + abs((y - V[0][1]) - (w - r[0][1])) for r in [rot(P0, a)] for (x, y), (u, w) in zip(V, r)))
+            V, P0 = q["vertices"], p["vertices"]; d = angle[i]; q["rotation"] = d
             r0 = rot(P0, d)[0]; tx, ty = V[0][0] - r0[0], V[0][1] - r0[1]; sets.setdefault(q["set_id"], q["size"])
             fixed = self.prot.get((q["size"], q["piece_id"])); ang = [0.0] if self.mode == "one_way" else [float(d)] if self.mode == "per_set" else [float(fixed)] if fixed is not None else [0.0, 180.0]
             if i in locked: k = ("pin", i); ang = [float(d)]
@@ -243,10 +251,6 @@ class Job:
         # pieces the user deleted: the software places them (appended past the right end, then the engine packs them in)
         have = {}
         for q in pl: have[(q["set_id"], q["piece_id"])] = have.get((q["set_id"], q["piece_id"]), 0) + 1
-        set_ang = {}
-        for q in pl:
-            if q["set_id"] not in set_ang:
-                V, P0 = q["vertices"], lib[(q["size"], q["piece_id"])]["vertices"]; set_ang[q["set_id"]] = min((0, 180), key=lambda a: sum(abs((x - V[0][0]) - (u - r[0][0])) + abs((y - V[0][1]) - (w - r[0][1])) for r in [rot(P0, a)] for (x, y), (u, w) in zip(V, r)))
         xr = max(x for q in pl for x, _ in q["vertices"]); added = 0
         for sid, size in sorted(sets.items()):
             for p in [p for p in self.o.pieces if p["size"] == size and int(p["quantity"]) > 0]:
@@ -262,13 +266,20 @@ class Job:
             if ov > .01 or out > .01: raise Infeasible("Các chi tiết đang khóa chồng lên nhau hoặc nằm ngoài vải. Hãy mở khóa hoặc dời chúng.")
         cnt = {}; [cnt.__setitem__(s, cnt.get(s, 0) + 1) for s in sets.values()]
         self.o = Order.parse({**self.req["input"], "order": cnt}, self.o.name); width = max(max(x for q in pl for x, _ in q["vertices"]), xr) + .1; best = [math.inf, None]; lock = threading.Lock()
+        if not added:                                      # never return something longer than a valid starting layout
+            ov, out = max_overlap(pl, self.o.W)
+            if ov <= SAFE_OVERLAP and out <= SAFE_OVERLAP: best[:] = [max(x for q in pl for x, _ in q["vertices"]), pl]
+        home = {idx[("pin", i)]: i for i in locked}
         def one(i):
             r = 0; mine = {"strip_width": width, "items": warm}
             while self.elapsed() < self.budget - 1.5 and not self.stop_flag and r < 6:
                 left = self.budget - self.elapsed(); run = MarkerRun(self.o, items, max(1.0, left * .5 if left > 10 else left - .5), 77 * i + r, 1, .5, mine, pinned); self.stoppers.append(run.stop)
                 kill = threading.Timer(max(.5, left), run.stop); kill.start(); res = run.run(); kill.cancel(); r += 1
                 if not res: continue
-                q = to_placements(items, res[1], shift=False); L = max(x for a in q for x, _ in a["vertices"]); ov, out = max_overlap(q, self.o.W)
+                q = to_placements(items, res[1], shift=False)
+                for t, (k, *_) in zip(q, res[1]):              # locked pieces keep their exact input coordinates (the engine is f32)
+                    if int(k) in home: t["vertices"] = pl[home[int(k)]]["vertices"]
+                L = max(x for a in q for x, _ in a["vertices"]); ov, out = max_overlap(q, self.o.W)
                 with lock:
                     if L < best[0] - 1e-6 and ov <= SAFE_OVERLAP and out <= SAFE_OVERLAP:
                         best[:] = [L, q]; u = 100 * sum(self.o.kit_area[s] * c for s, c in cnt.items()) / (L * self.o.W); self.set_preview(cnt, L, u, q)
