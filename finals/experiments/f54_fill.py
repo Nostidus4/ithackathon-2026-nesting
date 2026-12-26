@@ -168,8 +168,10 @@ if __name__ == "__main__":
     mode, out, mins, seed = sys.argv[1], sys.argv[2], float(sys.argv[3]), int(sys.argv[4]); opt = dict(zip(sys.argv[5::2], sys.argv[6::2])); T = float(opt.get("--secs", 120)); end = time.time() + 60 * mins; J = []
     ds = [float(x) for x in opt.get("--ds", "0.5,1,2" if mode == "step0" else "1").split(",")]; per = int(opt.get("--per", 3 if mode == "run" else 2)); root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for name in opt.get("--orders", WEAK).split(","):
-        raw, o = load(name); fr = frame(o, json.loads(gzip.open(os.path.join(root, "results/records", name + ".json.gz")).read()))
-        J.append([(name, o, n, c["L"], c["placed"]) for n, c in sorted(fr.items(), key=lambda t: -t[1]["L"] * t[1]["v"]) if 4 <= sum(n) <= 10][:per])
+        raw, o = load(name)
+        rec = os.path.join(root, "results/records", name + ".json.gz")
+        if os.environ.get("EXTRA"): rec = next(__import__("glob").iglob(os.environ["EXTRA"] + "/**/" + name + ".json.gz", recursive=True))
+        fr = frame(o, json.loads(gzip.open(rec).read())); J.append([(name, o, n, c["L"], c["placed"]) for n, c in sorted(fr.items(), key=lambda t: -t[1]["L"] * t[1]["v"]) if 4 <= sum(n) <= 10][:per])
     jobs = [j[k] for k in range(per) for j in J if k < len(j)]
     def work(t):
         k, (name, o, n, L, PL) = t
