@@ -11,6 +11,7 @@ import { LimitsPanel, SpreadFlow } from "./Answer";
 import { fits, tableOf } from "../ux";
 import { lazy, Suspense } from "react";
 const EditorModal = lazy(() => import("./EditorModal"));
+const SavedVersions = lazy(() => import("./SavedVersions"));
 if (typeof window !== "undefined") window.setTimeout(() => { void import("./EditorModal"); }, 2500);   // warm the chunk once the page is idle
 
 export function MetricsGrid({ plan }: { plan: Plan }) {
@@ -111,6 +112,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
           <ul className="list-disc space-y-0.5 pl-4">{v.errors.slice(0, 8).map((e, i) => <li key={i}>{e.message}</li>)}{v.errors.length > 8 && <li>... và {v.errors.length - 8} lỗi khác</li>}</ul>
         </div>)}
       {validateError && <div className="rounded border border-bad/50 bg-bad-soft p-2 text-[13px] text-bad">Không kiểm tra được với máy chủ: {validateError} <button className="underline" onClick={() => revalidate(plan)}>Thử lại</button></div>}
+      <Suspense fallback={null}><SavedVersions /></Suspense>
       <div className="desk-nav" role="group" aria-label="Chi tiết phương án">
         {["Sơ đồ", "Bàn trải", "Chỉ tiêu", "Giới hạn"].map(item =>
           <button key={item} aria-pressed={view === item} onClick={() => setView(item)}>
