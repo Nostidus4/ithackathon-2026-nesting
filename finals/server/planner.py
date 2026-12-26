@@ -31,8 +31,9 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # nesting, and slack on the strip length when the turned layout is repaired
        "ps_borrow": 0.0, "ps_share": .5, "ps_slack": .01,
        # share of the time for the endgame (endgame.py); learn_gain = 1: the expected gain of merging and of compressing further is learned from
-       # the finished jobs instead of fixed (idea and first version: #69)
-       "end_share": .38, "learn_gain": 0, "merge_gain": [.007, .006], "cont_gain": [.003, .003],
+       # the finished jobs instead of fixed (idea and first version: #69); side_from < 1: from that share of the search on, some threads
+       # already compress the plan found so far (side_lane in endgame.py)
+       "end_share": .38, "side_from": 1.0, "learn_gain": 0, "merge_gain": [.007, .006], "cont_gain": [.003, .003],
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -192,7 +193,7 @@ class Planner:
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None
-        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
+        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.expect = None; self.ending = False; self.squeezed: dict[tuple, float] = {}; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
@@ -379,15 +380,16 @@ class Planner:
         return flips, {"strip_width": tot + .06, "items": out}
 
     # ---- main loop
-    def worker(self):
+    def worker(self, until=math.inf):
         while True:
             with self.lock:
-                if self.stop_flag or self.left() < 1: return
+                if self.stop_flag or min(self.left(), until - self.elapsed()) < 1: return
                 try: kd, n, fl, warm, T = self.choose()
                 except Exception as e:                       # a failed choice must not kill the worker: repeat the least tried mix instead
                     self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
                     n = min(self.cand, key=lambda n: self.cols[n].runs if n in self.cols else 0); kd, fl, warm, T = "fresh", self.rand_flips(n), None, self.job_time(n)
                 T = self.fit_time(n, T)
+                if until < self.budget: T = max(1.0, until - self.elapsed() - .3) if until - self.elapsed() - T < 4 else T      # these threads go over to the side lane
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; expect = self.expect
                 bw = kd == "fresh" and self.mode == "per_set" and CFG["ps_borrow"] > 0 and self.r.random() < CFG["ps_borrow"]
                 if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
@@ -472,7 +474,12 @@ class Planner:
 
     def run(self):
         total = self.budget; end = endgame.share(self, self.end_share) * total; self.budget = total - end        # the whole schedule of the search moves forward
-        self.precheck(); self.t0 = time.time(); th = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.procs)]
+        self.precheck(); self.t0 = time.time(); side = CFG["side_from"] * self.budget if end and CFG["side_from"] < 1 and self.procs >= 2 * endgame.WORKERS else math.inf
+        def start(k):
+            if side == math.inf or k >= endgame.WORKERS: return self.worker()
+            self.worker(side)
+            if k == 0: endgame.side_lane(self, self.budget)        # one thread steers the engine, which uses the cores of all four
+        th = [threading.Thread(target=start, args=(k,), daemon=True) for k in range(self.procs)]
         for t in th: t.start()
         for t in th: t.join()
         if self.fatal: raise self.fatal

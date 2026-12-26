@@ -56,3 +56,16 @@ def test_gains_are_learned_only_when_asked(monkeypatch):
     assert p.expected("merge") == (.007, .006)
     monkeypatch.setitem(PL.CFG, "learn_gain", 1); assert p.expected("merge")[0] == pytest.approx((.007 + .002 + 0 - .02) / 4)
     p.learn("cont", (1000.0, .5), 999.0); p.learn("cont", (1000.0, .5), 1005.0); assert p.expected("cont")[0] == pytest.approx((.003 + .002 + 0) / 3)
+
+
+def test_side_lane_works_while_the_search_goes_on(monkeypatch):
+    seen = spy(monkeypatch); monkeypatch.setitem(PL.CFG, "side_from", .5); monkeypatch.setitem(PL.CFG, "end_share", .2)
+    p = planner(monkeypatch, budget=10); at = []; improved = p.improved; monkeypatch.setattr(p, "improved", lambda kd, n: (at.append((kd, p.elapsed())), improved(kd, n)))
+    t = time.time(); p.run(); starts = [s[3] - p.t0 for s in seen]
+    assert time.time() - t < 11.5 and not p.running and min(starts) < 6 and max(starts) >= 7.5 and "side lane" not in str(p.last_err)
+    assert p.squeezed and p.ilp(p.usable())
+
+
+def test_side_lane_needs_eight_cores(monkeypatch):
+    seen = spy(monkeypatch); monkeypatch.setitem(PL.CFG, "side_from", .3); p = planner(monkeypatch, budget=5, procs=4); p.run()
+    assert min(s[3] for s in seen) - p.t0 > 1.8        # not at .3 of the search (0.9 s)
