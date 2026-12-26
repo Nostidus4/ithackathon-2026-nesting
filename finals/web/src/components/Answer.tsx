@@ -1,4 +1,4 @@
-import { PlanSummary } from "./PlanInsights";
+import { PlanHero } from "./PlanInsights";
 import { useState } from "react";
 import { AlertTriangle, Check, RotateCcw, X } from "lucide-react";
 import clsx from "clsx";
@@ -15,7 +15,7 @@ export function Answer({ plan }: { plan: Plan }) {
   const f = fitSummary(plan);
   return (
     <section data-testid="answer" aria-label="Kết quả chính" className="space-y-2">
-      <PlanSummary plan={plan} />
+      <PlanHero plan={plan} />
       <FitBanner plan={plan} f={f} />
     </section>
   );
