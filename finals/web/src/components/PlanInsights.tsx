@@ -5,99 +5,71 @@ import { sizeColor } from "../colors";
 import { sizesOf } from "../geometry";
 import { produced, sum } from "../metrics";
 import type { Plan } from "../types";
-import { AnimatedNumber, fmt, fmtInt } from "./ui";
+import { AnimatedNumber, Disclosure, fmt, fmtInt } from "./ui";
+import { Hero } from "./Hero";
 import { MarkerViewer } from "./MarkerViewer";
 import "./insights.css";
 
-export function PlanSummary({plan}: {plan: Plan}) {
-  const { input, validating, validateError } = useApp(); const [on, setOn] = useState(false);
-  useEffect(() => { const r = requestAnimationFrame(() => setOn(true)); return () => cancelAnimationFrame(r); }, []);
+/** The answer as a statement: efficiency and fabric on the dark panel, the marker drawing at full width right under it. */
+export function PlanHero({plan}: {plan: Plan}) {
+  const { input, validating, validateError } = useApp(); const [position, setPosition] = useState(0);
+  useEffect(() => { setPosition(0); }, [plan.id]);
   if (!input) return null;
-  const m = plan.metrics;
-  const sizes = sizesOf(input);
-  const made = produced(plan.markers, sizes);
+  const m = plan.metrics; const sizes = sizesOf(input); const made = produced(plan.markers, sizes);
   const shown = sizes.filter(s => made[s] || input.order[s]);
   const exact = shown.every(s => made[s] === (input.order[s] || 0));
   const requested = sum(shown.map(s => input.order[s] || 0));
-  const maximum = Math.max(1,...shown.flatMap(s => [input.order[s] || 0,made[s]]));
-  return <div className="plan-summary">
-    <div className="fabric-chart">
-      <div className="output-title"><h3>Hiệu suất sử dụng vải</h3><span>{fmt(m.consumption_avg_m,4)} m/sp</span></div>
-      <div className="balance"><strong data-vt-eff><AnimatedNumber value={m.efficiency} decimals={2} suffix="%" /></strong><b><AnimatedNumber value={m.total_fabric_m} decimals={2} suffix=" m" /></b></div>
-      <div className="cloth-bar" aria-hidden>
-        <div style={{width: on ? Math.max(0, Math.min(100, m.efficiency))+"%" : "0%"}}/>
-      </div>
-      <div className="balance-key">
-        <span>Vải dùng <b><AnimatedNumber value={m.total_fabric_m - m.waste_m} decimals={2} suffix=" m" /></b></span>
-        <span>Vải thừa <b><AnimatedNumber value={m.waste_m} decimals={2} suffix=" m" /></b></span>
-      </div>
-    </div>
-    <div className="output-chart">
-      <div className="output-title">
-        <h3>Sản lượng theo cỡ</h3>
-        <b className={exact ? "text-good" : "text-bad"}>{exact && <Check size={16}/>} <AnimatedNumber value={sum(Object.values(made))} /> / {fmtInt(requested)} sp</b>
-      </div>
-      {shown.map(s => {
-        const order = input.order[s] || 0;
-        return <div className="size-line" key={s}>
-          <b>{s}</b>
-          <div className="plot-track">
-            <div style={{width: on ? made[s]/maximum*100+"%" : "0%",background:sizeColor(s)}}/>
-            <i style={{left:order/maximum*100+"%"}}/>
-          </div>
-          <span className={made[s] !== order ? "text-bad" : ""}><AnimatedNumber value={made[s]} /> / {fmtInt(order)}</span>
-        </div>;
-      })}
-      <div className="output-note">
-        <span>Đã xếp / Đặt hàng</span>
-        {validating.has(plan.id) ? "Đang kiểm tra…" : validateError ? "Chưa xác minh" :
-          plan.validation.ok ? <b className="text-good"><ShieldCheck size={15}/>Hợp lệ</b> :
-          <b className="text-bad"><TriangleAlert size={15}/>{plan.validation.errors.length} lỗi</b>}
-      </div>
-    </div>
-  </div>;
-}
-
-const views = ["Vải thêm", "Sơ đồ", "Bàn trải"] as const;
-export function PlanInsights({plan}: {plan: Plan}) {
-  const { plans, setSelectedId, input, edited } = useApp();
-  const [view,setView] = useState<typeof views[number]>("Vải thêm");
-  const [position,setPosition] = useState(0);
-  if (!input || !plans.length) return null;
-  const minimum = Math.min(...plans.map(p => p.metrics.total_fabric_m));
-  const values = plans.map(({metrics:m}) => view === "Vải thêm" ? m.total_fabric_m-minimum : view === "Sơ đồ" ? m.n_markers : m.n_spreads);
-  const max = Math.max(...values);
-  const index = position < plan.markers.length ? position : 0;
-  const marker = plan.markers[index];
-  const fabric = marker ? marker.length_mm * sum(marker.spreads) / 1000 : 0;
-  return <div className="insights">
-    <div className="compare-plot">
-      <div className="plot-title">
-        <h3>So sánh phương án</h3>
-        <div role="group" aria-label="Chỉ tiêu so sánh">
-          {views.map(v => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{v}</button>)}
-        </div>
-      </div>
-      {view === "Vải thêm" && <p>So với mức thấp nhất {fmt(minimum)} m</p>}
-      {plans.map((p,i) => <button key={p.id} className="plot-row" aria-pressed={plan.id === p.id}
-        onClick={() => {setPosition(0); setSelectedId(p.id);}}>
-        <span>{p.name}{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</span>
-        <b>{view === "Vải thêm" ? (values[i] === 0 ? "Ít nhất" : values[i] < .005 ? "< 0,01 m" : "+" + fmt(values[i]) + " m") : fmtInt(values[i])}</b>
-        <div className="plot-track"><div style={{width:(max ? values[i]/max*100 : 0)+"%"}}/></div>
-      </button>)}
-    </div>
-    {marker && <div className="plot-preview">
-      <div className="plot-title">
-        <h3>Sơ đồ {marker.marker_id} <span>· {fmt(marker.efficiency)}%</span></h3>
-        <div className="marker-step">
+  const index = position < plan.markers.length ? position : 0; const marker = plan.markers[index];
+  const status = validating.has(plan.id) ? <span>Đang kiểm tra…</span> : validateError ? <span>Chưa xác minh</span> :
+    plan.validation.ok ? <b className="inline-flex items-center gap-1 hero-ok"><ShieldCheck size={15}/>Hợp lệ</b> : <b className="inline-flex items-center gap-1 hero-bad"><TriangleAlert size={15}/>{plan.validation.errors.length} lỗi</b>;
+  return <Hero testid="plan-hero" label={<>Hiệu suất sử dụng vải · {plan.name}</>}
+    figure={<AnimatedNumber value={m.efficiency} decimals={2} suffix="%" />}
+    stats={[
+      { label: "Tổng vải", value: <><AnimatedNumber value={m.total_fabric_m} decimals={2} /><small>m</small></> },
+      { label: "Vải thừa", value: <><AnimatedNumber value={m.waste_m} decimals={2} /><small>m</small></> },
+      { label: "Định mức", value: <>{fmt(m.consumption_avg_m, 4)}<small>m/sp</small></> },
+      { label: "Sơ đồ · bàn trải", value: <>{m.n_markers} · {m.n_spreads}</> },
+    ]}
+    aside={<>
+      <span className="hero-total">{exact && <Check size={16}/>}<b><AnimatedNumber value={sum(Object.values(made))} /> / {fmtInt(requested)} sp</b>{status}</span>
+      {shown.map(s => <span key={s} className={made[s] !== (input.order[s] || 0) ? "hero-bad" : ""}><i style={{ background: sizeColor(s) }}/>{s} <AnimatedNumber value={made[s]} /> / {fmtInt(input.order[s] || 0)}</span>)}
+    </>}>
+    {marker && <>
+      <div className="hero-body-head">
+        <h3>Sơ đồ {marker.marker_id} <span className="font-normal text-muted">· {fmt(marker.efficiency)}% · {fmt(marker.length_mm/1000,3)} m × {sum(marker.spreads)} lớp</span></h3>
+        <div className="hero-step">
           <button aria-label="Sơ đồ trước" disabled={!index} onClick={() => setPosition(index-1)}><ChevronLeft size={17}/></button>
-          {index+1} / {plan.markers.length}
+          <span>{index+1} / {plan.markers.length}</span>
           <button aria-label="Sơ đồ tiếp theo" disabled={index+1 >= plan.markers.length} onClick={() => setPosition(index+1)}><ChevronRight size={17}/></button>
         </div>
       </div>
       <MarkerViewer key={plan.id + "/" + index} placements={marker.placements} W={input.W} length={marker.length_mm}
-        colorBy="size" presentation compact labels={false} className="vt-marker-target h-[210px] rounded-md" />
-      <div className="plot-caption"><span>{fmt(marker.length_mm/1000,3)} m × {sum(marker.spreads)} lớp</span><b>{fmt(fabric)} m vải</b></div>
-    </div>}
-  </div>;
+        colorBy="size" presentation compact labels={false} className="vt-marker-target h-[clamp(240px,34vh,420px)]" />
+    </>}
+  </Hero>;
+}
+
+/** Three plans as selectable cards; the rest behind a disclosure. */
+export function PlanInsights({plan}: {plan: Plan}) {
+  const { plans, setSelectedId, edited } = useApp();
+  if (!plans.length) return null;
+  const minimum = Math.min(...plans.map(p => p.metrics.total_fabric_m));
+  let shown = plans.slice(0, 3); if (!shown.some(p => p.id === plan.id)) shown = [...shown.slice(0, 2), plan];
+  const rest = plans.filter(p => !shown.some(q => q.id === p.id));
+  const extra = (p: Plan) => { const d = p.metrics.total_fabric_m - minimum; return d < .005 ? "Ít vải nhất" : "+" + fmt(d) + " m vải"; };
+  return <section aria-label="Chọn phương án" data-testid="plan-picker">
+    <div className="picker-head"><h3>Phương án</h3><span>{plans.length} phương án, chọn một để xem sơ đồ</span></div>
+    <div className="picker-row">
+      {shown.map(p => <button key={p.id} className="pick" aria-pressed={plan.id === p.id} data-testid="plan-pick" onClick={() => setSelectedId(p.id)}>
+        <span className="pick-name"><span className="truncate">{p.name}</span>{p.recommended && <span className="pick-tag">Đề xuất</span>}</span>
+        <span className="pick-eff"><AnimatedNumber value={p.metrics.efficiency} decimals={2} /><small>%</small></span>
+        <small className="line">{fmt(p.metrics.total_fabric_m)} m · {extra(p)}</small>
+        <small className="line">{p.metrics.n_markers} sơ đồ · {p.metrics.n_spreads} bàn trải{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</small>
+      </button>)}
+    </div>
+    {rest.length > 0 && <div className="picker-more"><Disclosure title={`Xem thêm ${rest.length} phương án`}>
+      <div className="pb-1 pt-1">{rest.map(p => <button key={p.id} className="row" aria-pressed={plan.id === p.id} onClick={() => setSelectedId(p.id)}>
+        <span className="truncate">{p.name}{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</span><span>{fmt(p.metrics.efficiency)}%</span><span>{extra(p)}</span></button>)}</div>
+    </Disclosure></div>}
+  </section>;
 }
