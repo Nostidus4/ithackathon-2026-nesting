@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from .http_utils import client_key
+from .job import Job
 from .jobs import BudgetError, NotSaved, QueueFull
 from .schemas import Health, JobCreated, JobRequest, JobState, JobSummary, PlanPatch, PlanVersionRequest, Rename, ValidateRequest
 from .workspace import set_cookie_header
@@ -32,6 +33,12 @@ def _job_or_404(request: Request, job_id: str):
     job = _service(request).get(job_id, _workspace(request))
     if job is None: raise HTTPException(404, NOT_FOUND)
     return job
+
+
+def _order_id(order_id: int) -> int:
+    """SQLite ids are 64-bit: anything outside is an order that cannot exist (404, not an overflow error)."""
+    if not 0 < order_id < 2 ** 63: raise HTTPException(404, NO_ORDER)
+    return order_id
 
 
 def _page(response: Response, total: int): response.headers["X-Total-Count"] = str(total)
@@ -75,7 +82,7 @@ def create_job(body: JobRequest, request: Request) -> dict[str, str]:
 
 @router.get("/jobs", tags=["Lượt tính"], summary="Lịch sử lượt tính của bạn, mới nhất trước (không kèm hình học)", response_model=list[JobSummary],
             description="Chỉ thấy lượt tính của chính trình duyệt này. Tổng số có trong header `X-Total-Count`.")
-def my_jobs(request: Request, response: Response, limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), order_id: int | None = None,
+def my_jobs(request: Request, response: Response, limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), order_id: int | None = Query(None, ge=1, lt=2 ** 63),
             kind: str | None = Query(None, pattern="^(plan|marker|renest|table_curve)$")) -> list[dict]:
     workspace = _workspace(request)
     rows, total = _service(request).store.list_jobs(workspace, limit, offset, order_id, kind) if workspace else ([], 0)
@@ -83,8 +90,10 @@ def my_jobs(request: Request, response: Response, limit: int = Query(20, ge=1, l
 
 
 @router.get("/jobs/{job_id}", tags=["Lượt tính"], summary="Trạng thái và kết quả một lượt tính (hỏi lại mỗi ~1 giây)", responses={**STATE_DOC, 404: {"description": NOT_FOUND}})
-def job_state(job_id: str, request: Request) -> JSONResponse:
-    return JSONResponse(_job_or_404(request, job_id).state())
+def job_state(job_id: str, request: Request, bg: bool = Query(False, description="1 when the page is in a background tab (its timers are slow)")) -> JSONResponse:
+    job = _job_or_404(request, job_id)
+    if isinstance(job, Job): job.touch(bg)
+    return JSONResponse(job.state())
 
 
 @router.post("/jobs/{job_id}/stop", tags=["Lượt tính"], summary="Dừng: hủy ngay nếu đang chờ; nếu đang chạy thì giữ kết quả tốt nhất",
@@ -203,6 +212,7 @@ def my_orders(request: Request, response: Response, limit: int = Query(20, ge=1,
 
 @router.get("/orders/{order_id}", tags=["Đơn hàng"], summary="Một đơn hàng và các lượt tính của nó", responses=ORDER_404)
 def one_order(order_id: int, request: Request) -> dict:
+    order_id = _order_id(order_id)
     order = _service(request).store.get_order(_ws(request), order_id)
     if order is None: raise HTTPException(404, NO_ORDER)
     return order
@@ -210,6 +220,7 @@ def one_order(order_id: int, request: Request) -> dict:
 
 @router.get("/orders/{order_id}/input", tags=["Đơn hàng"], summary="Dữ liệu đầu vào của đơn hàng (để nạp lại vào ứng dụng)", responses=ORDER_404)
 def order_input(order_id: int, request: Request) -> JSONResponse:
+    order_id = _order_id(order_id)
     data = _service(request).store.order_input(_ws(request), order_id)
     if data is None: raise HTTPException(404, NO_ORDER)
     return JSONResponse(data)
@@ -218,6 +229,7 @@ def order_input(order_id: int, request: Request) -> JSONResponse:
 @router.get("/orders/{order_id}/compare", tags=["Đơn hàng"], summary="So sánh các phương án của một đơn hàng qua nhiều lượt tính",
             description="Mỗi lượt tính góp phương án đề xuất của nó, cộng các bản chỉnh tay; xếp theo hợp lệ trước rồi tổng vải ít nhất. `all=true` thêm mọi phương án. Không kèm hình học.", responses=ORDER_404)
 def compare_order(order_id: int, request: Request, limit: int = Query(30, ge=1, le=200), all: bool = False) -> dict:
+    order_id = _order_id(order_id)
     found = _service(request).store.compare(_ws(request), order_id, limit, all)
     if found is None: raise HTTPException(404, NO_ORDER)
     return found
@@ -225,6 +237,7 @@ def compare_order(order_id: int, request: Request, limit: int = Query(30, ge=1, 
 
 @router.patch("/orders/{order_id}", tags=["Đơn hàng"], summary="Đổi tên đơn hàng", responses=ORDER_404)
 def rename_order(order_id: int, body: Rename, request: Request) -> dict:
+    order_id = _order_id(order_id)
     if not _service(request).store.rename_order(_ws(request), order_id, body.name): raise HTTPException(404, NO_ORDER)
     return {"order_id": order_id, "name": body.name}
 
@@ -232,6 +245,7 @@ def rename_order(order_id: int, body: Rename, request: Request) -> dict:
 @router.delete("/orders/{order_id}", tags=["Đơn hàng"], status_code=204, summary="Xóa đơn hàng cùng mọi lượt tính của nó",
                responses={**ORDER_404, 409: {"description": "Có lượt tính đang chạy hoặc đang chờ"}})
 def delete_order(order_id: int, request: Request) -> Response:
+    order_id = _order_id(order_id)
     done = _service(request).delete_order(_ws(request), order_id)
     if done is None: raise HTTPException(404, NO_ORDER)
     if done is False: raise HTTPException(409, "Đơn hàng có lượt tính đang chạy hoặc đang chờ. Hãy dừng trước.")

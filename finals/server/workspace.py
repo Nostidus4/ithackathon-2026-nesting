@@ -8,6 +8,7 @@ import contextvars, http.cookies
 import anyio
 from starlette.responses import JSONResponse
 from .limits import RateLimiter
+from .proxy import client_address
 
 COOKIE = "cp_workspace"
 MAX_AGE_S = 365 * 86400
@@ -59,5 +60,5 @@ class WorkspaceMiddleware:
 
     @staticmethod
     def _address(scope) -> str:
-        headers = dict(scope["headers"]); forwarded = headers.get(b"x-forwarded-for", b"").decode("latin-1")
-        return forwarded.split(",")[0].strip() if forwarded else (scope["client"][0] if scope.get("client") else "?")
+        headers = dict(scope["headers"])
+        return client_address(scope["client"][0] if scope.get("client") else None, headers.get(b"x-forwarded-for", b"").decode("latin-1"))

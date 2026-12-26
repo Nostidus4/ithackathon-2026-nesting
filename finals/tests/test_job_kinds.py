@@ -74,3 +74,10 @@ def test_renest_with_overlapping_locked_pieces_is_infeasible(client):
     placements = copy.deepcopy(_first_marker(client)["placements"]); placements[1]["vertices"] = placements[0]["vertices"]
     jid = submit(client, job_body("renest", budget=2, counts=None, input=tiny_input({"S": 1, "M": 1}), placements=placements, locked=[0, 1]))
     s = wait_for(client, jid); assert s["status"] == "infeasible" and "chồng" in s["error"]
+
+
+def test_marker_with_all_counts_zero_is_rejected(client):
+    from conftest import job_body
+    for counts in ({"S": 0, "M": 0}, {}):
+        r = client.post("/api/jobs", json=job_body(counts=counts)); assert r.status_code == 400 and "bằng 0" in r.json()["detail"], counts
+    assert client.post("/api/jobs", json=job_body(counts={"S": 1, "M": 0})).status_code == 200

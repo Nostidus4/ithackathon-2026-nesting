@@ -5,6 +5,7 @@ from ..core import to_placements
 from ..job import Job
 from ..plans import PLAN_TITLES, mix_text
 from ..planner import Infeasible, Planner
+from ..polish import polish_columns
 
 PHASES = ((.2, "Khảo sát tỷ lệ cỡ"), (.65, "Giác và ghép các sơ đồ tốt"), (1.0, "Nén các sơ đồ được chọn"))
 ACTIONS = {"fresh": "Giác mới", "merge": "Ghép và nén", "cont": "Nén tiếp"}
@@ -21,6 +22,7 @@ def run(job: Job):
     usable = planner.usable()
     job.say(f"Đã giác {planner.jobs} lượt, có {len(usable)} sơ đồ hợp lệ. Giải quy hoạch nguyên để chọn số lớp")
     picks = _choose_layer_assignments(planner, usable)
+    if picks and _polish(job, planner, usable, picks): usable = planner.usable(); picks = _choose_layer_assignments(planner, usable)
     if not picks: raise Infeasible("Không ghép được các sơ đồ thành phương án đúng số lượng với giới hạn đã nhập.")
     for i, (objective, layers) in enumerate(picks):
         job.plans.append(_plan_from_layers(job, planner, usable, i, objective, layers))
@@ -55,6 +57,19 @@ def _choose_layer_assignments(planner: Planner, usable: dict) -> list:
         seen.append(set(layers)); picks.append(("alt", layers))
     picks.sort(key=lambda t: sum(usable[mix].L * v for mix, v in t[1].items()))
     return picks
+
+
+def _polish(job: Job, planner: Planner, usable: dict, picks: list) -> int:
+    """Shorten the markers of the chosen plans with the time that is left (a few seconds; less when the user pressed stop)."""
+    job.phase = "Rút ngắn lần cuối"
+    before = sum(usable[mix].L * v for mix, v in picks[0][1].items())
+    left = 3.0 if planner.stop_flag else job.budget - (time.time() - job.t0) - 3.0
+    shorter = polish_columns(planner, list({mix: 0 for _, layers in picks for mix in layers}), min(8.0, max(2.0, left)))
+    if shorter:
+        after = sum(planner.cols[mix].L * v for mix, v in picks[0][1].items())
+        job.say(f"Rút ngắn lần cuối: {shorter} sơ đồ ngắn hơn, bớt {(before - after) / 1000:.2f} m vải ({100 * (1 - after / before):.2f}%)")
+        job.note_efficiency(100 * planner.total_area / (after * planner.o.W))
+    return shorter
 
 
 def _plan_from_layers(job: Job, planner: Planner, usable: dict, rank: int, objective: str, layers: dict) -> dict:

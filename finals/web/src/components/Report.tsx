@@ -1,4 +1,5 @@
 import { Printer, X } from "lucide-react";
+import { planLabel } from "../planLabel";
 import { useApp } from "../store";
 import { sizesOf } from "../geometry";
 import { markerSvg } from "../exporters";
@@ -39,7 +40,7 @@ export function Report() {
           </tbody></table>
         </header>
         <section className="mb-4">
-          <h2 className="mb-1 text-[14px] font-semibold">Phương án: {plan.name} {plan.recommended && <Badge kind="good">Đề xuất</Badge>} {edited.has(plan.id) && <Badge kind="warn">Đã chỉnh tay</Badge>} {plan.validation.ok ? <Badge kind="good">Hợp lệ</Badge> : <Badge kind="bad">Không hợp lệ</Badge>}</h2>
+          <h2 className="mb-1 text-[14px] font-semibold">Phương án: {planLabel(plan, plans)} {plan.recommended && <Badge kind="good">Đề xuất</Badge>} {edited.has(plan.id) && <Badge kind="warn">Đã chỉnh tay</Badge>} {plan.validation.ok ? <Badge kind="good">Hợp lệ</Badge> : <Badge kind="bad">Không hợp lệ</Badge>}</h2>
           <p className="text-muted">{plan.description}</p>
         </section>
         <section className="mb-4 avoid-break"><h2 className="mb-1 text-[14px] font-semibold">Đơn hàng</h2>

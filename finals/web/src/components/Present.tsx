@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { planLabel } from "../planLabel";
 import { Presentation, X, Download, Tags, Blend, Check } from "lucide-react";
 import { useApp } from "../store";
 import { fmt } from "./ui";
@@ -34,7 +35,7 @@ export default function Present({ plan }: {plan: Plan}) {
   const [focus, highlight] = useState("");
   const [labels, showLabels] = useState(true);
   const [patterns, showPatterns] = useState(false);
-  const origin = useRef<DOMRect | null>(null);
+  const origin = useRef<DOMRect | null>(null); const opener = useRef<HTMLElement | null>(null);
   const closeStage = () => { const d = dialog.current; if (!d) return; animateStage(d, origin.current, true, () => d.close()); };
   const [dir, setDir] = useState<"l" | "r" | "">("");
   const list = useRef<HTMLDivElement>(null);
@@ -56,8 +57,8 @@ export default function Present({ plan }: {plan: Plan}) {
     <button className="vbtn" aria-pressed={patterns} title="Hoa văn theo cỡ" aria-label="Hoa văn theo cỡ" onClick={() => showPatterns(!patterns)}><Blend size={18}/></button>
   </>;
   return <>
-    <button className="btn btn-primary" onClick={(e) => { origin.current = e.currentTarget.getBoundingClientRect(); show(true); const d = dialog.current; d?.showModal(); animateStage(d, origin.current, false); }}><Presentation size={17}/>Trình chiếu</button>
-    <dialog className="stage" ref={dialog} onClose={() => { show(false); highlight(""); setDir(""); }} onCancel={(e) => { e.preventDefault(); closeStage(); }} onKeyDown={onKeys} aria-label="Trình chiếu kế hoạch cắt">
+    <button className="btn btn-primary" onClick={(e) => { opener.current = e.currentTarget; origin.current = e.currentTarget.getBoundingClientRect(); show(true); const d = dialog.current; d?.showModal(); animateStage(d, origin.current, false); }}><Presentation size={17}/>Trình chiếu</button>
+    <dialog className="stage" ref={dialog} onClose={() => { show(false); highlight(""); setDir(""); opener.current?.focus(); }} onCancel={(e) => { e.preventDefault(); closeStage(); }} onKeyDown={onKeys} aria-label="Trình chiếu kế hoạch cắt">
       {open && <>
         <div className="stage-heading">
           <img src="/images/nep.svg" width="80" alt="Nếp"/><h2>Đơn {inputName}</h2>
@@ -73,7 +74,7 @@ export default function Present({ plan }: {plan: Plan}) {
           <button className="btn" onClick={closeStage}><X size={16}/>Đóng</button>
         </div>
         <div className="stage-plans">
-          {plans.map(p => <button key={p.id} aria-pressed={plan.id === p.id} onClick={() => { highlight(""); select(0); setSelectedId(p.id); }}>{p.name}</button>)}
+          {plans.map(p => <button key={p.id} aria-pressed={plan.id === p.id} onClick={() => { highlight(""); select(0); setSelectedId(p.id); }}>{planLabel(p, plans)}</button>)}
         </div>
         <div className="stage-work">
           <div key={plan.id} ref={list} className="marker-list" role="group" aria-label="Chọn sơ đồ (phím mũi tên trái và phải)">

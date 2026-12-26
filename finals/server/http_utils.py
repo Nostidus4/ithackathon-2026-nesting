@@ -5,6 +5,7 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from .proxy import client_address
 from .schemas import vietnamese_errors
 
 log = logging.getLogger("cutplan.http")
@@ -50,9 +51,8 @@ class BodyLimitMiddleware:
 
 
 def client_key(request: Request) -> str:
-    """Anonymous, stable per client address (the address itself is never stored or logged). Honours X-Forwarded-For behind a proxy."""
-    forwarded = request.headers.get("x-forwarded-for", "")
-    address = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "?")
+    """Anonymous, stable per client address (the address itself is never stored or logged). X-Forwarded-For counts only from a trusted proxy (server/proxy.py)."""
+    address = client_address(request.client.host if request.client else None, request.headers.get("x-forwarded-for", ""))
     return hashlib.sha256(address.encode()).hexdigest()[:10]
 
 

@@ -7,6 +7,8 @@ from pathlib import Path
 SIZES = ["S", "M", "L", "XL"]
 MODES = ("one_way", "per_set", "free")
 ROOT = Path(__file__).resolve().parents[1]
+# Fewer circles per piece in the engine's overlap measure: more moves per second, +0.47 points on whole orders (issue #72).
+os.environ.setdefault("KAS_POLES", "32:0,8:0.8,4:0.9")
 ENGINE = os.environ.get("ENGINE_BIN", str(ROOT / "engine/target/release/marker"))
 
 
@@ -125,8 +127,9 @@ def length(pl): return max(x for q in pl for x, _ in q["vertices"])
 
 
 def max_overlap(pl, W):
-    """(max penetration depth proxy in mm, max outside-of-cloth in mm). Depth: overlap area / overlap perimeter * 2."""
-    from shapely import STRtree
+    """(max penetration depth in mm, max outside-of-cloth in mm). Depth: the larger of 2 * overlap area / perimeter (long flat overlaps)
+    and the depth of the corners of the overlap inside either piece (sharp tips), as in validate.py."""
+    from shapely import STRtree, distance, get_coordinates, points
     from shapely.geometry import Polygon
     P = [Polygon(q["vertices"]) for q in pl]
     P = [g if g.is_valid else g.buffer(0) for g in P]
@@ -137,5 +140,7 @@ def max_overlap(pl, W):
             x = P[i].intersection(P[j])
             if x.area > 0:
                 worst = max(worst, 2 * x.area / x.length)
+                tips = points(get_coordinates(x))                                          # sharp tips: small area, but deep
+                worst = max(worst, max(max(u, v) for u, v in zip(distance(tips, P[i].exterior), distance(tips, P[j].exterior))))
     out = max(max(-min(y for _, y in q["vertices"]), max(y for _, y in q["vertices"]) - W, -min(x for x, _ in q["vertices"])) for q in pl)
     return worst, out

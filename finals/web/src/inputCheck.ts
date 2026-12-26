@@ -1,12 +1,16 @@
 import type { Input, InPiece, Pt } from "./types";
 import { sizesOf, area } from "./geometry";
 
+/** The server refuses anything outside these bounds (server/schemas.py); checking here gives a clear message before sending. */
+export const BOUNDS = { sizes: ["S", "M", "L", "XL"], maxCloth: 20_000, maxOrder: 1_000_000, maxQuantity: 200, maxPieces: 400, maxVertices: 2000, maxIdLen: 64 } as const;
+const SIZE_NAMES = new Set<string>(BOUNDS.sizes);
 export interface ParseResult { input?: Input; errors: string[] }
 
 /** Parse and validate exam-format input. Never throws. */
+export const stripBom = (t: string) => (t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
 export function parseInput(text: string): ParseResult {
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch (e) {
+  try { raw = JSON.parse(stripBom(text)); } catch (e) {
     const m = String((e as Error).message || e);
     return { errors: ["Không đọc được JSON: " + m.replace(/^JSON\.parse: /, "") + ". Hãy kiểm tra dấu ngoặc, dấu phẩy và dấu nháy."] };
   }
@@ -18,11 +22,14 @@ export function checkInput(raw: unknown): ParseResult {
   if (!o || typeof o !== "object" || Array.isArray(o)) return { errors: ["Gốc của file phải là một đối tượng JSON có các khóa W, order, pieces."] };
   const W = o.W;
   if (typeof W !== "number" || !isFinite(W) || W <= 0) errors.push("W (khổ vải) phải là số dương (mm).");
+  else if (W > BOUNDS.maxCloth) errors.push(`W (khổ vải) là ${W} mm, lớn quá. Tối đa ${BOUNDS.maxCloth} mm.`);
   const order = o.order as Record<string, unknown> | undefined;
   const ord: Record<string, number> = {};
   if (!order || typeof order !== "object" || Array.isArray(order)) errors.push("order phải là đối tượng dạng {\"S\": 100, \"M\": 200, ...}.");
   else {
     for (const [k, v] of Object.entries(order)) {
+      if (!SIZE_NAMES.has(k)) { errors.push(`order: cỡ "${k}" không hợp lệ. Tên cỡ chỉ được là S, M, L hoặc XL.`); continue; }
+      if (typeof v === "number" && Number.isInteger(v) && v > BOUNDS.maxOrder) { errors.push(`order.${k} là ${v}, lớn quá. Tối đa ${BOUNDS.maxOrder.toLocaleString("vi-VN")} sản phẩm mỗi cỡ.`); continue; }
       if (typeof v !== "number" || !Number.isInteger(v) || v < 0) errors.push(`order.${k} phải là số nguyên không âm (hiện là ${JSON.stringify(v)}).`);
       else ord[k] = v;
     }
@@ -33,16 +40,21 @@ export function checkInput(raw: unknown): ParseResult {
   if (!Array.isArray(o.pieces)) errors.push("pieces phải là danh sách các chi tiết rập.");
   else {
     if (o.pieces.length === 0) errors.push("pieces đang rỗng.");
+    if (o.pieces.length > BOUNDS.maxPieces) errors.push(`pieces có ${o.pieces.length} dòng, nhiều quá. Tối đa ${BOUNDS.maxPieces} chi tiết rập (cộng mọi cỡ).`);
     o.pieces.forEach((p, i) => {
       const w = `pieces[${i}]`;
       if (!p || typeof p !== "object") { errors.push(`${w} không phải đối tượng.`); return; }
       const q = p as Record<string, unknown>;
       let ok = true;
       if (typeof q.id !== "string" || !q.id) { errors.push(`${w}: thiếu id (tên chi tiết).`); ok = false; }
+      if (typeof q.id === "string" && q.id.length > BOUNDS.maxIdLen) { errors.push(`${w}: id dài quá ${BOUNDS.maxIdLen} ký tự.`); ok = false; }
       if (typeof q.size !== "string" || !q.size) { errors.push(`${w}: thiếu size (cỡ).`); ok = false; }
+      else if (!SIZE_NAMES.has(q.size)) { errors.push(`${w} (${String(q.id)}): cỡ "${q.size}" không hợp lệ. Tên cỡ chỉ được là S, M, L hoặc XL.`); ok = false; }
       if (typeof q.quantity !== "number" || !Number.isInteger(q.quantity) || q.quantity < 1) { errors.push(`${w} (${String(q.id)}): quantity phải là số nguyên từ 1 trở lên.`); ok = false; }
+      else if (q.quantity > BOUNDS.maxQuantity) { errors.push(`${w} (${String(q.id)}): quantity là ${q.quantity}, lớn quá. Tối đa ${BOUNDS.maxQuantity} cái mỗi bộ.`); ok = false; }
       const vs = q.vertices;
       if (!Array.isArray(vs) || vs.length < 3) { errors.push(`${w} (${String(q.id)} ${String(q.size)}): vertices cần ít nhất 3 đỉnh.`); ok = false; }
+      else if (vs.length > BOUNDS.maxVertices) { errors.push(`${w} (${String(q.id)} ${String(q.size)}): có ${vs.length} đỉnh, nhiều quá. Tối đa ${BOUNDS.maxVertices}.`); ok = false; }
       else if (!vs.every((v) => Array.isArray(v) && v.length === 2 && typeof v[0] === "number" && typeof v[1] === "number" && isFinite(v[0]) && isFinite(v[1]))) {
         errors.push(`${w} (${String(q.id)} ${String(q.size)}): mỗi đỉnh phải là cặp số [x, y].`); ok = false;
       }

@@ -27,6 +27,8 @@ export interface ViewerProps {
   /** piece index to flash (e.g. "go to the offending piece") */
   focusIdx?: number | null; focusKey?: number;
   className?: string; fitKey?: string | number;
+  /** a long marker starts zoomed in (up to this many times the width fit) so the pieces use the height; pan to see the rest */
+  fillHeight?: number;
 }
 interface View { s: number; tx: number; ty: number }
 const TOOLBAR_HEIGHT = 42;
@@ -65,7 +67,7 @@ export function MarkerViewer(p: ViewerProps) {
     const { w, h } = size.current; const q = props.current;
     const L = Math.max(q.length, q.limitLength ?? 0, 100);
     const aw = w - RULER_L - 16, ah = h - RULER_T - 12 - (q.presentation ? 0 : DIM_B);
-    const s = Math.max(1e-4, Math.min(aw / L, ah / q.W));
+    const sw = aw / L; const s = Math.max(1e-4, Math.min(q.fillHeight ? Math.min(sw * q.fillHeight, ah / q.W) : sw, ah / q.W));
     view.current = { s, tx: RULER_L + 4 + (q.presentation ? (aw - L * s) / 2 : 0), ty: RULER_T + 4 + (ah - q.W * s) / 2 };
   }, []);
 
@@ -150,8 +152,8 @@ export function MarkerViewer(p: ViewerProps) {
       ctx.beginPath(); ctx.moveTo(cx - L2 / 2, ay); ctx.lineTo(cx + L2 / 2, ay); ctx.stroke();
       const hx = dirR ? cx + L2 / 2 : cx - L2 / 2, d = dirR ? -1 : 1;
       ctx.beginPath(); ctx.moveTo(hx, ay); ctx.lineTo(hx + d * 5, ay - 3); ctx.lineTo(hx + d * 5, ay + 3); ctx.closePath(); ctx.fill();
-      if (q.labels && bh > 30 && bw > 36) {
-        const cand = [`${pl.size} · ${pl.piece_id} · bộ ${pl.set_id}`, pl.piece_id]; let txt = ""; let fs = 10;
+      if (q.labels && bh > 34 && bw > 52) {
+        const cand = bw > 150 ? [`${pl.size} · ${pl.piece_id} · bộ ${pl.set_id}`, pl.piece_id] : [pl.piece_id]; let txt = ""; let fs = 10;
         const maxFs = Math.min(17, bh / 3.2);
         for (const cd of cand) { ctx.font = "700 10px 'Inter Variable', system-ui, sans-serif"; const f = Math.min(maxFs, (bw * 0.88 / ctx.measureText(cd).width) * 10); if (f >= (cd === pl.piece_id ? 8 : 10)) { txt = cd; fs = f; break; } }
         if (txt) {
@@ -187,7 +189,11 @@ export function MarkerViewer(p: ViewerProps) {
       const T = q.limitLength; const fits = L <= T + 0.5; const col = fits ? "#1b6f47" : "#b3261e";
       if (fits && T > L) { ctx.fillStyle = "rgba(27,111,71,.10)"; ctx.fillRect(sx(L), sy(q.W), (T - L) * s, q.W * s); }
       ctx.setLineDash([7, 4]); ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(sx(T), sy(q.W) - 8); ctx.lineTo(sx(T), sy(0) + 8); ctx.stroke(); ctx.setLineDash([]);
-      dim(sx(0), sx(T), yb + 22, `Bàn cắt ${fmtM(T)} m${q.limitKind === "user" ? " (bạn nhập)" : " (đề xuất)"}` + (fits ? ` · còn dư ${fmtM(T - L)} m, sơ đồ vừa bàn` : ` · vượt ${fmtM(L - T)} m, KHÔNG vừa`), col);
+      const longT = `Bàn cắt ${fmtM(T)} m${q.limitKind === "user" ? " (bạn nhập)" : " (đề xuất)"}` + (fits ? ` · còn dư ${fmtM(T - L)} m, sơ đồ vừa bàn` : ` · vượt ${fmtM(L - T)} m, KHÔNG vừa`);
+      const shortT = `Bàn cắt ${fmtM(T)} m` + (fits ? ` · dư ${fmtM(T - L)} m` : ` · vượt ${fmtM(L - T)} m`);
+      ctx.font = "600 12px 'Inter Variable', system-ui, sans-serif";   // same font as dim(): pick the text that fits between the two ends
+      const room = Math.max(0, Math.min(w, sx(T)) - Math.max(RULER_L, sx(0))) - 24;
+      dim(sx(0), sx(T), yb + 22, ctx.measureText(longT).width < room ? longT : shortT, col);
     }
     ctx.fillStyle = "#f8f9fa"; ctx.fillRect(0, 0, w, RULER_T); ctx.fillRect(0, 0, RULER_L, h);
     ctx.strokeStyle = "#b9c0c7"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, RULER_T + 0.5); ctx.lineTo(w, RULER_T + 0.5); ctx.moveTo(RULER_L + 0.5, 0); ctx.lineTo(RULER_L + 0.5, h); ctx.stroke();

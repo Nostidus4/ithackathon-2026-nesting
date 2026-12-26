@@ -1,3 +1,4 @@
+import { numOrNull } from "../numParse";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronRight, SendHorizontal, Sparkles, X } from "lucide-react";
 import clsx from "clsx";
@@ -33,7 +34,7 @@ const writeBool = (k: string, v: boolean) => { try { localStorage.setItem(k, v ?
 
 export function Assistant() {
   const { input, inputName, loadInput, settings, patchSettings, planJob, selectedId, edited } = useApp();
-  const [open, setOpen] = useState(() => readBool(LS_OPEN, true)); const [useAi, setUseAi] = useState(() => readBool(LS_AI, true));
+  const [open, setOpen] = useState(() => readBool(LS_OPEN, false)); const [useAi, setUseAi] = useState(() => readBool(LS_AI, true));
   const [tab, setTab] = useState<"set" | "ask">("set"); const [status, setStatus] = useState<Status | null>(null);
   const [text, setText] = useState(""); const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
@@ -45,7 +46,7 @@ export function Assistant() {
   const st = planJob.state; const canAsk = !!st && st.plans.length > 0 && (st.status === "done" || st.status === "running");
 
   const current = useCallback(() => {
-    const num = (l: Settings["limits"]["max_layers"]) => (l.auto || !isFinite(Number(l.value.replace(",", "."))) || l.value.trim() === "" ? null : Number(l.value.replace(",", ".")));
+    const num = (l: Settings["limits"]["max_layers"]) => (l.auto ? null : numOrNull(l.value));
     return { mode: settings.mode, limits: { max_length: num(settings.limits.max_length), max_layers: num(settings.limits.max_layers), max_sets: num(settings.limits.max_sets) },
       time_budget_min: settings.timeBudget, W: input?.W ?? null, order: input?.order ?? {} };
   }, [settings, input]);

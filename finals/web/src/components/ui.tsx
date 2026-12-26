@@ -31,7 +31,7 @@ function useIndicator(active: string, deps: unknown[]) {
   useEffect(() => { const el = box.current; if (!el || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(measure); ro.observe(el); return () => ro.disconnect(); }, [measure]);
   return { box, st };
 }
-export function Segmented<T extends string | number>({ value, options, onChange, size = "md", label }: { value: T; options: { v: T; label: ReactNode; title?: string; disabled?: boolean }[]; onChange: (v: T) => void; size?: "sm" | "md"; label?: string }) {
+export function Segmented<T extends string | number>({ value, options, onChange, size = "md", label, className }: { className?: string; value: T; options: { v: T; label: ReactNode; title?: string; disabled?: boolean }[]; onChange: (v: T) => void; size?: "sm" | "md"; label?: string }) {
   const { box, st } = useIndicator(String(value), [options.length]);
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return; e.preventDefault();
@@ -39,7 +39,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
     requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[data-active="true"]')?.focus());
   };
   return (
-    <div ref={box} className={clsx("seg", size === "sm" && "seg-sm")} role="group" aria-label={label} onKeyDown={onKey}>
+    <div ref={box} className={clsx("seg", size === "sm" && "seg-sm", className)} role="group" aria-label={label} onKeyDown={onKey}>
       <span aria-hidden className="seg-ind" data-ready={st.ready} style={{ transform: `translateX(${st.x}px) scaleX(${st.w / 100})`, opacity: st.w ? 1 : 0 }} />
       {options.map((o) => <button key={String(o.v)} type="button" title={o.title} disabled={o.disabled} onClick={() => onChange(o.v)} aria-pressed={o.v === value} data-active={o.v === value} tabIndex={o.v === value ? 0 : -1}>{o.label}</button>)}
     </div>
@@ -98,14 +98,17 @@ export function Disclosure({ title, summary, open, defaultOpen = false, onToggle
 }
 
 /* ---------- Field ---------- */
-export function Field({ label, unit, error, hint, id, className, ...r }: InputHTMLAttributes<HTMLInputElement> & { label?: ReactNode; unit?: string; error?: string | null; hint?: ReactNode }) {
+export function Field({ label, unit, error, hint, id, className, reserve, ...r }: InputHTMLAttributes<HTMLInputElement> & { label?: ReactNode; unit?: string; error?: string | null; hint?: ReactNode; reserve?: boolean }) {
   const auto = useId(); const fid = id ?? auto;
   return (
     <div className={clsx("field-wrap", className)}>
       {label && <label htmlFor={fid} className="text-[12.5px] font-medium text-muted">{label}</label>}
       <div className="field-box" data-invalid={!!error}><input id={fid} aria-invalid={!!error} aria-describedby={fid + "-m"} {...r} />{unit && <span className="field-unit">{unit}</span>}</div>
-      <div className="field-err" data-show={!!error} id={fid + "-m"} role={error ? "alert" : undefined}><span>{error}</span></div>
-      {hint && !error && <div className="text-[12px] text-muted">{hint}</div>}
+      {/* with `reserve` one line is always there: an error or a hint shows in it without moving the column */}
+      {reserve
+        ? <div className={clsx("min-h-[18px] text-[12.5px]", error ? "text-bad" : "text-muted")} id={fid + "-m"} role={error ? "alert" : undefined}>{error || hint}</div>
+        : <><div className="field-err" data-show={!!error} id={fid + "-m"} role={error ? "alert" : undefined}><span>{error}</span></div>
+          {hint && !error && <div className="text-[12px] text-muted">{hint}</div>}</>}
     </div>
   );
 }
@@ -141,9 +144,10 @@ export function EmptyState({ icon, title, children, action, className }: { icon?
 /* ---------- Dialog / Drawer (focus trap, Esc, scroll lock, focus returns) ---------- */
 const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
 export function Dialog({ title, onClose, children, wide, footer, drawer }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; drawer?: boolean }) {
-  const box = useRef<HTMLDivElement>(null); const prev = useRef<Element | null>(null); const close = useRef(onClose); close.current = onClose; const tid = useId();
+  const box = useRef<HTMLDivElement>(null); const [opener] = useState(() => document.activeElement);   // read while rendering: an autoFocus field inside the dialog takes focus before any effect runs
+  const prev = useRef<Element | null>(opener); const close = useRef(onClose); close.current = onClose; const tid = useId();
   useEffect(() => {
-    prev.current = document.activeElement; const el = box.current!; const first = el.querySelector<HTMLElement>("[data-autofocus]") ?? el.querySelector<HTMLElement>(FOCUSABLE); (first ?? el).focus();
+    const el = box.current!; if (!el.contains(document.activeElement)) { const first = el.querySelector<HTMLElement>("[data-autofocus]") ?? el.querySelector<HTMLElement>(FOCUSABLE); (first ?? el).focus(); }
     const old = document.body.style.overflow; document.body.style.overflow = "hidden";
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.stopPropagation(); close.current(); return; }
@@ -151,7 +155,7 @@ export function Dialog({ title, onClose, children, wide, footer, drawer }: { tit
       const a = f[0], z = f[f.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === el)) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
     };
     window.addEventListener("keydown", key, true);
-    return () => { window.removeEventListener("keydown", key, true); document.body.style.overflow = old; (prev.current as HTMLElement | null)?.focus?.(); };
+    return () => { window.removeEventListener("keydown", key, true); document.body.style.overflow = old; const o = prev.current as HTMLElement | null; if (o && o.isConnected) o.focus?.(); else (document.querySelector("[data-testid=history-btn],header button") as HTMLElement | null)?.focus?.(); };
   }, []);
   return createPortal(
     <div className={clsx("no-print dlg-back", drawer && "dlg-drawer-wrap")} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -173,7 +177,7 @@ export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]); const seq = useRef(0);
   const dismiss = useCallback((id: number) => { setItems((a) => a.map((t) => (t.id === id ? { ...t, leaving: true } : t))); setTimeout(() => setItems((a) => a.filter((t) => t.id !== id)), 220); }, []);
-  const push = useCallback((msg: ReactNode, kind: ToastItem["kind"] = "info") => { const id = ++seq.current; setItems((a) => [...a.slice(-3), { id, msg, kind }]); setTimeout(() => dismiss(id), kind === "bad" ? 7000 : 4000); }, [dismiss]);
+  const push = useCallback((msg: ReactNode, kind: ToastItem["kind"] = "info") => { const id = ++seq.current; setItems((a) => [...a.slice(-3), { id, msg, kind }]); setTimeout(() => dismiss(id), kind === "bad" ? 7000 : 3200); }, [dismiss]);
   return (
     <ToastCtx.Provider value={push}>{children}
       {createPortal(<div className="toasts no-print" role="status" aria-live="polite">{items.map((t) => (
@@ -185,8 +189,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function Section({ title, children, aside, id, attrs }: { title: string; children: ReactNode; aside?: ReactNode; id?: string; attrs?: Record<string, string> }) {
   return (
-    <section id={id} {...attrs} className="border-b border-line px-4 py-4">
-      <div className="mb-2 flex min-h-[20px] items-center justify-between"><h3 className="h-sec">{title}</h3>{aside}</div>
+    <section id={id} {...attrs} className="border-b border-line px-4 py-3">
+      <div className="mb-1.5 flex min-h-[20px] items-center justify-between"><h3 className="h-sec">{title}</h3>{aside}</div>
       {children}
     </section>
   );
@@ -205,3 +209,6 @@ const PAT: Record<string, string> = {
 export function SizeSwatch({ size, className }: { size: string; className?: string }) {
   return <span aria-hidden className={clsx("mr-1 inline-block h-3 w-3 border border-ink/50 align-[-1px]", className)} style={{ backgroundColor: sizeColor(size), backgroundImage: PAT[sizePattern(size)] }} />;
 }
+
+/** Plan names like "Bản chỉnh tay từ P1" read better as "Phương án 1". */
+export const plainName = (n: string) => n.replace(/\bP(\d+)\b/g, "Phương án $1");

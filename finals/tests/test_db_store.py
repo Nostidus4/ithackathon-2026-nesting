@@ -267,3 +267,4 @@ def test_200_stored_jobs_list_endpoints_are_fast_and_indexed(db):
         assert "plans_by_job" in plan_text("SELECT * FROM plans WHERE job_id=? ORDER BY rank", ("x",))
         assert "orders_by_workspace" in plan_text("SELECT * FROM orders WHERE workspace_id=? ORDER BY last_used DESC", (ws,))
         assert "jobs_by_status" in plan_text("SELECT id FROM jobs WHERE status IN ('queued','running')", ()) or "SCAN" in plan_text("SELECT id FROM jobs WHERE status IN ('queued','running')", ())
+

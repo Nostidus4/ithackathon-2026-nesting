@@ -34,7 +34,7 @@ export function countsFrom(pl: Placement[], input: Input): Record<SizeName, numb
 }
 
 export function markerLength(pl: Placement[]): number {
-  let m = 0; for (const p of pl) for (const v of p.vertices) if (v[0] > m) m = v[0]; return m;
+  let m = 0; for (const p of pl) for (const v of p.vertices) if (Number.isFinite(v[0]) && v[0] > m) m = v[0]; return m;   // measured from x = 0; a piece past the left edge adds nothing
 }
 
 export function rebuildMarker(m: MarkerT, pl: Placement[], input: Input): MarkerT {

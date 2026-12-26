@@ -8,7 +8,9 @@ import { checkInput, checkSets, parseInput } from "../inputCheck";
 import { bbox, sizesOf } from "../geometry";
 import { sizeColor } from "../colors";
 import type { Angle, InPiece, Input, Limits, Mode, SampleInfo } from "../types";
-import { Button, Disclosure, Field, Modal, RadioCard, Section, Seg, SizeSwatch, fmtInt } from "./ui";
+import { Button, Disclosure, Field, Modal, Section, Seg, SizeSwatch, fmtInt, fmtN } from "./ui";
+import { parseNum } from "../numParse";
+import { maxOf } from "../safe";
 import { useUx } from "../ux";
 import { navigate } from "../nav";
 
@@ -171,10 +173,10 @@ export function RotModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-const MODES: { v: Mode; label: string; desc: string }[] = [
-  { v: "one_way", label: "Tất cả 1 chiều", desc: "Giữ nguyên hướng như file rập (0°)." },
-  { v: "per_set", label: "Mỗi bộ 1 chiều", desc: "Mỗi bộ giữ hoặc xoay 180° cả bộ." },
-  { v: "free", label: "Tự do (xoay 180°)", desc: "Từng chi tiết 0° hoặc 180°." },
+const MODES: { v: Mode; label: string; short: string; desc: string }[] = [
+  { v: "one_way", label: "Tất cả 1 chiều", short: "1 chiều", desc: "Giữ nguyên hướng như file rập (0°)." },
+  { v: "per_set", label: "Mỗi bộ 1 chiều", short: "Mỗi bộ", desc: "Mỗi bộ giữ hoặc xoay 180° cả bộ." },
+  { v: "free", label: "Tự do (xoay 180°)", short: "Tự do", desc: "Từng chi tiết 0° hoặc 180°." },
 ];
 const LIMITS: { k: keyof Limits; label: string; unit: string; hint: string }[] = [
   { k: "max_sets", label: "Số bộ tối đa / sơ đồ", unit: "bộ", hint: "ví dụ 8" },
@@ -183,14 +185,16 @@ const LIMITS: { k: keyof Limits; label: string; unit: string; hint: string }[] =
 ];
 
 function SettingsSection({ showTime }: { showTime: boolean }) {
-  const { settings, patchSettings, limitErrors, input, planJob } = useApp(); const [rot, setRot] = useState(false);
+  const { settings, patchSettings, limitErrors, input, planJob } = useApp(); const [rot, setRot] = useState(false); const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const longest = useMemo(() => (input ? maxOf(input.pieces.map((p) => { const b = bbox(p.vertices); return b.x1 - b.x0; }), 0) : 0), [input]);
   const fixed = Object.values(settings.pieceRot).filter((v) => v !== "auto").length;
   const typed = Object.values(settings.limits).filter((l) => !l.auto).length;
   return (
     <>
       <Section title="Chiều hướng giác">
-        <div className="space-y-1.5" role="radiogroup" aria-label="Chiều hướng giác" data-setting="mode">
-          {MODES.map((m, i) => <div key={m.v} className="nep-rise" style={{ "--i": i } as React.CSSProperties}><RadioCard name="mode" checked={settings.mode === m.v} onChange={() => patchSettings({ mode: m.v })} title={m.label} desc={m.desc} /></div>)}
+        <div data-setting="mode">
+          <Seg label="Chiều hướng giác" value={settings.mode} options={MODES.map((m) => ({ v: m.v, label: m.short }))} onChange={(v) => patchSettings({ mode: v })} className="w-full" />
+          <p className="mt-1.5 text-[12.5px] leading-snug text-muted" aria-live="polite"><b className="font-semibold text-fg">{MODES.find((m) => m.v === settings.mode)?.label}.</b> {MODES.find((m) => m.v === settings.mode)?.desc}</p>
         </div>
         {settings.mode === "free" && input && (
           <Button className="mt-2 w-full" onClick={() => setRot(true)} icon={<Settings2 size={14} />}>Góc xoay từng chi tiết{fixed ? ` (đã đặt ${fixed})` : ""}</Button>
@@ -205,8 +209,12 @@ function SettingsSection({ showTime }: { showTime: boolean }) {
                 <div className="mb-1 flex items-center justify-between gap-2"><span className="whitespace-nowrap text-[13px] font-medium">{l.label}</span>
                   <Seg size="sm" label={l.label} value={s.auto ? "auto" : "manual"} options={[{ v: "auto", label: "Đề xuất" }, { v: "manual", label: "Nhập" }]}
                     onChange={(v) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, auto: v === "auto" } } })} /></div>
-                {!s.auto && <Field inputMode="numeric" placeholder={l.hint} value={s.value} aria-label={l.label} unit={l.unit} error={limitErrors[l.k]} className="nep-rise"
-                  onChange={(e) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, value: e.target.value } } })} />}
+                {!s.auto && (() => { const num = parseNum(s.value); const metres = l.k === "max_length" && "value" in num ? num.value : null; const short = metres != null && longest > 0 && metres < longest;
+                  return <Field inputMode="decimal" placeholder={l.hint} value={s.value} aria-label={l.label} unit={l.unit} reserve className="nep-rise"
+                    error={touched[l.k] || s.value.trim() !== "" ? limitErrors[l.k] : null}
+                    hint={metres != null && !limitErrors[l.k] ? <span data-testid="len-hint">{`Hiểu là ${fmtN(metres, metres % 1 ? 2 : 0)} mm = ${fmtN(metres / 1000, 3)} m`}{short && <span className="block text-warn" role="status">{`Bàn ngắn hơn chi tiết dài nhất (${fmtN(longest, 0)} mm), sẽ không xếp được.`}</span>}</span> : undefined}
+                    onBlur={() => setTouched((t) => ({ ...t, [l.k]: true }))}
+                    onChange={(e) => { setTouched((t) => ({ ...t, [l.k]: true })); patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, value: e.target.value } } }); }} />; })()}
               </div>); })}
             {showTime && planJob.state?.status === "done" && !planJob.busy && <Button variant="ghost" size="sm" className="!px-0 text-accent" onClick={() => window.dispatchEvent(new Event("advisor:start"))}>Bàn dài hơn có lợi không?</Button>}
           </div>
@@ -223,11 +231,11 @@ function SettingsSection({ showTime }: { showTime: boolean }) {
 const MODE_SHORT: Record<Mode, string> = { one_way: "1 chiều", per_set: "mỗi bộ 1 chiều", free: "tự do" };
 function RunBar() {
   const { input, planJob, limitErrors, settings } = useApp(); const { startPlan } = useUx(); const running = planJob.busy;
-  const blocked = !input ? "Chọn đơn hàng để bắt đầu." : Object.keys(limitErrors).length ? "Giá trị giới hạn nhập chưa hợp lệ." : null;
+  const blocked = !input ? "Chọn đơn hàng để bắt đầu." : Object.keys(limitErrors).length ? "Hãy nhập đủ giá trị giới hạn hoặc chọn Đề xuất." : null;
   const typed = Object.values(settings.limits).filter((l) => !l.auto).length;
   return (
-    <div className="bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-6px_12px_rgba(16,28,55,.05)] min-[900px]:sticky">
-      {input && !blocked && <div className="mb-2 text-[12.5px] text-muted">Giác {MODE_SHORT[settings.mode]} · {typed ? `${typed} giới hạn tự nhập` : "giới hạn tự đề xuất"} · tối đa {settings.timeBudget} phút</div>}
+    <div className="bottom-0 z-30 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-6px_12px_rgba(16,28,55,.05)] max-[899px]:fixed max-[899px]:inset-x-0 max-[899px]:pb-[max(12px,env(safe-area-inset-bottom))] min-[900px]:sticky" data-testid="runbar">
+      {input && !blocked && <div className="mb-2 hidden text-[12.5px] text-muted min-[900px]:block">Giác {MODE_SHORT[settings.mode]} · {typed ? `${typed} giới hạn tự nhập` : "giới hạn tự đề xuất"} · tối đa {settings.timeBudget} phút</div>}
       <Button variant={planJob.state && !running ? "secondary" : "primary"} size="lg" className="w-full" onClick={startPlan} disabled={!!blocked} loading={running} data-testid="run" icon={<Play size={15} fill="currentColor" />}>{running ? "Đang tính..." : planJob.state ? "Tính lại kế hoạch cắt" : "Lập kế hoạch cắt"}</Button>
       {blocked && <div className="mt-1.5 text-[12.5px] text-muted">{blocked}</div>}
     </div>);

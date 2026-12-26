@@ -1,3 +1,5 @@
+import { ApiError, NO_CONNECTION, errorOf } from "./errors";
+import { localizeValidation } from "./numParse";
 import type { Input, Placement, Plan, Validation } from "./types";
 
 /** Saved history of this browser (anonymous workspace in a cookie). Same-origin fetches send the cookie by themselves. */
@@ -12,8 +14,8 @@ export interface Me { has_workspace: boolean; stored: { orders: number; jobs: nu
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response;
-  try { r = await fetch(url, init); } catch { throw new Error("Không kết nối được máy chủ."); }
-  if (!r.ok) { let m = `Máy chủ trả lỗi ${r.status}`; try { const b = await r.json(); if (typeof b.detail === "string") m = b.detail; } catch { /* no body */ } throw new Error(m); }
+  try { r = await fetch(url, init); } catch { throw new ApiError(NO_CONNECTION, 0); }
+  if (!r.ok) throw await errorOf(r);
   if (r.status === 204) return undefined as T;
   return r.json() as Promise<T>;
 }
@@ -30,13 +32,13 @@ export const dbApi = {
   renameJob: (id: string, name: string) => call<JobRow>("/api/jobs/" + id, send("PATCH", { name })),
   deleteJob: (id: string) => call<void>("/api/jobs/" + id, send("DELETE")),
   jobPlans: (id: string) => call<PlanRow[]>(`/api/jobs/${id}/plans`),
-  jobPlan: (id: string, code: string) => call<SavedPlan>(`/api/jobs/${id}/plans/${enc(code)}`),
-  saveVersion: (id: string, code: string, b: { markers: { marker_id: number; placements: Placement[] }[]; name?: string; note?: string }) => call<SavedPlan & { validation: Validation }>(`/api/jobs/${id}/plans/${enc(code)}/versions`, send("POST", b)),
+  jobPlan: (id: string, code: string) => call<SavedPlan>(`/api/jobs/${id}/plans/${enc(code)}`).then(localizeValidation),
+  saveVersion: (id: string, code: string, b: { markers: { marker_id: number; placements: Placement[] }[]; name?: string; note?: string }) => call<SavedPlan & { validation: Validation }>(`/api/jobs/${id}/plans/${enc(code)}/versions`, send("POST", b)).then(localizeValidation),
   editPlan: (id: string, code: string, b: { name?: string; note?: string }) => call<PlanRow>(`/api/jobs/${id}/plans/${enc(code)}`, send("PATCH", b)),
   deletePlan: (id: string, code: string) => call<void>(`/api/jobs/${id}/plans/${enc(code)}`, send("DELETE")),
   share: (id: string, code: string) => call<{ token: string; path: string }>(`/api/jobs/${id}/plans/${enc(code)}/share`, send("POST")),
   unshare: (id: string, code: string) => call<void>(`/api/jobs/${id}/plans/${enc(code)}/share`, send("DELETE")),
-  shared: (token: string) => call<Shared>("/api/shared/" + enc(token)),
+  shared: (token: string) => call<Shared>("/api/shared/" + enc(token)).then(localizeValidation),
   me: () => call<Me>("/api/me"),
   deleteMe: () => call<unknown>("/api/me", send("DELETE")),
 };

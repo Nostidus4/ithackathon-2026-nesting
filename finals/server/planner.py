@@ -22,7 +22,7 @@ DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not chang
 
 
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
-CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004}
+CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16}
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
@@ -92,6 +92,9 @@ class Planner:
         ms = self.lim["max_sets"] or 10**9
         self.kf = min(ms, k_cap or CFG["kf"]); self.km = min(ms, CFG["km"])
         Lm = self.lim["max_length"] or math.inf
+        if CFG["small_kits"] and not k_cap:                  # few sizes and few pieces: larger fresh markers are cheap, and three sets would leave almost nothing to choose from
+            while self.kf < min(ms, CFG["small_kits"]) and (self.kf + 1) * self.pc.max() <= 66 and math.comb(self.kf + 1 + len(self.S), len(self.S)) - 1 <= 40: self.kf += 1
+            self.km = max(self.km, self.kf)
         self.cand = [n for k in range(1, self.kf + 1) for n in itertools.product(range(k + 1), repeat=len(self.S))
                      if sum(n) == k and all(v <= q for v, q in zip(n, self.q)) and self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
@@ -163,7 +166,7 @@ class Planner:
                 for n, v in zip(self.cand, u):
                     c = self.cols.get(n)
                     pen = CFG["rep"] * (c.runs if c else 0) + .02 * busy.count(n)
-                    Lp = self.A @ n / (self.o.W * (v - pen))
+                    Lp = self.A @ n / (self.o.W * max(.05, v - pen))      # few mixes, many repeats: the penalty alone must never reach v
                     if Lm_ is not None and Lp > Lm_ * 1.01: continue                  # a mix the table cannot take (1 % slack: the model is uncertain)
                     ns.append(n); L.append(Lp); kind.append(("fresh", None))
             top = sorted(us, key=lambda n: -self.util(n, us[n].L) - .002 * (sum(n) > 1))[:14]
@@ -191,7 +194,7 @@ class Planner:
         if not picks:
             n = min(self.cand, key=lambda n: (self.cols[n].runs if n in self.cols else 0) + 3 * busy.count(n) + self.r.random())
             return "fresh", n, self.rand_flips(n), None, self.job_time(n)
-        i = self.r.choices([p[0] for p in picks], [p[1] for p in picks])[0]
+        i = self.r.choices([p[0] for p in picks], [max(p[1], 1e-9) for p in picks])[0]
         n, (kd, ab) = ns[i], kind[i]; T = self.job_time(n)
         if kd == "fresh": return kd, n, self.rand_flips(n), None, T
         if kd == "merge":
@@ -236,7 +239,9 @@ class Planner:
             with self.lock:
                 if self.stop_flag or self.left() < 1: return
                 try: kd, n, fl, warm, T = self.choose()
-                except Exception as e: self.last_err = repr(e); raise
+                except Exception as e:                       # a failed choice must not kill the worker: repeat the least tried mix instead
+                    self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
+                    n = min(self.cand, key=lambda n: self.cols[n].runs if n in self.cols else 0); kd, fl, warm, T = "fresh", self.rand_flips(n), None, self.job_time(n)
                 T = min(T, max(1.0, self.left() - .3))
                 if self.left() - T < 4: T = max(1.0, self.left() - .3)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1
