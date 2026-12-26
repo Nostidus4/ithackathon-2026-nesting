@@ -8,7 +8,7 @@ Order of work, decided in next() whenever a planner thread is free:
   1. nest a block for a mix the current plan uses (first from the marker the planner already has, then from scratch, then compress the block further);
   2. ask the LP which number of copies the plan would use; none: the block is worth nothing now;
   3. compress that marker freely and compare it with what the same sets cost without it.
-It ends when the time share is used up, when the engine does not know periodic nesting, or after PATIENCE results in a row without a gain.
+It ends when the time share is used up, when the engine fails, or after PATIENCE results in a row without a gain.
 """
 from __future__ import annotations
 import math
@@ -19,8 +19,9 @@ from .core import max_overlap, rot, to_placements
 
 SETS = (2, 4)             # smallest and largest block
 START, END = .25, .85     # part of the search in which blocks are nested: the plan has to exist, and the result has to be merged and compressed further
-PATIENCE = 4
-SAFE = 0.006              # as planner.SAFE_OVERLAP
+PATIENCE = 6              # an unwanted or unimproved block counts like a repetition without a gain
+KEPT = .3                 # share of the overhang (width - P) still there after the free compression; 0 to 0.9, mean 0.3 on 14 markers of 7 orders (40 s each)
+SAFE = 0.006               # as planner.SAFE_OVERLAP
 
 
 @dataclass
@@ -29,7 +30,7 @@ class Block:
     flips: tuple
     P: float
     placed: list
-    width: float           # from the leftmost to the rightmost point of one copy; more than P when the copies interlock
+    width: float           # from the leftmost to the rightmost point of one copy, cut where it is narrowest; more than P when the copies interlock
     asked: int = 0         # largest number of sets its repetition has been decided for; asked again when larger markers open up
 
 
@@ -49,14 +50,24 @@ def repeated(placed, P, m):
     return [(i, d, x + k * P, y) for k in range(m) for i, d, x, y in placed]
 
 
+def cut(ends, P):
+    """Where to cut the endless layout. Every piece may be taken from any copy; ends = [(left, right)] of the pieces of one copy. Returns (width, left
+    end, copy of every piece) of the narrowest block: its left end is the left end of some piece, and every other piece is the first copy right of it."""
+    best = None
+    for x0, _ in ends:
+        k = [math.ceil((x0 - a) / P - 1e-9) for a, _ in ends]; w = max(b + j * P for (_, b), j in zip(ends, k)) - x0
+        if best is None or w < best[0] - 1e-9: best = (w, x0, k)
+    w, x0, k = best; return w, min(a + j * P for (a, _), j in zip(ends, k)), k
+
+
 def times(v, m): return tuple(int(x) * m for x in v)
 
 
 class Periodic:
     def __init__(self, share, gain):
-        self.share, self.gain = share, gain        # share of the thread seconds; expected gain of the free compression of a joined marker
+        self.share, self.gain = share, gain        # share of the thread seconds; what merging and compressing usually gains: the copies have to beat that
         self.blocks: dict[tuple, Block] = {}; self.tries: dict[tuple, int] = {}; self.gains: list = []; self.spent = 0.0; self.active = 0
-        self.off = share <= 0; self.why = ""; self.plain = self.failed = 0
+        self.off = share <= 0; self.why = ""; self.failed = 0
 
     # ---- choosing (planner.lock is held)
     def next(self, pl, f, us, used, limit):
@@ -109,7 +120,7 @@ class Periodic:
         """The number of copies the plan would use, chosen by the LP among all that quantities, limits and time allow."""
         Lm = pl.lim["max_length"] or math.inf; most = min(int(q // v) for v, q in zip(b.n, pl.q) if v); ms = []
         for m in range(2, min(most, max(limit, 2 * sum(b.n)) // sum(b.n), pl.km // sum(b.n)) + 1):
-            n = times(b.n, m); L = ((m - 1) * b.P + b.width) * (1 - self.gain); T = pl.job_time(n)
+            n = times(b.n, m); L = m * b.P + KEPT * (b.width - b.P); T = pl.job_time(n)
             if L <= Lm and L <= pl.longest() and T <= pl.left() and self.affords(pl, T): ms.append((m, n, L))
         first = not b.asked; b.asked = limit
         if not ms: return None
@@ -135,9 +146,8 @@ class Periodic:
     # ---- results (planner.lock is not held)
     def make_block(self, pl, n, flips, res):
         """Block of an engine result, None when copies would overlap. Exact outlines, enough copies to see every neighbour."""
-        P, placed = res; it = pl.items(n, flips)
-        xs = [x for q in to_placements(it, placed, shift=False) for x, _ in q["vertices"]]; width = max(xs) - min(xs)
-        placed = [(int(i), d, x - min(xs) + .01, y) for i, d, x, y in placed]; m = math.ceil(width / P) + 1
+        P, placed = res; ends = [(min(x), max(x)) for q in to_placements(pl.items(n, flips), placed, shift=False) for x in [[v[0] for v in q["vertices"]]]]
+        width, x0, turns = cut(ends, P); placed = [(int(i), d, x + k * P - x0 + .01, y) for (i, d, x, y), k in zip(placed, turns)]; m = math.ceil(width / P) + 1
         if max(max_overlap(to_placements(pl.items(times(n, m), times(flips, m)), repeated(placed, P, m)), pl.o.W)) > SAFE: return None
         return Block(n, flips, P, placed, width)
 
@@ -154,12 +164,9 @@ class Periodic:
                 if not stopped and math.isfinite(task.ref): g = max(-.02, 1 - L / task.ref); self.note(g if g > 1e-6 else 0.0); st["repeat_won"] = st.get("repeat_won", 0) + int(g > 1e-6)
                 return
             if block:
-                if block.width > block.P + 1e-3:
-                    st["blocks_ok"] = st.get("blocks_ok", 0) + 1; old = self.blocks.get(task.n)
-                    if old is None or block.P < old.P * (1 - 1e-4): self.blocks[task.n] = block
-                    else: self.note(0.0)
-                else:                                          # nothing sticks out: the copies only stand side by side, as merging does already (also: an engine without the feature)
-                    self.plain += 1; st["blocks_plain"] = self.plain
+                st["blocks_ok"] = st.get("blocks_ok", 0) + 1; st["blocks_interlock"] = st.get("blocks_interlock", 0) + int(block.width > block.P + 1e-3); old = self.blocks.get(task.n)
+                if old is None or block.P < old.P * (1 - 1e-4): self.blocks[task.n] = block
+                else: self.note(0.0)
             elif not stopped or error:
                 self.failed += 1; st["blocks_failed"] = self.failed; pl.last_err = "periodic: " + (error.strip() or "copies overlap")[-200:]
-            if not self.blocks and self.plain + self.failed >= 2: self.stop("no interlocking block" if self.plain else "engine failed")
+            if not self.blocks and self.failed >= 3: self.stop("engine failed")

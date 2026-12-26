@@ -52,7 +52,7 @@ def test_an_engine_without_periodic_blocks_leaves_the_search_as_it_was(monkeypat
     """"": the fake engine echoes the start, whose copies fit by their edge profiles: valid, but no better than a merge."""
     p = planner(monkeypatch, periodic_engine=engine, budget=4).run(); y, res = result(p)
     assert validate(RAW, res, "free", {})["ok"] and p.stats["merge"] > 0 and not p.stats.get("choose_errors")
-    if engine: assert p.periodic.why == why and p.stats["block"] <= 3 and not p.stats.get("repeat") and p.plan_report(y)["plan_periodic"] == 0
+    if engine: assert p.periodic.why == why and p.stats["block"] <= 4 and not p.stats.get("repeat") and p.plan_report(y)["plan_periodic"] == 0
 
 
 def test_an_error_in_the_blocks_does_not_stop_the_search(monkeypatch):
@@ -66,6 +66,13 @@ def test_overlapping_copies_are_refused(monkeypatch):
         for _ in t.slots: placed.append((i, 0.0, x, 0.0)); x += t.piece["vertices"][1][0]
     b = p.periodic.make_block(p, (2, 0), (), (x, placed)); assert b and b.width == pytest.approx(x + 60)
     assert p.periodic.make_block(p, (2, 0), (), (x - .1, placed)) is None
+
+
+def test_the_block_is_cut_where_it_is_narrowest():
+    ends = [(0.0, 90.0), (10.0, 60.0), (95.0, 100.0)]; w, x0, k = periodic.cut(ends, 100.0)          # from 0: 100; from 10: 180; from 95: the two others follow, to 190
+    assert (w, x0, k) == (95.0, 95.0, [1, 1, 0])
+    w, x0, k = periodic.cut([(0.0, 20.0), (50.0, 130.0)], 100.0); assert w == 80.0 and x0 == 50.0 and k == [1, 0]                  # the short piece fits above the end of the long one
+    for ends in ([(3.0, 260.0), (120.0, 150.0), (-40.0, 10.0)],): w, x0, k = periodic.cut(ends, 100.0); a = [(l + 100 * j, r + 100 * j) for (l, r), j in zip(ends, k)]; assert min(a)[0] == x0 and max(r for _, r in a) - x0 == pytest.approx(w) and all(x0 <= l < x0 + 100 for l, _ in a)
 
 
 def test_it_stops_when_nothing_is_gained():
