@@ -51,7 +51,8 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # at most roll_secs per decision. look: share of the endgame in which single pieces are moved and the whole marker reacts (lookahead.py):
        # a step runs look_beam * (look_width + 1) branches of look_secs engine time; a moved layout is followed for look_depth runs before it is judged
        "rollout": 0, "roll_cands": 6, "roll_secs": 1.0, "look": 0.0, "look_width": 6, "look_beam": 2, "look_depth": 4, "look_secs": 4.0,
-       "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
+       "gap_cont": 0.0,     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
+       "end_fill": 0}       # 1: the last marker of the endgame takes all the time left, and lanes that finish early go on with another round (issue F37, F53)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 

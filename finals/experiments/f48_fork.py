@@ -31,6 +31,7 @@ def one(name, seed, a):
             p.cols = {n: copy.copy(c) for n, c in cols.items()}; p.stats = dict(stats); p.last_err = ""; p.end_new = set(); [setattr(p, *kv) for kv in keep.items()]
             t = time.time(); p.t0 = t - (p.budget - seconds); share = a.arms[arm]
             if share == "ours": p.cfg = {"end_swap_a": .35, "end_swap_c": .25, "end_swap_rounds": 2}; endgame_swap.run(p, seconds)
+            elif share == "fill": PL.CFG["end_fill"] = 1; real(p, seconds); PL.CFG["end_fill"] = 0
             elif share == "look": real(p, seconds * .4); lookahead.run(p, p.left())
             elif share: end_swap.run(p, seconds, share)
             else: real(p, seconds)

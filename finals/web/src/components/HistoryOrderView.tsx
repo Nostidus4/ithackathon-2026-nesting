@@ -19,7 +19,7 @@ export function OrderView({ id, back, compare, onClose }: { id: number; back: ()
       const [inp, st] = await Promise.all([dbApi.orderInput(o.order_id), api.job(j.job_id)]);
       loadInput(inp, o.name);
       const L = j.settings.limits; const lim = (v: number | null) => (v == null ? { auto: true, value: "" } : { auto: false, value: String(v) });
-      patchSettings({ mode: j.settings.mode as Settings["mode"], timeBudget: j.settings.time_budget_s / 60, limits: { max_layers: lim(L.max_layers), max_sets: lim(L.max_sets), max_length: lim(L.max_length) } } as Partial<Settings>);
+      patchSettings({ mode: j.settings.mode as Settings["mode"], timeBudget: Math.round(j.settings.time_budget_s / 60), limits: { max_layers: lim(L.max_layers), max_sets: lim(L.max_sets), max_length: lim(L.max_length) } } as Partial<Settings>);
       window.setTimeout(() => {
         if (j.kind === "plan") planJob.load(st); else { ratioJob.load(st); window.dispatchEvent(new CustomEvent("app:tab", { detail: "ratio" })); }
         toast(`Đang xem kết quả đã lưu lúc ${fmtDate(j.created_at)}. Bấm ${j.kind === "plan" ? "Tính kế hoạch" : "Giác sơ đồ"} để tính lại từ đầu.`, "info");

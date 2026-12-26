@@ -56,3 +56,13 @@ def test_gains_are_learned_only_when_asked(monkeypatch):
     assert p.expected("merge") == (.007, .006)
     monkeypatch.setitem(PL.CFG, "learn_gain", 1); assert p.expected("merge")[0] == pytest.approx((.007 + .002 + 0 - .02) / 4)
     p.learn("cont", (1000.0, .5), 999.0); p.learn("cont", (1000.0, .5), 1005.0); assert p.expected("cont")[0] == pytest.approx((.003 + .002 + 0) / 3)
+
+
+def test_end_fill_uses_idle_lanes_and_keeps_the_deadline(monkeypatch):
+    monkeypatch.setitem(PL.CFG, "end_fill", 1); monkeypatch.setattr(endgame, "MIN_ROUND", 1.0); seen = spy(monkeypatch); p = planner(monkeypatch, budget=6, end_share=0).run()
+    n_layers = len(p.ilp(p.usable())); seen.clear(); stats0 = p.stats.get("end", 0); t = time.time(); endgame.run(p, 4)
+    assert time.time() - t < 4.5 and not p.running
+    assert len(seen) > n_layers and p.stats["end"] - stats0 == len(seen)                  # second and third rounds ran: lanes that finished early were used
+    assert all(s[1] <= 4 for s in seen)
+    monkeypatch.setitem(PL.CFG, "end_fill", 0); seen.clear(); endgame.run(p, 4); assert len(seen) == n_layers          # off: one round, as before
+
