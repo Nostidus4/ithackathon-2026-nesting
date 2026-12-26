@@ -275,7 +275,7 @@ def engine(o, pp, P, width, secs, seed, ef, pinned=()):
     return [tuple(x) for x in sorted((int(k), float(round(d) % 360), x, y) for k, d, x, y in res[1])] if res else None
 
 
-def search(o, pp, P0, S, seed, arm="crit", batch=8, temp=.0012, patience=6, rep=3.0, engine_share=0.0, prune=0, log=None):
+def search(o, pp, P0, S, seed, arm="crit", batch=3, temp=.0012, patience=6, rep=3.0, engine_share=0.0, prune=1, log=None):
     """tabu search from P0 for S seconds of one core (wall time). arm: crit = pieces drawn by their load, rand = uniformly"""
     t0 = time.time(); rnd = random.Random(seed); g = Geo(pp, o.W, o.name); cur, L, dep = squeeze(Lay(g, pp, P0), 1.0); best, Lb = cur, L; L0 = L; tabu = {}; it = 0; fails = 0; te = 0.0; pend = []
     st = {m: [0, 0, 0] for m in (*MOVES, "engine")}; trace = [(0.0, L0)]; end = t0 + S - g.build_s / SHARE; ncand = 0; crit_n = []
