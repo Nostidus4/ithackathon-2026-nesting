@@ -48,7 +48,8 @@ def dataset_exists(slug):
 def make_dataset(slug, folder, title):
     u, name = slug.split("/")
     Path(folder, "dataset-metadata.json").write_text(json.dumps({"title": title, "id": slug, "licenses": [{"name": "other"}], "isPrivate": True}))
-    out = kg("datasets", "create", "-p", str(folder), "--dir-mode", "zip")
+    r = sh([KAGGLE, "datasets", "create", "-p", str(folder), "--dir-mode", "zip"]); out = r.stdout + r.stderr
+    if r.returncode and "already exists" not in out: sys.exit("dataset create failed: " + out[-400:])   # "exists": another worktree made it first, wait for it
     for _ in range(60):
         if dataset_exists(slug): return
         time.sleep(5)
@@ -93,7 +94,9 @@ def ensure_bin(ref, wait=True):
     tree = git("rev-parse", f"{ref}:finals/engine")[:10]; slug = f"{user()}/nst-bin-{tree}"
     if dataset_exists(slug): return slug
     print("building engine on Kaggle for tree", tree, flush=True)
-    r = submit(ref, f"nst-build-{tree}", ["true"], None, bin_slug=None)
+    bname = f"nst-build-{tree}"
+    if status(f"{user()}/{bname}")[0].upper().endswith(("RUNNING", "QUEUED")): r = f"{user()}/{bname}"       # someone else is already building it
+    else: r = submit(ref, bname, ["true"], None, bin_slug=None)
     out = HERE / ".cache" / f"bin-{tree}"; wait_done(r); fetch(r, out)
     b = next(out.rglob("marker"), None)
     if not b: sys.exit("build failed, see " + str(out))
@@ -119,6 +122,7 @@ def prepare(ref, extra, bin_slug="auto"):
 def submit(ref, name, cmds, extra, bin_slug="auto", prep=None):
     P = prep or prepare(ref, extra, bin_slug); u, eh, bin_slug, sources, es = P["u"], P["eh"], P["bin"], P["sources"], P["es"]
     k = Path(tempfile.mkdtemp()); slug = f"{u}/{name}"
+    if status(slug)[0].upper().endswith(("RUNNING", "QUEUED")): sys.exit(f"job name {name} is still running (maybe from another worktree): pick another --name")
     (k / "script.py").write_text(KERNEL % dict(cmds=json.dumps(cmds), eh=eh, bin=bin_slug or "", extra=(extra and es.split('/')[1]) or ""))
     (k / "kernel-metadata.json").write_text(json.dumps({"id": slug, "title": name, "code_file": "script.py", "language": "python", "kernel_type": "script",
         "is_private": True, "enable_gpu": False, "enable_internet": True, "dataset_sources": sources, "competition_sources": [], "kernel_sources": []}))
@@ -151,7 +155,7 @@ def fetch(slug, out):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("op", choices=["build", "run", "fetch", "status"]); ap.add_argument("ref", nargs="?", default="HEAD")
-    ap.add_argument("--name"); ap.add_argument("--cmd", action="append", default=[]); ap.add_argument("--extra"); ap.add_argument("--out"); ap.add_argument("--no-wait", action="store_true"); ap.add_argument("--only", help="with --shards: comma list of shard numbers to start"); ap.add_argument("--shards", type=int, default=0, help="run N kernels; {i} and {n} in --cmd are replaced by the shard number and N")
+    ap.add_argument("--name"); ap.add_argument("--cmd", action="append", default=[]); ap.add_argument("--extra"); ap.add_argument("--out"); ap.add_argument("--no-wait", action="store_true"); ap.add_argument("--max-parallel", type=int, default=int(os.environ.get("KR_MAX_PARALLEL", 2)), help="sessions this call may hold at once (the account has 5, shared by all agents)"); ap.add_argument("--only", help="with --shards: comma list of shard numbers to start"); ap.add_argument("--shards", type=int, default=0, help="run N kernels; {i} and {n} in --cmd are replaced by the shard number and N")
     a = ap.parse_args()
     if a.op == "build": print(ensure_bin(a.ref)); return
     if a.op in ("fetch", "status"):
@@ -161,10 +165,10 @@ def main():
     if a.shards:                                             # at most 5 sessions run at once; the others wait for a free slot inside submit()
         from concurrent.futures import ThreadPoolExecutor
         prep = prepare(a.ref, a.extra); ids = [int(x) for x in a.only.split(",")] if a.only else list(range(a.shards))
-        def one(i): return submit(a.ref, f"{a.name}-{i}", [c.replace("{i}", str(i)).replace("{n}", str(a.shards)) for c in a.cmd], a.extra, prep=prep)
-        with ThreadPoolExecutor(len(ids)) as ex: slugs = list(ex.map(one, ids))
-        if a.no_wait: return
-        for i, sl in zip(ids, slugs): wait_done(sl); fetch(sl, Path(a.out or HERE / ".cache" / a.name) / str(i))
+        def one(i):                                          # a worker holds one session from push to fetch, so at most --max-parallel run
+            sl = submit(a.ref, f"{a.name}-{i}", [c.replace("{i}", str(i)).replace("{n}", str(a.shards)) for c in a.cmd], a.extra, prep=prep)
+            wait_done(sl); fetch(sl, Path(a.out or HERE / ".cache" / a.name) / str(i))
+        with ThreadPoolExecutor(min(len(ids), a.max_parallel)) as ex: list(ex.map(one, ids))
         return
     slug = submit(a.ref, a.name, a.cmd, a.extra)
     if a.no_wait: return

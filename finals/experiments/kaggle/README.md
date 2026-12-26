@@ -17,3 +17,8 @@ kaggle CLI through the environment and is never printed or uploaded.
 * Measured limits: 4 CPU cores, 31 GB RAM per session; **at most 5 concurrent CPU sessions per account** ("Maximum batch CPU session count of 5"),
   push is rate limited (HTTP 429) and `kr.py` retries both. 12 h per session (not reached). Do not use more accounts to get around this.
 * Kaggle speed is only comparable to Kaggle speed. The engine is time-boxed, so a slower CPU shows as shorter layouts at the same `T`.
+
+## Sharing the account between agents / worktrees
+The account has 5 CPU sessions in total. `--shards N` holds at most `--max-parallel` (default 2, env `KR_MAX_PARALLEL`) of them and runs the rest afterwards;
+a single `run` holds one. Dataset names are content keyed (`nst-src-<commit>`, `nst-bin-<engine tree>`, `nst-extra-<hash>`) and a concurrent create is tolerated;
+job names are yours: `run` refuses a `--name` that is still running. `.cache/` is per worktree. `kaggle kernels delete` stops a session you started by mistake.
