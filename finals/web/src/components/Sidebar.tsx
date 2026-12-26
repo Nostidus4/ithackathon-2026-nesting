@@ -1,3 +1,4 @@
+import { Landing } from "./Landing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ClipboardPaste, FileUp, Play, Settings2 } from "lucide-react";
 import clsx from "clsx";
@@ -16,7 +17,7 @@ export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   return <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}><polygon points={pts} fill={sizeColor(p.size)} fillOpacity={0.5} stroke="#25303b" strokeWidth={1} strokeLinejoin="round" /></svg>;
 }
 
-function InputSection() {
+export function InputSection({landing = false}: {landing?: boolean}) {
   const { input, inputName, loadInput, clearInput } = useApp();
   const [samples, setSamples] = useState<SampleInfo[]>([]); const [sErr, setSErr] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]); const [paste, setPaste] = useState(false); const [text, setText] = useState("");
@@ -41,8 +42,23 @@ function InputSection() {
   const sz = gSize && sizes.includes(gSize) ? gSize : sizes[0];
   const pieces = useMemo(() => (input && sz ? input.pieces.filter((p) => p.size === sz) : []), [input, sz]);
 
+  if (landing) return <>
+    <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => {
+      const f = e.target.files?.[0]; if (f) readFile(f); e.target.value = "";
+    }} />
+    <Landing samples={samples} loading={loading} over={over} setOver={setOver}
+      error={errors.join(" ") || sErr || ""} onPick={pickSample} onDrop={readFile}
+      onFile={() => file.current?.click()} onPaste={() => { setErrors([]); setPaste(true); }} />
+    {paste && <Modal title="Dán JSON" onClose={() => setPaste(false)}
+      footer={<button className="btn btn-primary" disabled={!text.trim()} onClick={() => accept(parseInput(text), "Đơn hàng")}>Mở đơn hàng</button>}>
+      <textarea autoFocus className="field h-52 font-mono" aria-label="Dán JSON" value={text} onChange={e => setText(e.target.value)}/>
+      {errors.length > 0 && <p role="alert" className="text-bad">{errors.join(" ")}</p>}
+    </Modal>}
+  </>;
   return (
-    <Section title="1. Dữ liệu đầu vào">
+    <Section title="Đơn hàng">
+      <details open={!input || errors.length > 0}>
+        <summary className="cursor-pointer mb-2 text-accent font-medium truncate">{input ? inputName + " · Đổi đơn" : "Chọn dữ liệu"}</summary>
       <div className="space-y-2">
         <select className="field" value={samples.some((s) => s.name === inputName) ? inputName : ""} disabled={loading} onChange={(e) => pickSample(e.target.value)} aria-label="Chọn bộ dữ liệu mẫu">
           <option value="">{sErr ? "Không tải được danh sách mẫu" : "Chọn bộ dữ liệu mẫu..."}</option>
@@ -70,9 +86,11 @@ function InputSection() {
           </div>
         )}
       </div>
+      </details>
       {input && (
         <div className="mt-3 space-y-3">
-          <div className="flex items-center justify-between text-[12.5px]"><span className="truncate text-muted">Đang dùng: <b className="text-fg">{inputName}</b></span><button className="text-accent underline" onClick={() => { clearInput(); setErrors([]); }}>Bỏ</button></div>
+          <details>
+            <summary className="cursor-pointer mb-2 text-muted text-[13px]">Số lượng và bộ rập</summary>
           <div>
             <label className="mb-0.5 block text-[12px] text-muted" htmlFor="w-ro">Khổ vải W (mm), cố định theo dữ liệu</label>
             <input id="w-ro" className="field num w-28 bg-surface2 font-mono" readOnly value={input.W} />
@@ -85,19 +103,8 @@ function InputSection() {
               <tr className="font-semibold"><td>Tổng</td><td className="num text-right">{fmtInt(sizes.reduce((a, s) => a + (input.order[s] || 0), 0))}</td><td /></tr>
             </tbody>
           </table>
-          {warn.length > 0 && (
-            <div className="rounded border border-warn/50 bg-warn-soft p-2 text-[12.5px] text-warn" role="alert" data-testid="set-warning">
-              <div className="mb-1 flex items-center gap-1 font-semibold"><AlertTriangle size={14} /> Chưa đủ bộ rập</div>
-              <ul className="space-y-0.5">
-                {warn.map((w) => (
-                  <li key={w.size}>
-                    {w.none ? <>Cỡ <b>{w.size}</b> không có chi tiết nào.</> : <>Cỡ <b>{w.size}</b>{w.missing.length > 0 && <> thiếu chi tiết: <b>{w.missing.map((m) => `${m.id}${m.quantity > 1 ? ` (x${m.quantity})` : ""}`).join(", ")}</b> mà các cỡ khác có.</>}{w.qtyDiff.length > 0 && <> {w.missing.length ? "Ngoài ra " : ""}khác số lượng: {w.qtyDiff.map((d) => `${d.id} có ${d.have}, cỡ khác ${d.ref}`).join("; ")}.</>}</>}
-                  </li>))}
-              </ul>
-            </div>
-          )}
           <details>
-            <summary className="cursor-pointer text-[12.5px] font-semibold text-accent">Xem bộ rập theo cỡ</summary>
+            <summary className="cursor-pointer text-[12.5px] font-semibold text-accent">Xem rập</summary>
             <div className="mb-1 mt-2 flex items-center justify-between"><span className="text-[12px] text-muted">Cỡ</span>
               <Seg size="sm" value={sz} options={sizes.map((s) => ({ v: s, label: s }))} onChange={setGSize} /></div>
             <div className="grid grid-cols-4 gap-1.5">
@@ -110,6 +117,19 @@ function InputSection() {
               {pieces.length === 0 && <div className="col-span-4 text-[12px] text-bad">Cỡ này không có chi tiết.</div>}
             </div>
           </details>
+          </details>
+          {warn.length > 0 && (
+            <div className="rounded border border-warn/50 bg-warn-soft p-2 text-[12.5px] text-warn" role="alert" data-testid="set-warning">
+              <div className="mb-1 flex items-center gap-1 font-semibold"><AlertTriangle size={14} /> Chưa đủ bộ rập</div>
+              <ul className="space-y-0.5">
+                {warn.map((w) => (
+                  <li key={w.size}>
+                    {w.none ? <>Cỡ <b>{w.size}</b> không có chi tiết nào.</> : <>Cỡ <b>{w.size}</b>{w.missing.length > 0 && <> thiếu chi tiết: <b>{w.missing.map((m) => `${m.id}${m.quantity > 1 ? ` (x${m.quantity})` : ""}`).join(", ")}</b> mà các cỡ khác có.</>}{w.qtyDiff.length > 0 && <> {w.missing.length ? "Ngoài ra " : ""}khác số lượng: {w.qtyDiff.map((d) => `${d.id} có ${d.have}, cỡ khác ${d.ref}`).join("; ")}.</>}</>}
+                  </li>))}
+              </ul>
+            </div>
+          )}
+          <button className="text-muted text-[13px] hover:text-accent" onClick={() => { clearInput(); setErrors([]); }}>← Chọn đơn khác</button>
         </div>
       )}
     </Section>
@@ -161,26 +181,31 @@ const LIMITS: { k: keyof Limits; label: string; unit: string; hint: string }[] =
   { k: "max_layers", label: "Số lớp tối đa / bàn trải", unit: "lớp", hint: "ví dụ 100" },
 ];
 
-function SettingsSection() {
+function SettingsSection({ showTime }: {showTime: boolean}) {
   const { settings, patchSettings, limitErrors, input } = useApp(); const [rot, setRot] = useState(false);
   const fixed = Object.values(settings.pieceRot).filter((v) => v !== "auto").length;
   return (
     <>
-      <Section title="2. Chiều hướng giác">
+      <Section title="Chiều hướng giác">
         <div className="space-y-1.5" role="radiogroup" aria-label="Chiều hướng giác">
           {MODES.map((m) => (
             <label key={m.v} className={clsx("flex cursor-pointer gap-2 rounded border px-2.5 py-1.5", settings.mode === m.v ? "border-accent bg-accent-soft" : "border-line hover:bg-surface2")}>
               <input type="radio" name="mode" className="mt-1 accent-[#14507a]" checked={settings.mode === m.v} onChange={() => patchSettings({ mode: m.v })} />
-              <span><span className="block text-[13px] font-semibold">{m.label}</span><span className="block text-[12px] text-muted">{m.desc}</span></span>
+              <span><span className="block text-[13px] font-semibold">{m.label}</span>{settings.mode === m.v && <span className="block text-[12px] text-muted">{m.desc}</span>}</span>
             </label>))}
         </div>
         {settings.mode === "free" && (
-          <button className="btn mt-2 w-full" disabled={!input} onClick={() => setRot(true)}><Settings2 size={14} /> Góc xoay từng chi tiết{fixed ? ` (đã đặt ${fixed})` : " (tất cả Tự động)"}</button>
+          <button className="btn mt-2 w-full" disabled={!input} onClick={() => setRot(true)}><Settings2 size={14} /> Góc xoay từng chi tiết{fixed ? ` (đã đặt ${fixed})` : ""}</button>
         )}
         {rot && <RotModal onClose={() => setRot(false)} />}
       </Section>
-      <Section title="3. Giới hạn (để trống: phần mềm đề xuất)">
-        <div className="space-y-2.5">
+      <details className="border-b border-line px-5 py-4" open={Object.values(settings.limits).some(l => !l.auto)}>
+        <summary className="cursor-pointer font-semibold">Giới hạn
+          <span className="float-right text-[13px] font-medium text-accent">
+            {Object.values(settings.limits).every(l => l.auto) ? "Tự động" : "Tùy chỉnh"}
+          </span>
+        </summary>
+        <div className="mt-4 space-y-2.5">
           {LIMITS.map((l) => { const s = settings.limits[l.k]; return (
             <div key={l.k}>
               <div className="mb-1 flex items-center justify-between gap-2"><span className="whitespace-nowrap text-[13px] font-medium">{l.label}</span>
@@ -192,11 +217,10 @@ function SettingsSection() {
               {!s.auto && limitErrors[l.k] && <div className="mt-0.5 text-[12px] text-bad">{limitErrors[l.k]}</div>}
             </div>); })}
         </div>
-      </Section>
-      <Section title="4. Thời gian tính tối đa">
+      </details>
+      {showTime && <Section title="Thời gian tối đa">
         <Seg value={settings.timeBudget} options={[1, 3, 5, 10].map((m) => ({ v: m, label: `${m} phút` }))} onChange={(v) => patchSettings({ timeBudget: v })} />
-        <p className="mt-1 text-[12px] text-muted">Có thể bấm Dừng bất kỳ lúc nào để lấy kết quả tốt nhất hiện có.</p>
-      </Section>
+      </Section>}
     </>
   );
 }
@@ -205,7 +229,7 @@ function RunBar() {
   const { input, planJob, limitErrors } = useApp(); const { startPlan } = useUx(); const running = planJob.busy;
   const blocked = !input ? "Chọn dữ liệu ở bước 1 để bắt đầu." : Object.keys(limitErrors).length ? "Giá trị giới hạn nhập chưa hợp lệ." : null;
   return (
-    <div className="sticky bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-4px_8px_rgba(15,26,34,.06)]">
+    <div className="lg:sticky bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-4px_8px_rgba(15,26,34,.06)]">
       <button className="btn btn-primary w-full !py-2.5 text-[14.5px]" onClick={startPlan} disabled={!!blocked || running} data-testid="run">
         <Play size={15} fill="currentColor" />{running ? "Đang tính..." : planJob.state ? "Tính lại kế hoạch cắt" : "Lập kế hoạch cắt"}</button>
       {blocked && <div className="mt-1.5 text-[12.5px] text-muted">{blocked}</div>}
@@ -213,6 +237,6 @@ function RunBar() {
 }
 
 /** Slot for the assistant (components/Assistant.tsx): mounted just above the settings so it can fill them. */
-export function Sidebar({ assistant }: { assistant?: React.ReactNode } = {}) {
-  return <div className="flex min-h-full flex-col"><div className="flex-1"><InputSection />{assistant}<SettingsSection /></div><RunBar /></div>;
+export function Sidebar({ assistant, showRun = true }: { assistant?: React.ReactNode; showRun?: boolean } = {}) {
+  return <div className="flex min-h-full flex-col"><div className="flex-1"><InputSection />{assistant}<SettingsSection showTime={showRun} /></div>{showRun && <RunBar />}</div>;
 }
