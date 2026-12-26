@@ -338,7 +338,7 @@ fn main() {
     } } } }
     let setup = t0.elapsed().as_secs_f64(); let mut best: Option<(f64, Vec<(u8, f64, f64)>)> = None; let mut out = vec![]; let mut many: Vec<(f64, Vec<(u8, f64, f64)>)> = vec![];
     for (d0, d1) in stages {
-        let left = tl - t0.elapsed().as_secs_f64(); if left <= 0.0 { out.push(format!("{{\"d0\":{d0},\"d1\":{d1},\"status\":\"skipped\"}}")); continue; }
+        let left = tl - t0.elapsed().as_secs_f64(); if left <= 0.0 { out.push(format!("{{\"d0\":{d0},\"d1\":{d1},\"status\":\"skipped\",\"nodes\":0,\"lps\":0,\"unk\":0,\"tiny\":0,\"t\":0,\"first\":0,\"d\":null}}")); continue; }
         let mut root = Node { rot: vec![2; m], bx: vec![[0.0; 4]; m], dom: vec![] };
         for k in 0..m { if pc[k].nrot == 1 { root.rot[k] = 0; root.bx[k] = pc[k].ifp[0]; }
             for q in 0..2 { let (nx, ny) = dims(k, q); let b = pc[k].ifp[q]; let mut d = Bits::new(nx, ny); if q < pc[k].nrot && b[1] >= b[0] && b[3] >= b[2] {
