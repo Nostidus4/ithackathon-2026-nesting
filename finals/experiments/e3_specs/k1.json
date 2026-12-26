@@ -1,0 +1,9 @@
+{"conds":{"base":{},
+ "step2":{"env":{"KAS_EXPL_STEP":"0.002"}},
+ "step4":{"env":{"KAS_EXPL_STEP":"0.004"}},
+ "s2smp25":{"env":{"KAS_EXPL_STEP":"0.002","KAS_SAMPLES":"25,12,2"}},
+ "efw.2":{"efw":0.2},"efw.7":{"efw":0.7},
+ "s2flip":{"env":{"KAS_EXPL_STEP":"0.002","KAS_FLIP_P":"0.3"}}},
+ "datasets":["228","Z80252","44720","232161"],
+ "merges":[[1,1,1,1,1,1,1,1,15,30],[2,2,2,2,1,1,1,1,25,40]],
+ "seeds":[1,2],"kinds":[],"mode":"free"}

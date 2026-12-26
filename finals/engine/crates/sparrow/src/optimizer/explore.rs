@@ -266,6 +266,22 @@ fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) -> (bool, V
             return (true, Vec::new());
         }
     }
+    // F2: with probability KAS_FLIP_P, turn `KAS_FLIP_N` (default 1) random items by 180 degrees in place instead of swapping
+    if let Some(fp) = std::env::var("KAS_FLIP_P").ok().and_then(|v| v.parse::<f32>().ok()) {
+        if rand::RngExt::random::<f32>(&mut sep.rng) < fp {
+            let n = std::env::var("KAS_FLIP_N").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(1);
+            let keys: Vec<PItemKey> = sep.prob.layout().placed_items().iter()
+                .filter(|(_, pi)| !crate::is_pinned(pi.item().idx()) && pi.item().allowed_orientations().rotations() != &jagua_rs::geometry::geo_enums::RotationRange::None)
+                .map(|(k, _)| k).choose_multiple(&mut sep.rng, n);
+            for pk in keys {
+                let pi = &sep.prob.layout().placed_items()[pk];
+                let dt = pi.d_transf();
+                let nd = convert_sample_to_closest_feasible(jagua_rs::geometry::DTransformation::new(dt.rotation() + std::f32::consts::PI, dt.translation()), pi.item());
+                sep.move_item(pk, nd);
+            }
+            return (false, Vec::new());
+        }
+    }
     (false, (0..kn.disrupt_n).filter_map(|_| disrupt_once(sep, config, &[]).map(|r| r.0)).collect())
 }
 

@@ -150,6 +150,23 @@ impl BlockSpec {
             let p: Vec<(usize, f32)> = v.split(',').map(|x| { let (a, b) = x.split_once(':').unwrap(); (a.trim().parse().unwrap(), b.trim().parse().unwrap()) }).collect();
             c.cde_config.item_surrogate_config.n_pole_limits = [p[0], p[1], p[2]];
         }
+        // F2 experiment knobs (env vars; absent => unchanged defaults)
+        let envf = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
+        if let Some(v) = envf("KAS_EXPL_STEP") { c.expl_cfg.shrink_step = v; }
+        if let Ok(v) = std::env::var("KAS_CMPR_RANGE") { // "start,end"
+            let p: Vec<f32> = v.split(',').map(|x| x.trim().parse().unwrap()).collect();
+            c.cmpr_cfg.shrink_range = (p[0], p[1]);
+        }
+        if let Ok(v) = std::env::var("KAS_ITER_NOIMP") { // "expl,cmpr"
+            let p: Vec<usize> = v.split(',').map(|x| x.trim().parse().unwrap()).collect();
+            c.expl_cfg.separator_config.iter_no_imprv_limit = p[0];
+            c.cmpr_cfg.separator_config.iter_no_imprv_limit = *p.get(1).unwrap_or(&p[0]);
+        }
+        if let Ok(v) = std::env::var("KAS_STRIKES") { // "expl,cmpr"
+            let p: Vec<usize> = v.split(',').map(|x| x.trim().parse().unwrap()).collect();
+            c.expl_cfg.separator_config.strike_limit = p[0];
+            c.cmpr_cfg.separator_config.strike_limit = *p.get(1).unwrap_or(&p[0]);
+        }
         if std::env::var("KAS_NO_NARROW").is_ok() { c.narrow_concavity_cutoff_ratio = None; }
         if let Ok(v) = std::env::var("KAS_SIMPL_TOL") { c.poly_simpl_tolerance = Some(v.parse().unwrap()); }
         c
