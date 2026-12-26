@@ -1,0 +1,102 @@
+{
+ "name": "44720",
+ "procs": 4,
+ "budget": 300.0,
+ "seed": 0,
+ "wall": 300.2887005805969,
+ "eff": 0.889213779545072,
+ "jobs": 36,
+ "plans": 22,
+ "plans_with_2plus_new": 10,
+ "mean_new_per_plan": 1.8181818181818181,
+ "partner_events": 0,
+ "partner_started_within_N": null,
+ "partner_started_ever": null,
+ "distinct_mixes_started": 34,
+ "fresh_starts": 25,
+ "w_mean_per_draw": 0.25083571569938534,
+ "w_median": 0.22706299203384256,
+ "support_mixes": 45,
+ "support_early_mixes": 30,
+ "support_early_never_started": 18,
+ "empirical_w": 0.22413793103448276,
+ "appearances": 58,
+ "support_start_lag_jobs": {
+  "median": 0.0,
+  "p90": 2.9000000000000004
+ },
+ "miss_after_40_draws_if_w": 3.902840549032624e-05,
+ "markers": 34,
+ "markers_in_plan": 7,
+ "valueless_markers": 27,
+ "valueless_sec_share": 0.7032052441554676,
+ "valueless_multi_set": 23,
+ "retro_mean": {
+  "best1": 0.02835560728200459,
+  "best1_mix": [
+   2,
+   0,
+   0,
+   1
+  ],
+  "best2": 0.02835560728200459,
+  "best2_detail": [
+   [
+    2,
+    0,
+    0,
+    1
+   ],
+   [
+    1,
+    1,
+    0,
+    1
+   ],
+   0.02835560728200459,
+   0.003379364204914026,
+   -0.003379364204914026
+  ],
+  "n_untried": 9
+ },
+ "retro_pess": {
+  "best1": 0.006677904794216705,
+  "best1_mix": [
+   2,
+   0,
+   0,
+   1
+  ],
+  "best2": 0.006677904794216705,
+  "best2_detail": [
+   [
+    2,
+    0,
+    0,
+    1
+   ],
+   [
+    0,
+    0,
+    0,
+    3
+   ],
+   0.006677904794216705,
+   0.0,
+   0.0
+  ],
+  "n_untried": 9
+ },
+ "f50_filter": {
+  "fresh_jobs_with_duals": 11,
+  "filtered_jobs": 0,
+  "filtered_thread_sec_share": 0.0
+ },
+ "f50": {
+  "thread_sec": 1187.2800000000002,
+  "started_at_bound": 0.0,
+  "ended_at_bound": 0.0,
+  "bound_util_below_final_eff_minus_2pts": 0.0,
+  "final_eff": 0.889213779545072
+ }
+}

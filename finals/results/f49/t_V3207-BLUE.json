@@ -1,0 +1,86 @@
+{
+ "name": "V3207-BLUE",
+ "procs": 4,
+ "budget": 300.0,
+ "seed": 0,
+ "wall": 300.0988748073578,
+ "eff": 0.8483516062880554,
+ "jobs": 37,
+ "plans": 23,
+ "plans_with_2plus_new": 13,
+ "mean_new_per_plan": 1.7826086956521738,
+ "partner_events": 0,
+ "partner_started_within_N": null,
+ "partner_started_ever": null,
+ "distinct_mixes_started": 36,
+ "fresh_starts": 26,
+ "w_mean_per_draw": 0.29911132587357564,
+ "w_median": 0.23691659485315766,
+ "support_mixes": 48,
+ "support_early_mixes": 35,
+ "support_early_never_started": 20,
+ "empirical_w": 0.24242424242424243,
+ "appearances": 66,
+ "support_start_lag_jobs": {
+  "median": 1.0,
+  "p90": 4.0
+ },
+ "miss_after_40_draws_if_w": 1.5032899420357209e-05,
+ "markers": 36,
+ "markers_in_plan": 5,
+ "valueless_markers": 31,
+ "valueless_sec_share": 0.7966550781987031,
+ "valueless_multi_set": 27,
+ "retro_mean": {
+  "best1": 0.11842201288979615,
+  "best1_mix": [
+   0,
+   0,
+   1,
+   2
+  ],
+  "best2": 0.1487386916831368,
+  "best2_detail": [
+   [
+    0,
+    0,
+    1,
+    2
+   ],
+   [
+    0,
+    1,
+    0,
+    2
+   ],
+   0.11842201288979615,
+   0.004654203075860064,
+   0.025662475717480593
+  ],
+  "n_untried": 8
+ },
+ "retro_pess": {
+  "best1": 0.0,
+  "best1_mix": [
+   0,
+   0,
+   1,
+   2
+  ],
+  "best2": 0,
+  "best2_detail": null,
+  "n_untried": 8
+ },
+ "f50_filter": {
+  "fresh_jobs_with_duals": 12,
+  "filtered_jobs": 0,
+  "filtered_thread_sec_share": 0.0
+ },
+ "f50": {
+  "thread_sec": 1191.0099999999998,
+  "started_at_bound": 0.0,
+  "ended_at_bound": 0.0,
+  "bound_util_below_final_eff_minus_2pts": 0.0,
+  "final_eff": 0.8483516062880554
+ }
+}
