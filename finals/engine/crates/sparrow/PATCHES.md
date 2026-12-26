@@ -14,6 +14,7 @@ used unmodified from the registry. Every modified spot is marked with `// KAS:` 
 | `src/optimizer/mod.rs` | P1, P8 | `optimize()` kept as wrapper over new `build_start_prob`, `explore_stage`, `compress_stage` (same RNG consumption order); NEW `run_block`, `BlockLayout`/`BlockItem` (plain Send+Sync data from `export()`), `BlockResult`, `RunStats`, wrappers `BlockTerminator` (target-width early stop, P3b) and `BlockListener` (best + trace) |
 | `src/config.rs` | P2 | NEW `BlockSpec {seed, n_workers, explore, compress, warm, target_width, pins, pool}`, placeholder `PinSpec` (P4 not implemented) |
 | `src/optimizer/separator.rs` | P3a, P5, P7 | `separate()` inner loop also checks `term.kill()`; `Separator::new_with_pool` (shared `Arc<ThreadPool>`), `n_workers == 1` runs sequentially without rayon; `prof` counters in `separate()` / `move_items_multi()` |
+| `src/quantify/lanes.rs`, `src/eval/collision_loss.rs` | F10 | stable-Rust 4-lane pole-overlap proxy with bounded early exit, feature `lanes` (default). Same formula, float summation order differs. `simd` (nightly only) kept as alternative |
 
 Not done: P4 (pinned items / LNS — `SPARROW_LNS` global is NOT present in this fork).
 Behaviour with `target_width = None`, `warm = None`: identical to upstream `optimize()` up to timing non-determinism

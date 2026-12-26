@@ -78,7 +78,23 @@ fn main() -> Result<()> {
         spec.presep = true;
     }
     let mut out = Out { t0: Instant::now(), best: f32::INFINITY, last: None, pending: None };
-    optimizer::run_block(inst, spec, &mut Term(None), &mut out)?;
+    let res = optimizer::run_block(inst, spec, &mut Term(None), &mut out)?;
     out.flush();
+    // throughput counters for speed experiments: MARKER_STATS=1 prints one JSON line on stderr (stdout protocol unchanged)
+    if std::env::var_os("MARKER_STATS").is_some() {
+        let p = res.stats.prof;
+        eprintln!("{}", serde_json::json!({"evals": p.evals, "moves": p.moves, "iters": p.n_iter, "separate": p.n_separate,
+            "explore_s": res.stats.explore_wall.as_secs_f64(), "compress_s": res.stats.compress_wall.as_secs_f64(), "best_w": res.best.strip_width, "cpu_s": cpu_seconds()}));
+    }
     Ok(())
+}
+
+/// user+system CPU seconds of this process (all threads)
+fn cpu_seconds() -> f64 {
+    let mut u = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+    unsafe {
+        libc::getrusage(libc::RUSAGE_SELF, u.as_mut_ptr());
+        let u = u.assume_init();
+        (u.ru_utime.tv_sec + u.ru_stime.tv_sec) as f64 + (u.ru_utime.tv_usec + u.ru_stime.tv_usec) as f64 * 1e-6
+    }
 }
