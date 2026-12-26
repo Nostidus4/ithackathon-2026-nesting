@@ -57,16 +57,13 @@ Chưa đo: 6 bộ còn lại (282626, 54304, 9968, IN51, PPJ-QJM-002-100CT, V320
 | #45 | Engine cho sơ đồ nhỏ | `finals/f2-engine` |
 | #46 | Bàn cắt ngắn, 3 chế độ, chốt số lớp | `finals/f3-limits` |
 | #47 | Mô hình dự đoán huấn luyện trước (dữ liệu sinh trên Kaggle CPU) | `finals/f4-prior` |
+| #49 | Mốc đầy đủ và độ nhiễu | `finals/f5-noise` |
+| #51 | Bước rút ngắn cuối | `finals/f7-polish` |
+| #52 | Nối chuỗi sơ đồ, lặp lại mối nối | `finals/f8-chain` |
 | #48 | Backend hoàn chỉnh | `finals/be-backend` |
 | main | UI/UX, nối server thật, trợ lý tiếng Việt | commit thẳng |
 
-**Chưa ai nhận, mời các bạn chọn:**
-
-| Issue | Nội dung | Hợp với |
-|---|---|---|
-| #49 | Mốc đầy đủ và độ nhiễu: 10 bộ, 3 seed, 3 chế độ | Bắt đầu, không cần sửa code |
-| #50 | Thêm thời gian / thêm nhân CPU thì tăng bao nhiêu | Bạn có máy mạnh |
-| #51 | Bước rút ngắn cuối cho sơ đồ được chọn | Bạn muốn viết thuật toán |
+**Chưa ai nhận, mời các bạn:** #50, thêm thời gian / thêm nhân CPU thì hiệu suất tăng bao nhiêu (hợp với bạn có máy mạnh; F1 chỉ đo phần thời gian). Có ý tưởng khác thì mở issue mới.
 
 Để không giẫm chân nhau: muốn nhận một phần ở trên thì comment vào issue trước; ý tưởng mới thì mở issue mới.
 
