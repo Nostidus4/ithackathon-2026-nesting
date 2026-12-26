@@ -141,3 +141,12 @@ def test_infeasible_limit_is_reported_not_raised(client):
 
 def test_marker_with_missing_pieces_is_rejected_up_front(client):
     r = client.post("/api/jobs", json=job_body(counts={"L": 1})); assert r.status_code == 400 and "cỡ L" in r.json()["detail"]
+
+
+def test_wrong_size_name_message_is_plain_vietnamese(client):
+    body = job_body(); body["input"]["order"] = {"XXL": 5}
+    detail = client.post("/api/jobs", json=body).json()["detail"]
+    assert "XXL" in detail and "chỉ dùng S, M, L hoặc XL" in detail and " or " not in detail and "Literal" not in detail
+    body = job_body(); body["input"]["pieces"][0]["size"] = "XXL"
+    detail = client.post("/api/jobs", json=body).json()["detail"]
+    assert "chỉ dùng S, M, L hoặc XL" in detail and " or " not in detail

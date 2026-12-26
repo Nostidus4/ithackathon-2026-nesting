@@ -200,7 +200,7 @@ def test_delete_job_and_order(alice, monkeypatch):
 # ---------------------------------------------------------------- limits
 def test_limits_per_workspace_and_per_address(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_ENGINE_SECONDS", "60")
-    app = create_app(make_settings(tmp_path, max_per_workspace=2, max_per_client=50, new_workspaces_per_hour=2, submits_per_min=1000))
+    app = create_app(make_settings(tmp_path, max_per_workspace=2, max_per_client=50, new_workspaces_per_hour=2, submits_per_min=1000, trusted_proxies=("testclient",)))
     with TestClient(app) as a:
         ids = [submit(a, job_body("marker", budget=30)) for _ in range(2)]
         r = a.post("/api/jobs", json=job_body()); assert r.status_code == 429 and "tối đa 2" in r.json()["detail"]
@@ -312,3 +312,21 @@ def test_reads_stay_fast_while_a_job_runs_and_writes_happen(app, alice, monkeypa
 def test_health_and_docs_list_the_new_endpoints(alice):
     spec = alice.get("/api/openapi.json").json()["paths"]
     assert {"/api/orders", "/api/orders/{order_id}/compare", "/api/jobs/{job_id}/plans/{code}/versions", "/api/jobs/{job_id}/plans/{code}/share", "/api/shared/{token}", "/api/me"} <= set(spec)
+
+
+def test_huge_order_id_is_404_not_500(client):
+    for path in ("/api/orders/99999999999999999999", "/api/orders/99999999999999999999/compare", "/api/orders/99999999999999999999/input", "/api/orders/0"):
+        r = client.get(path); assert r.status_code == 404, path
+    assert client.patch("/api/orders/99999999999999999999", json={"name": "x"}).status_code == 404
+    assert client.delete("/api/orders/99999999999999999999").status_code == 404
+    assert client.get("/api/jobs?order_id=99999999999999999999").status_code == 400
+
+
+def test_order_card_best_efficiency_counts_whole_plans_only(client):
+    """A single marker or a re-nest from the editor always looks better than a whole order; it must not set the card's "best"."""
+    plan = submit(client, job_body("plan", budget=5)); wait_for(client, plan, timeout=60)
+    marker = submit(client, job_body("marker", counts={"S": 1})); wait_for(client, marker, timeout=60)
+    rows = client.get("/api/orders").json(); assert len(rows) == 1
+    plan_eff = client.get(f"/api/jobs/{plan}/plans").json()[0]["efficiency"]
+    assert rows[0]["best_efficiency"] == __import__("pytest").approx(plan_eff)
+    assert rows[0]["n_jobs"] == 2

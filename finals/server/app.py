@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from .settings import ROOT, SETTINGS, Settings          # first: settings.py exports SOLVER_PROCS before the planner is imported
+from . import proxy
 from .assistant import router as assistant_router
 from .http_utils import BodyLimitMiddleware, WebFiles, request_log_middleware, validation_error_handler
 from .db import SchemaTooNew
@@ -39,7 +40,7 @@ class CutplanState:
 
 def create_app(settings: Settings = SETTINGS) -> FastAPI:
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    state = CutplanState(settings)
+    state = CutplanState(settings); proxy.configure(settings.trusted_proxies)
 
     @asynccontextmanager
     async def lifespan(app):
