@@ -10,6 +10,7 @@ import { PlanDetail } from "./PlanDetail";
 import { Answer, ScenarioTable } from "./Answer";
 import { MarkerViewer } from "./MarkerViewer";
 import { bbox } from "../geometry";
+import { AdvisorSlot } from "./AdvisorSlot";
 import { fitSummary, useUx } from "../ux";
 import { PatternDesk as OrderPreview } from "./PatternDesk";
 import Present from "./Present";
@@ -164,6 +165,7 @@ export function PlanTab() {
             <Compare plans={plans} selectedId={selectedId} onSelect={setSelectedId} edited={edited} />
           </details>
         </div>)}
+      {sel && !running && <AdvisorSlot />}
       {!running && <ScenarioTable />}
       {sel && !running && <div key={sel.id} className="nep-fade"><PlanDetail plan={sel} /></div>}
     </div>

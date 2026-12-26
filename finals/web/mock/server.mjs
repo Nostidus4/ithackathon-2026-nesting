@@ -246,10 +246,10 @@ function computeRenest(req) {
 
 function startJob(req) {
   const id = "job" + ++jobSeq; const t0 = Date.now();
-  const job = { id, req, t0, stopped: false, plans: null, error: null, infeasible: false, dur: req.kind === "plan" ? Math.max(2, Math.min(req.time_budget_s, SPEED)) : 1.2 };
+  const job = { id, req, t0, stopped: false, plans: null, error: null, infeasible: false, dur: req.kind === "plan" ? Math.max(2, Math.min(req.time_budget_s, SPEED)) : req.kind === "table_curve" ? 12 : 1.2 };
   jobs.set(id, job);
   setTimeout(() => {
-    try { job.plans = req.kind === "plan" ? computePlans(req) : req.kind === "marker" ? computeMarker(req) : computeRenest(req); }
+    try { job.plans = req.kind === "table_curve" ? [] : req.kind === "plan" ? computePlans(req) : req.kind === "marker" ? computeMarker(req) : computeRenest(req); }
     catch (e) { if (e.infeasible) job.infeasible = true; job.error = e.message; }
   }, 50);
   return id;
@@ -262,7 +262,7 @@ function state(job) {
   let status = "running"; if (job.error && ready) status = job.infeasible ? "infeasible" : "error"; else if (finished) status = "done";
   const prog = status === "done" ? 1 : Math.min(0.98, el / job.dur);
   const phase = status === "done" ? "Hoàn tất" : status === "running" ? PHASES.find((p) => prog < p[0])[1] : "Dừng";
-  const finalEff = job.plans ? job.plans[0].metrics.efficiency : 30;
+  const finalEff = job.plans?.[0]?.metrics.efficiency ?? 30;
   const T = Math.min(el, job.dur); const trace = [];
   for (let t = 0.5; t <= T + 1e-9; t += 0.5) trace.push({ t, efficiency: Math.round(finalEff * (1 - 0.35 * Math.exp(-t / (job.dur * 0.3))) * 100) / 100 });
   let plans = [];
@@ -273,7 +273,16 @@ function state(job) {
   // like the real server: the marker improved most recently, refreshed about once per second
   let preview = null;
   if (status === "running" && job.plans && prog > 0.3) { const all = job.plans.flatMap((pl) => pl.markers); const mk = all[Math.floor(el) % all.length]; if (mk) preview = { counts: mk.counts, length_mm: mk.length_mm, efficiency: mk.efficiency, placements: mk.placements }; }
-  return { job_id: job.id, kind: job.req.kind, status, error: job.error || undefined, phase, progress: prog, ahead: 0, preview, mixes: null, elapsed_s: Math.round(el * 100) / 100, log, trace, plans: status === "done" || status === "running" ? plans : [] };
+  let curve = null;
+  if (job.req.kind === "table_curve") {
+    const cur = Number(job.req.limits?.max_length) || 11800; const lens = [6000, 8000, 10000, cur, 14000, 16000].filter((v, i, a) => a.indexOf(v) === i).sort((x, y) => x - y);
+    const eff = (L) => Math.round((46 + 11 * (1 - Math.exp(-(L - 5000) / 4500))) * 100) / 100; const nDone = status === "done" ? lens.length : Math.floor((prog || 0) * lens.length);
+    const points = lens.slice(0, nDone).map((L) => ({ length_mm: L, status: "ok", efficiency: eff(L), fabric_m: Math.round(810 * 1.3 * 57 / eff(L) * 100) / 100, longest_marker_mm: Math.min(L, 11740), n_markers: 8, n_spreads: 8, valid: true, source: "measured" }));
+    const best = lens[lens.length - 1]; const gain = eff(best) - eff(cur);
+    curve = { current_mm: cur, current_source: "user", min_single_set_mm: 5200, thresholds: [{ sets: 1, length_mm: 5200, measured: true }, { sets: 2, length_mm: 9800, measured: true }], noise_points: 1, points, pending_mm: lens.slice(nDone), running_mm: lens[nDone] ?? null, reference_job: null, done: status === "done",
+      recommendation: { text: gain >= 1 ? `Bàn dài ${best.toLocaleString("vi-VN")} mm tăng khoảng ${gain.toFixed(1).replace(".", ",")} điểm hiệu suất so với bàn hiện tại.` : "Bàn dài hơn không đáng kể so với bàn hiện tại.", worth_changing: gain >= 1, recommended_mm: gain >= 1 ? best : null, best_mm: best, delta_points: gain, delta_fabric_m: gain * 3, noise_points: 1, disclaimer: "Mỗi giá trị là mức tối thiểu đảm bảo từ một lần chạy ngắn." } };
+  }
+  return { job_id: job.id, kind: job.req.kind, curve, status, error: job.error || undefined, phase, progress: prog, ahead: 0, preview, mixes: null, elapsed_s: Math.round(el * 100) / 100, log, trace, plans: status === "done" || status === "running" ? plans : [] };
 }
 
 // ---------- http ----------

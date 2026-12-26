@@ -183,7 +183,7 @@ const LIMITS: { k: keyof Limits; label: string; unit: string; hint: string }[] =
 ];
 
 function SettingsSection({ showTime }: { showTime: boolean }) {
-  const { settings, patchSettings, limitErrors, input } = useApp(); const [rot, setRot] = useState(false);
+  const { settings, patchSettings, limitErrors, input, planJob } = useApp(); const [rot, setRot] = useState(false);
   const fixed = Object.values(settings.pieceRot).filter((v) => v !== "auto").length;
   const typed = Object.values(settings.limits).filter((l) => !l.auto).length;
   return (
@@ -208,6 +208,7 @@ function SettingsSection({ showTime }: { showTime: boolean }) {
                 {!s.auto && <Field inputMode="numeric" placeholder={l.hint} value={s.value} aria-label={l.label} unit={l.unit} error={limitErrors[l.k]} className="nep-rise"
                   onChange={(e) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, value: e.target.value } } })} />}
               </div>); })}
+            {showTime && planJob.state?.status === "done" && !planJob.busy && <Button variant="ghost" size="sm" className="!px-0 text-accent" onClick={() => window.dispatchEvent(new Event("advisor:start"))}>Bàn dài hơn có lợi không?</Button>}
           </div>
         </Disclosure>
       </Section>
