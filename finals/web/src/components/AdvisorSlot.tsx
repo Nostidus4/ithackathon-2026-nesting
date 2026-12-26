@@ -33,7 +33,7 @@ export function AdvisorSlot() {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1"><h3 className="text-[15px] font-semibold">Chiều dài bàn cắt</h3>
             <p className="text-[13px] text-muted">Xem hiệu suất thay đổi thế nào nếu bàn cắt dài hơn hoặc ngắn hơn bàn hiện tại. Phần mềm tính thêm vài độ dài, mất khoảng 1 đến 3 phút.</p></div>
-          <Button variant="primary" icon={<Ruler size={15} />} onClick={start} data-testid="advisor-start">Bàn dài hơn có lợi không?</Button>
+          <Button variant="secondary" icon={<Ruler size={15} />} onClick={start} data-testid="advisor-start">Bàn dài hơn có lợi không?</Button>
         </div>
       ) : (
         <Lazy fallback={<div className="h-48" />}>
