@@ -271,3 +271,7 @@
 .order-heading h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .order-heading h1 { max-width: 100%; }
 [data-testid="set-warning"] { overflow-wrap: anywhere; }
+
+.resume {display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(1280px,100%);margin:14px auto;padding:11px 16px;border-radius:10px;background:var(--accent-soft);color:var(--text);font-size:14px;text-align:left}
+.resume:hover {filter:brightness(.97)}
+.resume-go {display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-weight:620;white-space:nowrap}

@@ -8,6 +8,9 @@ from .planner import Infeasible
 log = logging.getLogger("cutplan.runner")
 
 
+EARLY_STOP = "Lượt tính bị dừng trước khi có kế hoạch đầu tiên. Bấm tính lại và chờ thêm vài giây rồi hãy dừng."
+
+
 def execute(job: Job):
     job.t0 = time.time(); job.status = "running"; job.phase = "Đang tính"
     try:
@@ -15,7 +18,8 @@ def execute(job: Job):
         _keep_valid_plans(job)
         _finish(job, "done", "Hoàn tất")
     except Infeasible as e:
-        _finish(job, "infeasible", "Không có phương án khả thi", str(e))
+        early = job.stop_flag and str(e).startswith(("Không tìm được sơ đồ hợp lệ", "Không ghép được các sơ đồ"))          # the user stopped before the first plan: nothing is wrong with the order
+        _finish(job, "infeasible", "Đã dừng" if early else "Không có phương án khả thi", EARLY_STOP if early else str(e))
     except Exception as e:
         log.error("job %s (%s) failed:\n%s", job.id, job.kind, traceback.format_exc())
         _finish(job, "error", "Lỗi", str(e) or type(e).__name__)

@@ -42,7 +42,7 @@ export interface JobRequest {
 export interface Mix { counts: Record<SizeName, number>; sets: number; length_mm: number; efficiency: number; mm_per_set: number; chosen: boolean }
 export interface JobState {
   job_id: string; kind: JobKind; status: "queued" | "running" | "done" | "error" | "infeasible";
-  error?: string; phase: string; progress: number; elapsed_s: number;
+  error?: string; outcome?: string | null; phase: string; progress: number; elapsed_s: number;
   log: { t: number; msg: string }[]; trace: { t: number; efficiency: number }[]; plans: Plan[];
   ahead?: number; mixes?: Mix[] | null;
   curve?: import("./components/TableAdvisor").TableCurve | null;

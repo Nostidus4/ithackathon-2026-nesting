@@ -162,6 +162,7 @@ export function PlanTab() {
   const [desk, setDesk] = useState(false); const jobId = planJob.jobId; const started = !!(st || running);
   useEffect(() => { setDesk(false); }, [jobId]);
   useEffect(() => { const on = () => setDesk(true); window.addEventListener("view:desk", on); return () => window.removeEventListener("view:desk", on); }, []);
+  const early = st?.status === "infeasible" && st.outcome === "stopped";     // stopped before the first plan: nothing is wrong with the order or the limits
   const tabs = input && started ? <div className="desk-nav view-nav" role="group" aria-label="Nội dung hiển thị">
     <button aria-pressed={!desk} onClick={() => setDesk(false)} data-testid="view-result">{running ? "Đang tính" : "Kết quả"}</button>
     <button aria-pressed={desk} onClick={() => setDesk(true)} data-testid="view-desk">Bộ rập</button></div> : null;
@@ -174,9 +175,9 @@ export function PlanTab() {
       {planJob.error && <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert"><b>Lỗi:</b> {planJob.error}</div>}
       {failed && (
         <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13.5px]" role="alert" data-testid="job-error">
-          <div className="font-semibold text-bad">{st.status === "infeasible" ? "Không có phương án khả thi" : "Lỗi khi tính"}</div>
+          <div className="font-semibold text-bad">{early ? "Đã dừng, chưa có kết quả" : st.status === "infeasible" ? "Không có phương án khả thi" : "Lỗi khi tính"}</div>
           <div className="mt-1 text-bad">{st.error || "Không rõ nguyên nhân."}</div>
-          {st.status === "infeasible" && !/lớn hơn khổ vải/.test(st.error ?? "") && <div className="mt-2 text-fg" data-testid="limits-hint">Gợi ý: nới giới hạn, hoặc đổi chế độ chiều hướng.{typed.length > 0 && <span className="no-print mt-2 flex flex-wrap gap-2">{typed.map((k) => <button key={k} className="btn btn-sm" onClick={() => rerunWithLimit(k, null)}>Để phần mềm đề xuất {LABEL[k]} rồi tính lại</button>)}</span>}</div>}
+          {st.status === "infeasible" && !early && !/lớn hơn khổ vải/.test(st.error ?? "") && <div className="mt-2 text-fg" data-testid="limits-hint">Gợi ý: nới giới hạn, hoặc đổi chế độ chiều hướng.{typed.length > 0 && <span className="no-print mt-2 flex flex-wrap gap-2">{typed.map((k) => <button key={k} className="btn btn-sm" onClick={() => rerunWithLimit(k, null)}>Để phần mềm đề xuất {LABEL[k]} rồi tính lại</button>)}</span>}</div>}
         </div>)}
       {running && st?.status === "queued" && <div className="card p-3 text-[14px]" role="status" data-testid="queued"><Loader2 size={15} className="mr-2 inline animate-spin text-accent" />Đang xếp hàng{st.ahead != null ? `, còn ${st.ahead} lượt tính trước` : ""}. Máy chủ tính lần lượt từng yêu cầu; bấm Dừng để hủy.<button className="btn btn-danger btn-sm ml-3" onClick={() => planJob.stop()}>Hủy</button></div>}
       {running && st?.status !== "queued" && <RunPanel st={st} stopping={planJob.stopping} onStop={() => planJob.stop()} total={settings.timeBudget * 60} />}

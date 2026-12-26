@@ -19,7 +19,8 @@ export const api = {
   samples: () => { const w = window as unknown as { __samples?: Promise<Response> }; const early = w.__samples; w.__samples = undefined; return wrap<SampleInfo[]>(early ?? fetch("/api/samples")); },
   sample: (name: string) => wrap<Input>(fetch("/api/samples/" + encodeURIComponent(name))),
   validate: (b: { input: Input; result: ResultFile; mode: Mode; limits: Limits; piece_rot?: PieceRot[] }) => wrap<Validation>(post("/api/validate", b)).then(localizeValidation),
-  startJob: (b: JobRequest) => wrap<{ job_id: string }>(post("/api/jobs", b)),
+  // one start at a time per browser: the first one creates the session cookie, and two tabs starting together would otherwise get one each and lose a job
+  startJob: (b: JobRequest) => { const go = () => wrap<{ job_id: string }>(post("/api/jobs", b)); return navigator.locks ? navigator.locks.request("cutplan-start", go) as unknown as Promise<{ job_id: string }> : go(); },
   job: (id: string, hidden = false) => wrap<JobState>(fetch("/api/jobs/" + id + (hidden ? "?bg=1" : ""), { signal: AbortSignal.timeout(POLL_TIMEOUT_MS) })).then(localizeValidation),
   stop: (id: string) => wrap<JobState>(post(`/api/jobs/${id}/stop`)).then(localizeValidation),
 };
