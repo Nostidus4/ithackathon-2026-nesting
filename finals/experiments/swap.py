@@ -77,13 +77,13 @@ def targets(o, p, us, k, rng, most=3):
 
 
 def run(out, minutes, seed, names=None, turn_s=75.):
-    os.environ["KAS_SIMPL_TOL"] = EXACT; end = time.time() + 60 * minutes; rng = random.Random(seed); cores = os.cpu_count() or 8; J = []
+    os.environ["KAS_SIMPL_TOL"] = EXACT; end = time.time() + 60 * minutes; rng = random.Random(seed); cores = int(os.environ.get("CORES") or os.cpu_count() or 8); J = []
     for g in sorted(glob.glob(os.path.join(OUT, "*.json.gz"))):
         name = os.path.basename(g)[:-8]; raw, o = load(name)
         if (names and name not in names) or len(o.sizes) < 2: continue
         p = Planner(o, "free", {}, budget=60)
         for n, c in frame(o, json.loads(gzip.open(g).read())).items(): p.accept(n, (), c["placed"])
-        y = p.ilp(p.usable()); F = sum(v * p.cols[n].L for n, v in y.items()); J.append(dict(name=name, o=o, p=p, F0=F, F=F, tries=0, hits=0))
+        y = p.ilp(p.usable()); F = sum(v * p.cols[n].L for n, v in y.items()); J.append(dict(name=name, o=o, p=p, F0=F, F=F, tries=0, hits=0, more={}))
     k = 0
     while time.time() + 2.2 * turn_s + 60 < end:
         j = J[k % len(J)]; k += 1; o, p = j["o"], j["p"]; us = p.usable(); T = targets(o, p, us, cores, rng)
@@ -92,9 +92,12 @@ def run(out, minutes, seed, names=None, turn_s=75.):
         for m, r in R:
             j["tries"] += 1
             if r and p.accept(m, (), r[1]): new.append((float(y0 @ m) / r[0] - 1, m)); j["hits"] += new[-1][0] > 0
-        for _, m in sorted(new, reverse=True)[:2]:                 # the most useful two: compress longer with several threads
+        us = p.usable(); y1 = duals(p, us); inplan = p.ilp(us); C = sorted(((float(y1 @ m) / us[m].L - 1 - .002 * j["more"].get(m, 0), m) for m in us if m not in inplan and sum(m) > 1), reverse=True)
+        for _, m in C[:max(1, cores // 4)]:                        # nearest to entering the plan, over all rounds: compress longer with several threads
+            j["more"][m] = j["more"].get(m, 0) + 1
             c = p.cols[m]; r = further(o, p, m, (), c.placed, turn_s / 2, 7 * k, .2)
             if r: p.accept(m, (), r[1])
+        us = p.usable(); y1 = duals(p, us); print("   nearest", [(m, round(100 * (float(y1 @ m) / us[m].L - 1), 2), j["more"].get(m, 0)) for _, m in C[:2]], flush=True)
         y = p.ilp(p.usable()); F = sum(v * p.cols[n].L for n, v in y.items()); better = F < j["F"] - 1e-3
         print(time.strftime("%H:%M"), j["name"], "density of new mixes", [round(float(100 * A(m) / (p.cols[m].L * o.W)), 2) for _, m in sorted(new, reverse=True)[:4]], "priced in", sum(g > 0 for g, _ in new), "of", len(T), f"| plan {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (j['F0'] * o.W):.2f} -> {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (min(F, j['F']) * o.W):.3f}", "*" if better else "", flush=True)
         if better:
