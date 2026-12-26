@@ -174,14 +174,14 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
 
   return createPortal(
     <div className="no-print fixed inset-0 z-50 flex flex-col bg-bg" role="dialog" aria-label="Chỉnh tay sơ đồ" data-testid="editor">
-      <div className="flex items-center gap-3 border-b border-line bg-white px-4 py-2">
-        <h2 className="text-[15px] font-semibold">Chỉnh tay: sơ đồ {marker.marker_id}</h2>
-        <span className="text-[12.5px] text-muted">Phương án: {plan.name}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-white px-3 py-2 sm:px-4">
+        <h2 className="whitespace-nowrap text-[15px] font-semibold">Chỉnh tay: sơ đồ {marker.marker_id}</h2>
+        <span className="hidden text-[12.5px] text-muted sm:inline">Phương án: {plan.name}</span>
         {dirty && <Badge kind="warn">Có thay đổi chưa lưu</Badge>}
         {dirty && missing.length === 0 && Math.abs(dFab) > 0.0005 && <Badge kind={dFab < 0 ? "good" : "bad"}><span data-testid="saved-chip">{dFab < 0 ? "Tiết kiệm " : "Tốn thêm "}<AnimatedNumber value={Math.abs(dFab) * 100} decimals={0} duration={500} /> cm vải cả đơn</span></Badge>}
         <div className="ml-auto flex gap-2">
-          <button className="btn" onClick={cancel}><X size={14} />Đóng không lưu</button>
-          <button className="btn btn-primary" onClick={save} disabled={!dirty || !!blockReason} title={blockReason ?? undefined} data-testid="save-edit"><Check size={14} />Lưu và kiểm tra lại</button>
+          <button className="btn whitespace-nowrap" onClick={cancel}><X size={14} />Đóng không lưu</button>
+          <button className="btn btn-primary whitespace-nowrap" onClick={save} disabled={!dirty || !!blockReason} title={blockReason ?? undefined} data-testid="save-edit"><Check size={14} />Lưu và kiểm tra lại</button>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white px-4 py-1.5">

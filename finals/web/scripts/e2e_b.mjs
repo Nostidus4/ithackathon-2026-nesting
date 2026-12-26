@@ -21,15 +21,17 @@ const renestDone = () => page.waitForFunction(() => document.querySelector('[dat
 const saveClose = async () => { await page.click('[data-testid="save-edit"]'); await sleep(3000); };
 await boot(0.4);
 await T(`plan 228 ${MODE}`, async () => { await pickSample("228"); await clickText("label", MODE_LABEL); await page.click('[data-testid="run"]'); await finish(); await exportJson(`edit_base_${MODE}`); });
+const wholeSet = async (on) => { await page.evaluate((on) => { const l = [...document.querySelectorAll("label")].find((x) => x.textContent.includes("Chọn cả bộ")); const i = l?.querySelector("input"); if (i && i.checked !== on) i.click(); }, on); await sleep(150); };
+const wholeOff = async () => { await page.evaluate(() => { const l = [...document.querySelectorAll("label")].find((x) => x.textContent.includes("Chọn cả bộ")); const i = l?.querySelector("input"); if (i && i.checked) i.click(); }); await sleep(150); };
 await T("delete piece shows missing warning, add back", async () => {
   await openEditor(); await shot(`B1-editor-${MODE}`);
-  const [x, y, t] = await pickPiece(); await page.keyboard.press("Delete"); await sleep(300);
+  await wholeOff(); const [x, y, t] = await pickPiece(); await page.keyboard.press("Delete"); await sleep(300);
   if (!(await page.$('[data-testid="missing-banner"]'))) throw new Error("no missing banner after delete");
   await shot(`B2-deleted-${MODE}`); await page.click('[data-testid="restore"]'); await sleep(300);
   if (await page.$('[data-testid="missing-banner"]')) throw new Error("banner still shown after add back"); return t.replace(/\s+/g, " ");
 });
 await T("deleting a whole set warns and blocks saving", async () => {
-  await clickText("label", "Chọn cả bộ"); await pickPiece(); await page.keyboard.press("Delete"); await sleep(300);
+  await wholeSet(true); await pickPiece(); await page.keyboard.press("Delete"); await sleep(300);
   if (!(await page.$('[data-testid="vanished-banner"]'))) throw new Error("no vanished-set banner"); const dis = await page.$eval('[data-testid="save-edit"]', (b) => b.disabled); if (!dis) throw new Error("save not blocked");
   await shot(`B3-vanished-${MODE}`); await clickText('[data-testid="vanished-banner"] button', "Thêm lại"); await sleep(300); await clickText("label", "Chọn cả bộ"); await page.keyboard.press("Escape");
   if (await page.$('[data-testid="vanished-banner"]')) throw new Error("banner still there after restore");
@@ -45,7 +47,7 @@ await T("lock all but one, drag it onto others, renest", async () => {
   await saveClose(); await exportJson(`edit_locked_${MODE}`); return "overlap before renest: " + (over ? over[0].replace(/\s+/g, " ") : "none");
 });
 await T("delete a piece and let the software place it", async () => {
-  await openEditor(); await pickPiece(); await page.keyboard.press("Delete"); await sleep(200); if (!(await page.$('[data-testid="missing-banner"]'))) throw new Error("no banner");
+  await openEditor(); await wholeOff(); await pickPiece(); await page.keyboard.press("Delete"); await sleep(200); if (!(await page.$('[data-testid="missing-banner"]'))) throw new Error("no banner");
   await page.click('[data-testid="renest"]'); await renestDone(); await sleep(800); await shot(`B7-placed-${MODE}`);
   const msg = await page.$('[data-testid="editor-msg"]'); if (msg) throw new Error("renest error: " + (await msg.evaluate((e) => e.innerText)).replace(/\s+/g, " "));
   if (await page.$('[data-testid="missing-banner"]')) throw new Error("piece still missing after renest");
