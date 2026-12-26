@@ -1,6 +1,8 @@
 use crate::quantify::quantify_collision_poly_container;
-#[cfg(not(feature = "simd"))]
+#[cfg(not(any(feature = "simd", feature = "lanes")))]
 use crate::quantify::quantify_collision_poly_poly;
+#[cfg(feature = "lanes")]
+use crate::quantify::lanes::{quantify_collision_poly_poly_lanes_bounded, PolesSoA};
 #[cfg(feature = "simd")]
 use crate::quantify::simd::circles_soa::CirclesSoA;
 #[cfg(feature = "simd")]
@@ -19,6 +21,8 @@ pub(super) struct CollisionLossEvaluator<'a> {
     loss_bound: f32,
     #[cfg(feature = "simd")]
     poles_soa: CirclesSoA,
+    #[cfg(feature = "lanes")]
+    poles_lanes: PolesSoA,
 }
 
 impl<'a> CollisionLossEvaluator<'a> {
@@ -31,6 +35,8 @@ impl<'a> CollisionLossEvaluator<'a> {
             loss_bound: f32::INFINITY,
             #[cfg(feature = "simd")]
             poles_soa: CirclesSoA::new(),
+            #[cfg(feature = "lanes")]
+            poles_lanes: PolesSoA::new(),
         }
     }
 
@@ -39,6 +45,8 @@ impl<'a> CollisionLossEvaluator<'a> {
         self.loss_bound = loss_bound;
         #[cfg(feature = "simd")]
         self.poles_soa.load(&_shape.surrogate().poles);
+        #[cfg(feature = "lanes")]
+        self.poles_lanes.load(&_shape.surrogate().poles);
     }
 
     pub(super) fn add(&mut self, hazard: BasicHazardEntity, shape: &SPolygon) -> bool {
@@ -81,7 +89,13 @@ impl<'a> CollisionLossEvaluator<'a> {
                     .map(|loss| loss * weight)
                 }
 
-                #[cfg(not(feature = "simd"))]
+                #[cfg(feature = "lanes")]
+                {
+                    quantify_collision_poly_poly_lanes_bounded(other_shape, shape, &self.poles_lanes, max_loss / weight)
+                        .map(|loss| loss * weight)
+                }
+
+                #[cfg(not(any(feature = "simd", feature = "lanes")))]
                 {
                     let loss = quantify_collision_poly_poly(other_shape, shape) * weight;
                     (loss <= max_loss).then_some(loss)

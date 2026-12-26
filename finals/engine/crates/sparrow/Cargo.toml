@@ -32,3 +32,5 @@ quiet = ["log/release_max_level_warn"]
 # KAS P7: extra per-Separator timing counters (see util/prof.rs)
 prof = []
 simd = []
+# KAS F10: stable-Rust 4-lane pole-overlap proxy (no nightly)
+lanes = []

@@ -8,6 +8,8 @@ mod pair_matrix;
 pub mod tracker;
 #[cfg(feature = "simd")]
 pub mod simd;
+#[cfg(feature = "lanes")]
+pub mod lanes;
 
 /// Quantifies a collision between two simple polygons.
 /// Algorithm 4 from https://doi.org/10.48550/arXiv.2509.13329
