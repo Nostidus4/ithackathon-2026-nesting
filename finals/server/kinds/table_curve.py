@@ -178,7 +178,7 @@ def _weight(b: float, floor: float, focus: list[float]) -> float:
 
 def _reference(job: Job, job_id: str) -> tuple[dict | None, float | None]:
     from ..jobs import JOBS
-    found = JOBS.get(job_id)
+    found = JOBS.service.get(job_id, job.workspace_id) if JOBS.service else None      # the worker thread has no request context: name the owner explicitly
     if found is None: raise ValueError(f"Không tìm thấy lượt tính {job_id} để lấy bàn cắt hiện tại.")
     st = found.state()
     if st["status"] != "done" or not st.get("plans"): raise ValueError(f"Lượt tính {job_id} chưa xong hoặc không có phương án.")

@@ -39,7 +39,10 @@ export function AdvisorSlot() {
         <Lazy fallback={<div className="h-48" />}>
           <TableAdvisor curve={st?.curve} running={job.busy} onStop={() => job.stop()} className="!border-0 !p-0 !shadow-none"
             onUseLength={(mm) => rerunWithLimit("max_length", mm)} />
-          {job.error && <p role="alert" className="mt-2 text-[13px] text-bad">{job.error}</p>}
+          {(job.error || st?.status === "error" || st?.status === "infeasible") && (
+            <div role="alert" className="mt-2 flex flex-wrap items-center gap-3 text-[13px] text-bad">
+              <span>{job.error || st?.error || "Chưa tính được. Bạn thử lại nhé."}</span><Button size="sm" onClick={start}>Thử lại</Button>
+            </div>)}
         </Lazy>
       )}
     </section>
