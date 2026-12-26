@@ -164,3 +164,29 @@ button { font-family: inherit; }
 .toast[data-kind=bad] { background: var(--bad); }
 .toast[data-kind=good] { background: var(--good); }
 .toast[data-leaving=true] { opacity: 0; transform: translateY(8px); transition: opacity var(--dur), transform var(--dur); }
+@keyframes nep-reveal { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes nep-pulse { 0% { transform: scale(.6); opacity: .5; } 100% { transform: scale(1.7); opacity: 0; } }
+.trace-reveal { transform-box: fill-box; transform-origin: 0 50%; animation: nep-reveal 900ms var(--ease-out) both; }
+.trace-pulse { transform-box: fill-box; transform-origin: center; animation: nep-pulse 1.6s ease-out infinite; }
+.plot-track>div, .cloth-bar div { transition: width var(--dur-slow) var(--ease-out); }
+
+/* landing polish (Landing.tsx) */
+.landing .orders button { transition: background-color var(--dur) var(--ease-out), padding var(--dur) var(--ease-out); }
+.landing .orders button:hover, .landing .orders button:focus-visible { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.landing .orders button .swatch svg { transition: transform var(--dur) var(--ease-spring); }
+.landing .orders button:hover .swatch svg, .landing .orders button:focus-visible .swatch svg { transform: translateY(-2px) scale(1.1); }
+.landing .orders button:hover .swatch polygon, .landing .orders button:focus-visible .swatch polygon { fill-opacity: .92; }
+.landing .orders button > svg:last-child { transition: transform var(--dur) var(--ease-out), color var(--dur); }
+.landing .orders button:hover > svg:last-child { transform: translate(3px, -3px); color: var(--accent); }
+.landing .orders button:hover strong { color: var(--accent); }
+.landing .orders button:active { transform: scale(.995); }
+.orders-skel { display: flex; align-items: center; gap: 28px; height: 72px; border-bottom: 1px solid var(--line); }
+.drop-veil { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; pointer-events: none; opacity: 0; background: color-mix(in srgb, var(--accent) 10%, var(--bg)); transition: opacity var(--dur) var(--ease-out); }
+.drop-veil::before { content: ""; position: absolute; inset: 16px; border: 2px dashed var(--accent); border-radius: calc(var(--curve, 10px) * 1.6); }
+.drop-veil.on { opacity: .96; }
+.drop-veil > div { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--accent); transform: scale(.96); transition: transform var(--dur-slow) var(--ease-spring); }
+.drop-veil.on > div { transform: none; }
+.drop-veil b { font-size: 24px; letter-spacing: -.02em; } .drop-veil span { color: var(--muted); font-size: 14px; }
+.app-shell header nav [aria-selected=true] { box-shadow: none; }
+.app-shell header nav button { transition: color var(--dur-fast), background-color var(--dur-fast); }
+.app-shell header nav .tabs-ind { bottom: 0; }

@@ -66,7 +66,7 @@ function MarkerCard({ plan, idx, onEdit }: { plan: Plan; idx: number; onEdit: ()
         <div className="text-[14px] font-semibold">Sơ đồ {m.marker_id}</div>
         <div className="text-[13px] text-muted">{sizes.map((s) => <span key={s} className="mr-2"><SizeSwatch size={s} />{s}: <b className="text-fg">{m.counts[s]}</b> bộ</span>)}</div>
         <div className="num text-[13px] text-muted">Dài <b className="text-fg">{fmt(m.length_mm / 1000)} m</b> · Hiệu suất <b className="text-fg">{fmt(m.efficiency)}%</b> · {m.placements.length} chi tiết · {m.spreads.join(" + ")} lớp</div>
-        {tb.mm != null && (fits(m, tb.mm) ? <Badge kind="good"><Check size={12} />Vừa bàn cắt, dư {fmt((tb.mm - m.length_mm) / 1000)} m</Badge> : <Badge kind="bad"><X size={12} />Vượt bàn cắt {fmt((m.length_mm - tb.mm) / 1000)} m</Badge>)}
+        {tb.mm != null && (fits(m, tb.mm) ? <Badge kind="good"><Check size={12} />{tb.kind === "user" ? `Vừa bàn cắt, dư ${fmt((tb.mm - m.length_mm) / 1000)} m` : "Vừa bàn đề xuất"}</Badge> : <Badge kind="bad"><X size={12} />Vượt bàn cắt {fmt((m.length_mm - tb.mm) / 1000)} m</Badge>)}
         <div className="no-print ml-auto flex flex-wrap items-center gap-1.5">
           <Seg size="sm" value={colorBy} options={[{ v: "size", label: "Màu theo cỡ" }, { v: "set", label: "Màu theo bộ" }]} onChange={setColorBy} />
           <button className={"btn btn-sm " + (labels ? "btn-on" : "")} onClick={() => setLabels(!labels)}>Nhãn</button>
