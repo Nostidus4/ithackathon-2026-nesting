@@ -8,7 +8,7 @@ compressed layout slack = 0, the row duals are contact forces, and the horizonta
   diag    layouts.jsonl OUT   step 1 (duals) and step 2 (remove one piece, compact, length freed)
   search  layouts.jsonl OUT   step 4: arms eng (engine continuation), crit, rand, equal core-seconds from the same layout
 """
-import sys, os, json, math, time, random, argparse, threading
+import sys, os, json, math, time, random, argparse, threading, pickle
 sys.path.insert(0, '.')
 import numpy as np
 import pyclipper
@@ -20,13 +20,17 @@ from scipy.sparse import coo_matrix
 from server.core import Order, MarkerRun, Item, build_items, to_placements, rot
 from server.polish import _polys, _check, _length, slp
 
+SHARE = 10          # the no-fit polygons of an order are built once; each search is charged 1/SHARE of that time
 SC = 1000.0; MU = 10.0; MARGIN = 5e-4; TOL = .006
+
+
+CACHE = os.environ.get("F18_NFP", "")          # folder of prebuilt no-fit polygons, one file per order (op "nfp")
 
 
 # ------------------------------------------------------------------ no-fit polygons
 class Geo:
     """types = (size, piece id, deg); nfp(a, b): t_b - t_a strictly inside <=> overlap"""
-    def __init__(s, pp, W):
+    def __init__(s, pp, W, name=None):
         s.W = W; s.v = {}; s.poly = {}; s.bb = {}; s._n = {}; s._e = {}; s._in = {}
         for it in pp:
             for d in (0, 180):
@@ -34,6 +38,9 @@ class Geo:
                 if k not in s.v:
                     s.v[k] = np.array(rot(it.piece["vertices"], d), float); s.poly[k] = Polygon(s.v[k]).buffer(0)
                     s.bb[k] = (*s.v[k].min(0), *s.v[k].max(0))
+        f = f"{CACHE}/{name}.pkl"
+        if CACHE and name and os.path.exists(f): c = pickle.load(open(f, "rb")); s._n, s._e, s.build_s = c["n"], c["e"], c["cpu_s"]
+        else: s.build_s = 0.0
 
     def nfp(s, a, b):
         if (a, b) in s._n: return s._n[a, b]
@@ -41,8 +48,9 @@ class Geo:
         if src: g = s._n[src] if src == (T(b), T(a)) else shapely.affinity.scale(s._n[src], -1, -1, origin=(0, 0))      # half-turn of both and swap: point mirrors
         else:
             A = np.round(s.v[a] * SC).astype(np.int64); B = np.round(-s.v[b] * SC).astype(np.int64)
-            band = pyclipper.MinkowskiSum(A.tolist(), B.tolist(), True)
-            pc = pyclipper.Pyclipper(); pc.AddPaths(band, pyclipper.PT_SUBJECT, True)
+            A2, B2 = np.roll(A, -1, 0), np.roll(B, -1, 0)              # band = union of the parallelograms (edge of A) + (edge of -B)
+            Q = np.stack([A[:, None] + B[None], A2[:, None] + B[None], A2[:, None] + B2[None], A[:, None] + B2[None]], 2).reshape(-1, 4, 2); u, v = Q[:, 2] - Q[:, 0], Q[:, 3] - Q[:, 1]
+            ar = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]; Q[ar < 0] = Q[ar < 0][:, ::-1]; pc = pyclipper.Pyclipper(); pc.AddPaths(Q[ar != 0].tolist(), pyclipper.PT_SUBJECT, True)
             tree = pc.Execute2(pyclipper.CT_UNION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
             ps = pyclipper.PolyTreeToPaths(tree); best = max((p for p in ps if pyclipper.Orientation(p)), key=pyclipper.Area)
             ext = Polygon(np.array(best) / SC).buffer(0); holes = []
@@ -94,25 +102,21 @@ def contacts(lay, thr):
     m = (lo[:, None, 0] < b[None, :, 2]) & (b[None, :, 0] < hi[:, None, 0]) & (lo[:, None, 1] < b[None, :, 3]) & (b[None, :, 1] < hi[:, None, 1])
     I, J = np.where(np.triu(m, 1))
     if not len(I): return np.zeros((0, 5))
-    Es = [lay.g.edges(lay.K[i], lay.K[j]) for i, j in zip(I, J)]; cnt = np.array([len(e) for e in Es]); E = np.vstack(Es); rep = np.repeat(np.arange(len(I)), cnt)
-    r = (lay.T[J] - lay.T[I])[rep]; a, bb = E[:, :2], E[:, 2:]; d = bb - a; L2 = (d * d).sum(1); ln = np.sqrt(L2)
-    t = ((r - a) * d).sum(1) / L2; tc = np.clip(t, 0, 1); c = a + tc[:, None] * d; v = r - c; dist = np.hypot(v[:, 0], v[:, 1])
-    side = (d[:, 0] * (r[:, 1] - a[:, 1]) - d[:, 1] * (r[:, 0] - a[:, 0])) / ln            # > 0: forbidden side of this edge
-    cr = (a[:, 1] > r[:, 1]) != (bb[:, 1] > r[:, 1]); den = np.where(d[:, 1] == 0, 1, d[:, 1])
-    ins = np.bincount(rep, cr & (r[:, 0] < a[:, 0] + (r[:, 1] - a[:, 1]) * d[:, 0] / den), minlength=len(I)).astype(int) % 2 == 1
-    out = np.stack([d[:, 1], -d[:, 0]], 1) / ln[:, None]                                    # outward normal of the edge
-    rows = []
-    # outside: edge-interior minima on the outer side, plus the nearest point if it is a vertex
-    of = ~ins[rep]; e = np.where(of & (t > 0) & (t < 1) & (side <= 0) & (dist < thr))[0]
+    Es = [lay.g.edges(lay.K[i], lay.K[j]) for i, j in zip(I, J)]; cnt = np.array([len(e) for e in Es]); E = np.concatenate(Es); rep = np.repeat(np.arange(len(I)), cnt)
+    E = E - np.tile(lay.T[J] - lay.T[I], 2)[rep]; ax, ay, bx, by = E.T                        # edges seen from the relative position r
+    cr = np.where((ay > 0) != (by > 0))[0]; dy = by[cr] - ay[cr]; ins = np.bincount(rep[cr], ax[cr] - ay[cr] * (bx[cr] - ax[cr]) / dy > 0, minlength=len(I)).astype(int) % 2 == 1
+    near = (np.minimum(ax, bx) < thr) & (np.maximum(ax, bx) > -thr) & (np.minimum(ay, by) < thr) & (np.maximum(ay, by) > -thr)
+    k = np.where(near | ins[rep])[0]                                                          # only edges within reach (all edges of overlapping pairs)
+    if not len(k): return np.zeros((0, 5))
+    E = E[k]; rep = rep[k]; a = E[:, :2]; d = E[:, 2:] - a; L2 = (d * d).sum(1); ln = np.sqrt(L2); t = -(a * d).sum(1) / L2; v = -(a + np.clip(t, 0, 1)[:, None] * d); dist = np.hypot(v[:, 0], v[:, 1])
+    side = (d[:, 1] * a[:, 0] - d[:, 0] * a[:, 1]) / ln; out = np.stack([d[:, 1], -d[:, 0]], 1) / ln[:, None]     # side > 0: forbidden side of this edge; out: outward normal
+    rows = []; io = ins[rep]; e = np.where(~io & (t > 0) & (t < 1) & (side <= 0) & (dist < thr))[0]                  # outside: minima inside an edge
     rows.append(np.column_stack([I[rep[e]], J[rep[e]], out[e], -side[e]]))
-    order = np.lexsort((dist, rep)); first = order[np.r_[0, np.cumsum(cnt)[:-1]]]            # nearest edge of every pair
-    fo = first[~ins & (dist[first] < thr) & ((t[first] <= 0) | (t[first] >= 1))]
-    if len(fo):
-        dd = dist[fo]; nn = np.where(dd[:, None] > 1e-6, v[fo] / np.maximum(dd, 1e-12)[:, None], out[fo]); rows.append(np.column_stack([I[rep[fo]], J[rep[fo]], nn, dd]))
-    fi = first[ins]
-    if len(fi):
-        dd = dist[fi]; nn = np.where(dd[:, None] > 1e-6, -v[fi] / np.maximum(dd, 1e-12)[:, None], out[fi]); rows.append(np.column_stack([I[rep[fi]], J[rep[fi]], nn, -dd]))
-    return np.vstack(rows)
+    order = np.lexsort((dist, rep)); r = rep[order]; first = order[np.r_[True, r[1:] != r[:-1]]]                      # nearest edge of every pair
+    f1 = ins[rep[first]]; fo = first[~f1 & (dist[first] < thr) & ((t[first] <= 0) | (t[first] >= 1))]
+    for f, sg in ((fo, 1), (first[f1], -1)):                                                                           # nearest point is a vertex / overlapping pairs
+        if len(f): dd = dist[f]; rows.append(np.column_stack([I[rep[f]], J[rep[f]], np.where(dd[:, None] > 1e-6, sg * v[f] / np.maximum(dd, 1e-12)[:, None], out[f]), sg * dd]))
+    return np.concatenate(rows)
 
 
 def depth_sum(R):
@@ -191,7 +195,7 @@ def cut_paths(lay, ch):
 
 
 def diag(rec, nrem=20, seed=0):
-    o, pp, P = load_layout(rec); g = Geo(pp, o.W); lay = Lay(g, pp, P); t = time.time(); ar = np.array([g.poly[k].area for k in lay.K]); N = len(ar)
+    o, pp, P = load_layout(rec); g = Geo(pp, o.W, o.name); lay = Lay(g, pp, P); t = time.time(); ar = np.array([g.poly[k].area for k in lay.K]); N = len(ar)
     sq, L, dep = squeeze(lay, 1.0, 100, 1e-6, .005); ch = chain(sq); w = ch["load"]; rnd = np.random.default_rng(seed); T1 = time.time() - t
     d = {"name": rec["name"], "k": rec["k"], "N": N, "L_in": rec["L"], "L": L, "depth": dep, "sq_s": T1, "tr_force": ch["tr_force"], "lp_gain": ch["gain"]}
     for th in (1e-6, .02, .1): d[f"n>{th}"] = float((w > th).mean()); d[f"area>{th}"] = float(ar[w > th].sum() / ar.sum())
@@ -271,8 +275,8 @@ def engine(o, pp, P, width, secs, seed, ef, pinned=()):
 
 def search(o, pp, P0, S, seed, arm="crit", batch=8, temp=.0012, patience=6, rep=3.0, engine_share=.35, log=None):
     """tabu search from P0 for S seconds of one core (wall time). arm: crit = pieces drawn by their load, rand = uniformly"""
-    t0 = time.time(); rnd = random.Random(seed); g = Geo(pp, o.W); cur, L, dep = squeeze(Lay(g, pp, P0), 1.0); best, Lb = cur, L; L0 = L; tabu = {}; it = 0; fails = 0; te = 0.0; pend = []
-    st = {m: [0, 0, 0] for m in (*MOVES, "engine")}; trace = [(0.0, L0)]; end = t0 + S; ncand = 0; crit_n = []
+    t0 = time.time(); rnd = random.Random(seed); g = Geo(pp, o.W, o.name); cur, L, dep = squeeze(Lay(g, pp, P0), 1.0); best, Lb = cur, L; L0 = L; tabu = {}; it = 0; fails = 0; te = 0.0; pend = []
+    st = {m: [0, 0, 0] for m in (*MOVES, "engine")}; trace = [(0.0, L0)]; end = t0 + S - g.build_s / SHARE; ncand = 0; crit_n = []
     while time.time() < end - .05:
         it += 1; w = chain(cur)["load"]; crit_n.append(float((w > .02).mean())); w = np.where(w > .02, w, 0) if arm == "crit" else np.ones(len(w)); T = temp * (1 - (time.time() - t0) / S); C = []
         for _ in range(batch):
@@ -324,16 +328,28 @@ def run_arm(rec, arm, S, seed, **kw):
     d["wall"] = time.time() - t; L, Q = finish(o, pp, Q, P); d.update(L=L, valid=valid(o, pp, Q, rec["n"]), **info); d["P"] = [list(x) for x in Q]; return d
 
 
+def build_nfp(name):
+    """all pairs of an order's pieces, one file"""
+    o = Order.parse(json.load(open(f"data/{name}.json")), name); pp = [Item(z, p, [0.0, 180.0], [1]) for z in o.sizes for p in o.by_size[z]]; t = time.process_time(); g = Geo(pp, o.W); ks = list(g.v)
+    for a in ks:
+        for b in ks: g.edges(a, b)
+    c = time.process_time() - t; os.makedirs(CACHE, exist_ok=True); pickle.dump({"n": g._n, "e": g._e, "cpu_s": c}, open(f"{CACHE}/{name}.pkl", "wb")); return name, len(ks), round(c, 1)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("op"); ap.add_argument("inp"); ap.add_argument("out"); ap.add_argument("--only", default=""); ap.add_argument("--arms", default="eng,crit,rand"); ap.add_argument("--S", type=float, default=120); ap.add_argument("--seeds", default="0"); ap.add_argument("--procs", type=int, default=1); a = ap.parse_args()
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    if a.op == "nfp":                                            # inp = comma list of orders
+        with ProcessPoolExecutor(a.procs) as ex:
+            for r in ex.map(build_nfp, a.inp.split(",")): print(*r, flush=True)
+        sys.exit()
     recs = [json.loads(l) for l in open(a.inp)]; recs = [r for r in recs if not a.only or r["name"] in a.only.split(",")]
     if a.op == "diag":
-        for r in recs:
-            d = diag(r)
+        with ProcessPoolExecutor(a.procs) as ex:
+          for d in ex.map(diag, recs):
             with open(a.out, "a") as f: f.write(json.dumps(d) + "\n")
             print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in d.items() if k != "removal"}, flush=True)
     if a.op == "search":
-        from concurrent.futures import ProcessPoolExecutor, as_completed
         with ProcessPoolExecutor(a.procs) as ex:
             fs = [ex.submit(run_arm, r, arm, a.S, sd) for sd in map(int, a.seeds.split(",")) for r in recs for arm in a.arms.split(",")]
             for f in as_completed(fs):
