@@ -161,10 +161,10 @@ export function PlanTab() {
       {running && st?.status === "queued" && <div className="card p-3 text-[14px]" role="status" data-testid="queued"><Loader2 size={15} className="mr-2 inline animate-spin text-accent" />Đang xếp hàng{st.ahead != null ? `, còn ${st.ahead} lượt tính trước` : ""}. Máy chủ tính lần lượt từng yêu cầu; bấm Dừng để hủy.<button className="btn btn-danger btn-sm ml-3" onClick={() => planJob.stop()}>Hủy</button></div>}
       {running && st?.status !== "queued" && <RunPanel st={st} stopping={planJob.stopping} onStop={() => planJob.stop()} total={settings.timeBudget * 60} plans={plans} />}
       {done && !failed && st && (
-        <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted" data-testid="run-panel">
-          {sel && <Present plan={sel} />}
+        <div className="-mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted" data-testid="run-panel">
           <Check size={15} className="text-good" /><span>{st.phase}: tính {fmt(st.elapsed_s, 1)} s, {plans.length} phương án.</span>
           <button className="inline-flex items-center gap-0.5 text-accent underline" onClick={() => setShowLog(!showLog)}>{showLog ? <ChevronDown size={14} /> : <ChevronRight size={14} />}Nhật ký</button>
+          {sel && <Present plan={sel} />}
         </div>)}
       {done && showLog && st && <div className="card grid gap-3 p-3 md:grid-cols-2"><TraceChart trace={st.trace} /><LogList st={st} /></div>}
       {sel && !running && <Answer plan={sel} />}
@@ -174,7 +174,7 @@ export function PlanTab() {
           <div className="flex flex-wrap items-center gap-3">
             {done && plans.length < 3 && <Badge kind="warn"><AlertTriangle size={12} />Chỉ có {plans.length} phương án (đề yêu cầu tối thiểu 3)</Badge>}
             </div>
-          <details className="compare-details">
+          <details className="compare-details quiet-more">
             <summary>{running ? "Phương án tạm thời (đang cập nhật)" : "Bảng số liệu chi tiết"}</summary>
             <Compare plans={plans} selectedId={selectedId} onSelect={setSelectedId} edited={edited} />
           </details>
