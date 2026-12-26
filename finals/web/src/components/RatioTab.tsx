@@ -45,7 +45,8 @@ export function RatioTab() {
     setRuns((rs) => {
       if (rs.some((r) => r.id === st.job_id)) return rs;
       const m = st.plans[0].markers[0];
-      return [...rs, { id: st.job_id, label: nextAuto.current ? "Phần mềm đề xuất" : "Tôi nhập", auto: nextAuto.current, counts: m.counts, plan: st.plans[0], mixes: st.mixes ?? null, t: Date.now() }];
+      const wasAuto = st.mixes ? st.mixes.length > 0 : nextAuto.current;   // a reopened run knows what it was from its own data
+      return [...rs, { id: st.job_id, label: wasAuto ? "Phần mềm đề xuất" : "Tôi nhập", auto: wasAuto, counts: m.counts, plan: st.plans[0], mixes: st.mixes ?? null, t: Date.now() }];
     });
     setShown(st.job_id);
   }, [st]);
