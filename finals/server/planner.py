@@ -8,6 +8,7 @@ sum(n_s * y) = order_s and minimum sum(L * y) is an integer programme. Good colu
      LP wants. Exploration vs. exploitation follows from the uncertainty of the model;
   3. good markers are concatenated (matching edge profiles) and compressed together, which gives larger, denser columns;
   4. an integer programme picks the layers so that every size is cut exactly.
+Optional (CFG "chain", off by default): chains of 3-6 good blocks, ordered by annealing at the LP prices (server/chain.py), compete with 2 and 3.
 """
 from __future__ import annotations
 import itertools, json, math, os, random, threading, time
@@ -22,8 +23,13 @@ DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not chang
 
 
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
-CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16}
+CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16,
+       "chain": 0, "elite": 1}      # chain: 1 = also propose chains of 3-6 blocks; elite: different layouts kept per mix, as blocks for chains
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
+CHAIN_NOISE = .006         # scatter (sd) of one chain's realised relative gain around the mean of this order; the only constant of the gain learning
+CHAIN_MIXES = 14           # mixes offered to the annealing, as many as the merges use
+CHAIN_ITERS = (2000, 50000)  # annealing steps per call; the number is adapted to the measured speed so that a call takes about CHAIN_SECONDS
+CHAIN_SECONDS = .3
 
 
 class Infeasible(Exception): pass
@@ -37,6 +43,7 @@ class Column:
     placed: list = None      # engine frame: [(item, deg, tx, ty)] for build_items(n, flips)
     runs: int = 0
     seconds: float = 0.0
+    elite: tuple = ()        # only with CFG["elite"] > 1: [(L, flips, placed, edges)] of different layouts, shortest first (until merge_end the first one is the best above)
 
 
 class Model:
@@ -83,6 +90,11 @@ class Planner:
                      if sum(n) == k and all(v <= q for v, q in zip(n, self.q)) and self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand)
+        # chains: proposals are computed outside the lock by one worker at a time and read by choose()
+        self.chains = []; self.chained: dict[tuple, int] = {}; self.chain_key = None; self.chain_pi = None; self.chain_busy = False
+        self.seams = None; self.blocks = {}; self.chain_r = random.Random(seed + 1); self.chain_iters = CHAIN_ITERS[0]   # own generator: self.rng / self.r stay as they were
+        self.gain_m, self.gain_s = .007, .006                # belief about the mean gain of a chain; the prior is the one of the merges
+        if CFG["chain"]: self.stats.update(chain=0, chain_calls=0, chain_s=0.0, chain_max_s=0.0)
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
@@ -108,16 +120,100 @@ class Planner:
 
     # ---- accepting engine results
     def accept(self, n, flips, placed):
-        """Exact length from f64 geometry; layouts that overlap more than the safety margin are refused."""
+        """Exact length from f64 geometry; layouts that overlap more than the safety margin are refused. True = the best layout of n got shorter."""
         it = self.items(n, flips); pl = to_placements(it, placed); L = max(x for q in pl for x, _ in q["vertices"])
+        on = (CFG["chain"] or CFG["elite"] > 1) and self.left() > (1 - CFG["merge_end"]) * self.budget; k = CFG["elite"] if on else 1     # no blocks once no chain can start
         with self.lock:
             c = self.cols.setdefault(n, Column(n))
-            if L >= c.L - 1e-6: return False
+            if L >= c.L - 1e-6 and (k <= 1 or len(c.elite) >= k and L >= c.elite[-1][0]): return False
         ov, out = max_overlap(pl, self.o.W)
         if ov > SAFE_OVERLAP or out > SAFE_OVERLAP: self.last_err = f"overlap {ov:.4f} out {out:.4f}"; return False
+        edges = self.edges(n, flips, placed, pl, L) if on else None
         with self.lock:
-            if L < c.L - 1e-6: c.L, c.flips, c.placed = L, flips, placed
-        return True
+            better = L < c.L - 1e-6
+            if better: c.L, c.flips, c.placed = L, flips, placed
+            if k > 1: self.keep_elite(c, (L, flips, placed, edges), k)
+        return better or k <= 1
+
+    def edges(self, n, flips, placed, pl, L):
+        """Both ends of a layout: depth of the notch per band, as a share of W. Deeper than W / 10 counts as W / 10 (no seam gets that far).
+        With chains on this also fills the profile cache of the new block (0.1-0.3 s), here in the worker that found it and without the lock."""
+        W = self.o.W; p = None
+        if CFG["chain"]:
+            try: b = self.block(n, flips, placed); p = [self.seams.profiles(b, t) for t in ((False, True) if self.seams.can_turn else (False,))][0]
+            except Exception as e: self.last_err = f"chain {e!r}"
+        if p is None: polys = [q["vertices"] for q in pl]; p = edge_profile(polys, W, 1), edge_profile(polys, W, -1)
+        return np.clip(np.concatenate([L - p[0], -p[1]]) / W, 0, .1)
+
+    def block(self, n, flips, placed):
+        """The layout as a block of server/chain.py. Its uid is a hash of the content, so a changed layout always gets a new one."""
+        from .chain import Seams, make_block
+        with self.lock:
+            if self.seams is None: self.seams = Seams(self.o, self.mode, self.prot)
+        u = n, hash((flips, *map(tuple, placed))); b = self.blocks.get(u)
+        if b is None: b = self.blocks[u] = make_block(self.o, self.mode, self.prot, n, flips, placed, u)
+        return b
+
+    @staticmethod
+    def keep_elite(c, new, k, tol=.005):
+        """The k shortest different layouts. Two layouts are the same block when their ends differ by less than tol * W on average: a chain
+        only sees length and ends, so of two such layouts the longer one is useless, however much longer it is."""
+        keep = []
+        for e in sorted((*c.elite, new), key=lambda e: e[0]):
+            if len(keep) < k and all(np.abs(e[3] - x[3]).mean() >= tol for x in keep): keep.append(e)
+        c.elite = tuple(keep)
+
+    # ---- chains of blocks
+    @staticmethod
+    def chain_id(seq): return tuple(sorted(b.n for b, _ in seq))      # repeats are counted per set of mixes, as for the merges
+
+    def propose_chains(self):
+        """Refresh self.chains when the blocks, the prices or the chains already tried have changed. Everything slow runs without the lock, in one
+        worker at a time; the others go on with the previous proposals. A failure costs the chains, never the worker."""
+        with self.lock:
+            f = self.elapsed() / self.budget
+            if self.chain_busy or self.stop_flag or self.km < 3 or not CFG["merge_from"] < f < CFG["merge_end"]: return
+            us = self.usable()
+            if not us: return
+            snap = {n: (c.L, [e[:3] for e in c.elite] or [(c.L, c.flips, c.placed)]) for n, c in us.items()}
+            tried = dict(self.chained); avoid = {j[1] for j in self.running.values()}; gm = self.gain_m; self.chain_busy = True
+        t = time.time(); called = False
+        try:
+            from .chain import anneal, build, duals
+            ns = list(snap); pi = duals(ns, [snap[n][0] for n in ns], self.q)
+            if pi is None: return
+            # blocks: lowest reduced cost relative to the length; at least two more blocks must still fit
+            ns = sorted((n for n in ns if sum(n) + 2 <= self.km), key=lambda n: 1 - float(pi @ n) / snap[n][0])[:CHAIN_MIXES]
+            pool = [self.block(n, *e[1:]) for n in ns for e in snap[n][1]]
+            key = (frozenset(b.uid for b in pool), sum(tried.values()))
+            if key == self.chain_key and np.allclose(pi, self.chain_pi, rtol=5e-4, atol=1e-6): return
+            self.chain_key, self.chain_pi = key, pi; called = True                # set first: a failing input is not tried again
+            gain = lambda seq: max(0.0, gm - .004 * tried.get(self.chain_id(seq), 0))
+            t1 = time.time()
+            top = anneal(self.seams, pool, pi, self.q, self.km, self.lim["max_length"] or math.inf, gain, self.chain_r, self.chain_iters, avoid=avoid) if pool else []
+            speed = self.chain_iters / max(time.time() - t1, 1e-3)
+            self.chain_iters = int(min(CHAIN_ITERS[1], max(CHAIN_ITERS[0], speed * CHAIN_SECONDS)))
+            new = [(self.chain_id(seq), *build(self.seams, seq)) for _, seq in top]
+            with self.lock: self.chains = new
+        except Exception as e:
+            self.last_err = f"chain {e!r}"
+            with self.lock: self.chains = []; self.stats["chain_errors"] = self.stats.get("chain_errors", 0) + 1
+        finally:
+            with self.lock:
+                self.chain_busy = False; dt = time.time() - t
+                if called: self.stats["chain_calls"] += 1; self.stats["chain_s"] = round(self.stats["chain_s"] + dt, 3); self.stats["chain_max_s"] = round(max(self.stats["chain_max_s"], dt), 3)
+
+    def chain_gain(self, n, flips, warm, res):
+        """Realised relative gain of a compressed chain over its seam length, both exact; 0 when there is no valid or no shorter layout."""
+        if not res: return 0.0
+        it = self.items(n, flips); pl = to_placements(it, res[1]); size = lambda pl: max(x for q in pl for x, _ in q["vertices"])
+        g = 1 - size(pl) / size(to_placements(it, warm["items"]))
+        return g if g > 0 and max(max_overlap(pl, self.o.W)) <= SAFE_OVERLAP else 0.0
+
+    def learn_gain(self, g):
+        """Normal prior, normal observation with known scatter CHAIN_NOISE."""
+        a, b = self.gain_s ** -2, CHAIN_NOISE ** -2
+        self.gain_m, self.gain_s = (a * self.gain_m + b * g) / (a + b), (a + b) ** -.5
 
     # ---- choosing the next job
     def rand_flips(self, n):
@@ -164,6 +260,12 @@ class Planner:
                     gain = max(0.0, self.rng.normal(.007, .006)) - .004 * m - .02 * busy.count(n)
                     if n in us and us[n].L < base: gain -= .001
                     if base * (1 - gain) <= Lm: ns.append(n); L.append(base * (1 - gain)); kind.append(("merge", (a, b)))
+                if CFG["chain"]:
+                    for j, (cid, n, _, _, base) in enumerate(self.chains):
+                        if sum(n) > self.km or any(v > q for v, q in zip(n, self.q)): continue
+                        gain = max(0.0, self.rng.normal(self.gain_m, self.gain_s)) - .004 * self.chained.get(cid, 0) - .02 * busy.count(n)
+                        if n in us and us[n].L < base: gain -= .001
+                        if base * (1 - gain) <= Lm: ns.append(n); L.append(base * (1 - gain)); kind.append(("chain", j))
         for n, c in us.items():                            # continue compressing a known marker
             if f > CFG["cont_from"]:
                 g = max(0.0, self.rng.normal(.003, .003) * 60 / (60 + c.seconds)) - .01 * busy.count(n)
@@ -184,6 +286,8 @@ class Planner:
         if kd == "merge":
             self.merged[ab] = self.merged.get(ab, 0) + 1
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
+        if kd == "chain":
+            cid, n, fl, warm, _ = self.chains[ab]; self.chained[cid] = self.chained.get(cid, 0) + 1; return kd, n, fl, warm, T
         c = us.get(n) or self.cols[n]; return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
 
     def shifted(self, c, dx=0.01):
@@ -220,6 +324,7 @@ class Planner:
     # ---- main loop
     def worker(self):
         while True:
+            if CFG["chain"]: self.propose_chains()
             with self.lock:
                 if self.stop_flag or self.left() < 1: return
                 try: kd, n, fl, warm, T = self.choose()
@@ -234,7 +339,9 @@ class Planner:
             try: res = run.run()
             finally: kill.cancel()
             ok = bool(res) and self.accept(n, fl, res[1])
+            g = self.chain_gain(n, fl, warm, res) if kd == "chain" else None
             with self.lock:
+                if g is not None: self.learn_gain(g)
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
                 if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))
                 elif kd == "fresh": self.last_err = run.err or "no layout"
@@ -283,6 +390,16 @@ class Planner:
             for run, _ in self.running.values(): run.stop()
 
     # ---- final integer programme
+    def gap(self):
+        """Diagnostic: fabric length (mm) with fractional and with whole layers on the same usable columns, and what the rounding costs (%).
+        None where there is no solution. Changes nothing in the search."""
+        with self.lock: us = {n: c.L for n, c in self.usable().items()}
+        lp, _ = self.lp(list(us), list(us.values())); out = {"lp": None, "ip": None, "rounding_pct": None}
+        if not math.isfinite(lp): return out
+        ip, y = self.ip(list(us), list(us.values()), limit=3.0, gap=1e-6); out["lp"] = lp
+        if y and all(abs(v - round(v)) < 1e-6 for v in y.values()): out.update(ip=ip, rounding_pct=100 * (ip / lp - 1))     # ip() falls back to the LP on a time-out
+        return out
+
     def ilp(self, us, obj="fabric", forbid=(), limit=3.0):
         """obj: fabric | markers (fewest different markers) | spreads (fewest spreads). forbid: supports already used.
         The fabric plan never comes back empty while the order is reachable: a time-out without a solution is retried with more time,

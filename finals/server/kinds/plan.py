@@ -8,7 +8,7 @@ from ..planner import Infeasible, Planner
 from ..polish import polish_columns
 
 PHASES = ((.2, "Khảo sát tỷ lệ cỡ"), (.65, "Giác và ghép các sơ đồ tốt"), (1.0, "Nén các sơ đồ được chọn"))
-ACTIONS = {"fresh": "Giác mới", "merge": "Ghép và nén", "cont": "Nén tiếp"}
+ACTIONS = {"fresh": "Giác mới", "merge": "Ghép và nén", "cont": "Nén tiếp", "chain": "Nối chuỗi khối"}
 MAX_PLANS = 3
 
 
