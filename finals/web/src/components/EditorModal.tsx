@@ -207,7 +207,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
           <MarkerViewer className="h-full" placements={pls} W={W} length={Math.max(len, 1)} colorBy={colorBy} labels={labels} editable
             locked={lockedIdx} selected={dragSel.size && drag ? dragSel : selIdx} overlap={liveOverlap.overlap} outside={liveOverlap.outside}
             dragOffset={drag ? drag.off : null} onSelect={select} onDragMove={(dx, dy, s) => onDragMove(dx, dy, s)} onDragEnd={onDragEnd}
-            canDrag={(i) => !items[i].locked} limitLength={plan.suggested_source.max_length === "user" ? plan.suggested.max_length : null} fitKey={plan.id + marker.marker_id} />
+            canDrag={(i) => !items[i].locked} limitLength={plan.suggested.max_length} limitKind={plan.suggested_source.max_length} fitKey={plan.id + marker.marker_id} />
           {renest.busy && (
             <div className="absolute inset-2 flex items-center justify-center bg-white/60"><div className="card w-[360px] p-4 text-[13px] shadow-lg">
               <div className="mb-1 font-semibold">{rs?.phase || "Đang gửi yêu cầu..."}</div>

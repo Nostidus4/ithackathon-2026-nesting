@@ -5,7 +5,7 @@ import { api } from "./api";
 import { toResultFile } from "./metrics";
 
 export const DEFAULT_SETTINGS: Settings = {
-  mode: "one_way", pieceRot: {},
+  mode: "free", pieceRot: {},
   limits: { max_layers: { auto: true, value: "" }, max_sets: { auto: true, value: "" }, max_length: { auto: true, value: "" } },
   timeBudget: 3,
 };
