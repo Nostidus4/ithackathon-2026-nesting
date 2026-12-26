@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
-from . import endgame, pairs
+from . import beam, endgame, pairs
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
@@ -42,6 +42,10 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # interlocking pairs (pairs.py, issue #110): share of the fresh jobs that nest pairs of pieces as one item (0 = off;
        # +0.51 points at 140 s on the three orders that have such pairs), share of the pieces that go into pairs, lowest hull gain accepted, share of the job time for the nesting of pairs (the rest compresses the free pieces)
        "pair_share": 1.0, "pair_frac": .6, "pair_gmin": .01, "pair_split": .6, "pair_secs": 20.0,
+       # beam over whole layouts (beam.py, issue #118): share of the fresh jobs (of more than one set) that start several layouts, drop the worse
+       # ones and give the time to the best (0 = off); (starts kept, share of the job time each) per stage; shortest beam job in seconds, below it
+       # the job is a plain one; the beam job takes this many times the time of a plain fresh job
+       "beam_share": 0.0, "beam_stages": [[4, 1 / 12], [2, 1 / 6], [1, 1 / 3]], "beam_min": 40.0, "beam_len": 2.0,
        # issue #99, off: learn_gain = 2 (one draw of the mean gain per decision, almost no luck per pair); end_replan = 1: endgame that solves the
        # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
        "end_replan": 0, "islands": 1,
@@ -439,8 +443,13 @@ class Planner:
                 T = self.fit_time(n, T)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; expect = self.expect
                 bw = kd == "fresh" and self.mode == "per_set" and CFG["ps_borrow"] > 0 and self.r.random() < CFG["ps_borrow"]
-                pw = kd == "fresh" and not bw and bool(self.ptab) and self.r.random() < CFG["pair_share"]
-                if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
+                bm = kd == "fresh" and not bw and CFG["beam_share"] > 0 and sum(n) > 1 and self.beam_time(n, T) >= CFG["beam_min"] and self.r.random() < CFG["beam_share"]
+                if bm: T = self.beam_time(n, T)
+                pw = kd == "fresh" and not bw and not bm and bool(self.ptab) and self.r.random() < CFG["pair_share"]
+                if bm:
+                    pr = (self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"], CFG["pair_share"]) if self.ptab and CFG["pair_share"] else None
+                    run = beam.BeamRun(self, n, fl, T, jid * 7919 % 100003, CFG["beam_stages"], pr); self.stats["beam"] = self.stats.get("beam", 0) + 1
+                elif bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
                 elif pw: run = pairs.PairRun(self, n, fl, T, jid * 7919 % 100003, self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]); self.stats["pair"] = self.stats.get("pair", 0) + 1
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
                 self.running[jid] = (run, n)
@@ -460,6 +469,10 @@ class Planner:
                 elif kd == "fresh": self.last_err = run.err or "no layout"
                 if bw and not res: self.stats["borrow_failed"] = self.stats.get("borrow_failed", 0) + 1
             if ok: self.improved(kd, n)
+
+    def beam_time(self, n, T):
+        """Seconds of a beam job in place of a plain fresh job of T seconds (never more than is left)."""
+        return self.fit_time(n, T * CFG["beam_len"])
 
     def fit_time(self, n, T):
         """Seconds for the next job. The last job takes all the time that is left, but not while another size has no marker at all."""
