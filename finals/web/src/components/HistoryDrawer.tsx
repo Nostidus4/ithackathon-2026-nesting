@@ -163,13 +163,15 @@ function Compare({ id, back }: { id: number; back: () => void }) {
   useEffect(load, [load]);
   if (err) return <><BackBtn back={back} /><Failed msg={err} retry={load} /></>;
   if (!d) return <><BackBtn back={back} /><Loading /></>;
-  const plans = d.plans; const best = plans.find((p) => p.valid); const maxF = Math.max(...plans.map((p) => p.total_fabric_m), 1);
+  const skipped = d.plans.filter((p) => p.job_kind !== "plan" && p.source !== "edited").length;   // a single-marker ratio run covers a few sets, not the order: not comparable
+  const plans = d.plans.filter((p) => p.job_kind === "plan" || p.source === "edited"); const best = plans.find((p) => p.valid); const maxF = Math.max(...plans.map((p) => p.total_fabric_m), 1);
   const key = (p: CompareRow) => p.job_id + p.code;
   return (
     <>
       <BackBtn back={back} />
       <h3 className="text-[15px] font-semibold">{d.order.name}</h3>
       <p className="text-[12.5px] text-muted">Mỗi lượt tính lấy phương án tốt nhất của nó, cộng các bản chỉnh tay đã lưu. Hợp lệ xếp trước, ít vải nhất lên đầu. Mỗi dòng ghi ngày tính.</p>
+      {skipped > 0 && <p className="text-[12px] text-muted" data-testid="compare-skipped">{skipped} lần giác theo cỡ không đưa vào bảng vì chỉ phủ một sơ đồ, không phủ cả đơn.</p>}
       {plans.length === 0 ? <EmptyState title="Chưa có phương án để so sánh">Hãy tính kế hoạch cho đơn này.</EmptyState> : (
         <ul className="space-y-2" data-testid="compare-list">
           {plans.map((p) => {
