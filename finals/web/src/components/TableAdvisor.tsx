@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, Ruler, X } from "lucide-react";
 import clsx from "clsx";
 import { Badge, Button, Segmented, fmtN } from "./ui";
+import { maxOf, minOf } from "../safe";
 
 export interface CurvePoint {
   length_mm: number; status: "ok" | "infeasible"; efficiency: number | null; fabric_m: number | null; longest_marker_mm: number | null;
@@ -78,8 +79,8 @@ export default function TableAdvisor({ curve, running = false, onUseLength, onSt
   const H = W < 480 ? 250 : 300; const L = W < 480 ? 44 : 52, R = 14, T = 16, B = 40;
   const g = useMemo(() => {
     if (!pts.length) return null;
-    const xs = [...pts.map((p) => p.length_mm), cur ?? 0, ...(curve?.thresholds ?? []).map((t) => t.length_mm)]; const x1 = Math.max(...xs) * 1.04;
-    const ys = pts.map((p) => p.efficiency as number); let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = Math.max((y1 - y0) * .15, 1.2); y0 = Math.max(0, y0 - pad); y1 = Math.min(100, y1 + pad); if (y1 - y0 < 4) { const m = (y0 + y1) / 2; y0 = Math.max(0, m - 2); y1 = Math.min(100, m + 2); }
+    const xs = [...pts.map((p) => p.length_mm), cur ?? 0, ...(curve?.thresholds ?? []).map((t) => t.length_mm)]; const x1 = maxOf(xs) * 1.04;
+    const ys = pts.map((p) => p.efficiency as number); let y0 = minOf(ys), y1 = maxOf(ys); const pad = Math.max((y1 - y0) * .15, 1.2); y0 = Math.max(0, y0 - pad); y1 = Math.min(100, y1 + pad); if (y1 - y0 < 4) { const m = (y0 + y1) / 2; y0 = Math.max(0, m - 2); y1 = Math.min(100, m + 2); }
     const ys_ = niceStep(y1 - y0, 4); y0 = Math.floor(y0 / ys_) * ys_; y1 = Math.ceil(y1 / ys_) * ys_;
     const yt: number[] = []; for (let v = y0; v <= y1 + 1e-9; v += ys_) yt.push(+v.toFixed(6));
     const xs_ = niceStep(x1, W < 480 ? 3 : 6); const xt: number[] = []; for (let v = 0; v <= x1; v += xs_) xt.push(v);
@@ -143,7 +144,7 @@ export default function TableAdvisor({ curve, running = false, onUseLength, onSt
               {g.xt.map((v) => <text key={v} x={g.X(v)} y={H - B + 16} textAnchor="middle" fontSize="11" style={{ fill: "var(--muted)" }}>{v.toLocaleString("vi-VN")}</text>)}
               <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="11" style={{ fill: "var(--muted)" }}>Chiều dài bàn cắt (mm)</text>
               {/* noise band around the best value */}
-              {(() => { const best = Math.max(...pts.map((p) => p.efficiency as number)), nz = curve?.noise_points ?? 1; return <rect x={L} width={W - L - R} y={g.Y(Math.min(g.y1, best))} height={Math.max(2, g.Y(best - nz) - g.Y(best))} style={{ fill: "var(--accent-soft)" }} opacity={.8}><title>Trong {fmtN(nz, 0)} điểm của mức tốt nhất: coi như bằng nhau (sai số của lượt chạy ngắn)</title></rect>; })()}
+              {(() => { const best = maxOf(pts.map((p) => p.efficiency as number)), nz = curve?.noise_points ?? 1; return <rect x={L} width={W - L - R} y={g.Y(Math.min(g.y1, best))} height={Math.max(2, g.Y(best - nz) - g.Y(best))} style={{ fill: "var(--accent-soft)" }} opacity={.8}><title>Trong {fmtN(nz, 0)} điểm của mức tốt nhất: coi như bằng nhau (sai số của lượt chạy ngắn)</title></rect>; })()}
               {cur != null && cur <= g.x1 && <g><line x1={g.X(cur)} x2={g.X(cur)} y1={T} y2={H - B} strokeDasharray="4 4" strokeWidth="1.5" style={{ stroke: "var(--ink)" }} />
                 <text x={g.X(cur)} y={T - 4} textAnchor={g.X(cur) > W - 60 ? "end" : "middle"} fontSize="11" fontWeight="600" style={{ fill: "var(--ink)" }}>Hiện tại</text></g>}
               <path className="tadv-line" d={pts.map((p, i) => `${i ? "L" : "M"}${g.X(p.length_mm).toFixed(1)},${g.Y(p.efficiency as number).toFixed(1)}`).join(" ")} fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" style={{ stroke: "var(--accent)" }} />

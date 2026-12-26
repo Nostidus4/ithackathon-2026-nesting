@@ -534,9 +534,9 @@ def main(argv=None):
     ap.add_argument("--max-length", type=float, default=None)
     a = ap.parse_args(argv)
     try:
-        with open(a.input, encoding="utf-8") as f:
+        with open(a.input, encoding="utf-8-sig") as f:
             inp = json.load(f)
-        with open(a.result, encoding="utf-8") as f:
+        with open(a.result, encoding="utf-8-sig") as f:
             res = json.load(f)
     except Exception as e:
         print(json.dumps({"ok": False, "errors": [{"code": "bad_file", "message": f"Không đọc được file: {e}"}],

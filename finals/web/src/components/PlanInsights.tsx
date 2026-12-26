@@ -9,6 +9,7 @@ import { AnimatedNumber, Disclosure, fmt, fmtInt } from "./ui";
 import { Hero } from "./Hero";
 import { MarkerViewer } from "./MarkerViewer";
 import "./insights.css";
+import { minOf } from "../safe";
 
 /** The answer as a statement: efficiency and fabric on the dark panel, the marker drawing at full width right under it. */
 export function PlanHero({plan}: {plan: Plan}) {
@@ -53,7 +54,7 @@ export function PlanHero({plan}: {plan: Plan}) {
 export function PlanInsights({plan}: {plan: Plan}) {
   const { plans, setSelectedId, edited } = useApp();
   if (!plans.length) return null;
-  const minimum = Math.min(...plans.map(p => p.metrics.total_fabric_m));
+  const minimum = minOf(plans.map(p => p.metrics.total_fabric_m));
   let shown = plans.slice(0, 3); if (!shown.some(p => p.id === plan.id)) shown = [...shown.slice(0, 2), plan];
   const rest = plans.filter(p => !shown.some(q => q.id === p.id));
   const extra = (p: Plan) => { const d = p.metrics.total_fabric_m - minimum; return d < .005 ? "Ít vải nhất" : "+" + fmt(d) + " m vải"; };
