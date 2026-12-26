@@ -27,14 +27,17 @@ def sample(name: str):
 
 @app.post("/api/validate")
 def check(b: dict = Body(...)):
-    return validate(b.get("input"), b.get("result"), b.get("mode", "free"), b.get("limits"), b.get("piece_rot"))
+    if not isinstance(b.get("input"), dict) or not isinstance(b.get("result"), dict): raise HTTPException(400, "Thiếu dữ liệu đầu vào (input) hoặc file kết quả (result)")
+    if b.get("mode", "free") not in ("one_way", "per_set", "free"): raise HTTPException(400, "Chế độ chiều hướng không hợp lệ")
+    try: return validate(b.get("input"), b.get("result"), b.get("mode", "free"), b.get("limits"), b.get("piece_rot"))
+    except Exception as e: raise HTTPException(400, f"Không kiểm tra được, dữ liệu sai cấu trúc: {type(e).__name__}: {e}")
 
 
 @app.post("/api/jobs")
 def create(b: dict = Body(...)):
     if b.get("kind") not in ("plan", "marker", "renest"): raise HTTPException(400, "kind không hợp lệ")
     try: j = Job(b)
-    except (KeyError, TypeError, ValueError, IndexError) as e: raise HTTPException(400, f"Dữ liệu không hợp lệ: {e}")
+    except Exception as e: raise HTTPException(400, f"Dữ liệu không hợp lệ: {e}")
     if len(JOBS) > 60:
         for k in [k for k, v in JOBS.items() if v.t1][:20]: JOBS.pop(k, None)
     threading.Thread(target=j.run, daemon=True).start()
