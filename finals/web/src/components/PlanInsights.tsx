@@ -60,13 +60,13 @@ export function PlanInsights({plan}: {plan: Plan}) {
   const effSpread = Math.max(...plans.map(p => p.metrics.efficiency)) - Math.min(...plans.map(p => p.metrics.efficiency));
   const fabSpread = Math.max(...plans.map(p => p.metrics.total_fabric_m)) - minimum;
   const longestOf = (p: Plan) => Math.max(...p.markers.map(m => m.length_mm), 0) / 1000;
-  const same = plans.length > 1 && effSpread < 0.5;
+  const same = plans.length > 1 && fabSpread / Math.max(minimum, 1) < 0.01;
   const join = (f: (p: Plan) => string) => shown.map(f).join(" / ");
   const diffs = [`số sơ đồ (${join(p => String(p.metrics.n_markers))})`, `số bàn trải (${join(p => String(p.metrics.n_spreads))})`, `sơ đồ dài nhất (${join(p => fmt(longestOf(p)))} m)`];
   const extra = (p: Plan) => { const d = p.metrics.total_fabric_m - minimum; return d < .005 ? "Ít vải nhất" : "+" + fmt(d) + " m vải"; };
   return <section aria-label="Chọn phương án" data-testid="plan-picker">
     <div className="picker-head"><h3>Phương án</h3><span>{plans.length} phương án, chọn một để xem sơ đồ</span></div>
-    {same && <p className="picker-note" data-testid="plans-close">Các phương án gần như bằng nhau: hiệu suất chỉ chênh {fmt(effSpread)} điểm phần trăm, vải chênh {fmt(fabSpread)} m. Điểm khác nhau thật là {diffs.join("; ")}.</p>}
+    {same && <p className="picker-note" data-testid="plans-close">Các phương án gần như bằng nhau: hiệu suất chỉ chênh {fmt(effSpread)} điểm phần trăm, vải chênh {fmt(fabSpread)} m (dưới 1%). Điểm khác nhau thật là {diffs.join("; ")}.</p>}
     <div className="picker-row">
       {shown.map(p => <button key={p.id} className="pick" aria-pressed={plan.id === p.id} data-testid="plan-pick" onClick={() => setSelectedId(p.id)}>
         <span className="pick-name"><span className="truncate">{planLabel(p, plans)}</span>{p.recommended && <span className="pick-tag">Đề xuất</span>}</span>

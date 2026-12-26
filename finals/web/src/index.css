@@ -308,3 +308,9 @@ select.field { appearance: none; -webkit-appearance: none; height: 34px; padding
 .landing:not(.compact) { padding-block: clamp(16px, 3vh, 36px); }
 .landing .catalog { margin-top: clamp(20px, 3.5vh, 40px); padding-bottom: 10px; }
 .landing .orders button { padding-block: 8px; }
+
+/* presentation-mode footer of the marker viewer (used by the result hero, the ratio tab and the shared page, so it lives here, not in a lazy chunk) */
+.canvas-tools { display: flex; align-items: center; gap: 6px; justify-content: flex-end; padding: 0 10px; background: #fff; border-top: 1px solid var(--line); }
+.canvas-tools span { font-size: 13px; margin-right: auto; color: var(--muted); }
+.canvas-tools .vbtn { border: 0; border-radius: 6px; }
+.canvas-tools .vbtn:hover { background: var(--bg); }
