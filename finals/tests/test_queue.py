@@ -61,7 +61,7 @@ def test_stop_before_any_result_is_infeasible_not_a_crash(client, slow_engine):
 
 
 def test_per_client_limit_and_queue_limit(start_app, slow_engine):
-    c = start_app(max_per_client=2, max_queued=2)
+    c = start_app(max_per_client=2, max_queued=2, trusted_proxies=("testclient",))     # the test client plays the reverse proxy
     mine = [slow_job(c), slow_job(c)]
     r = c.post("/api/jobs", json=job_body()); assert r.status_code == 429 and "tối đa 2" in r.json()["detail"]
     other = lambda n: {"x-forwarded-for": f"10.0.0.{n}"}
@@ -87,3 +87,48 @@ def test_kill_engine_children_kills_stray_processes():
         assert stray.wait(timeout=5) is not None and unrelated.poll() is None
     finally:
         unrelated.kill(); stray.kill()
+
+
+# ---- a job nobody watches any more (closed tab) is stopped; a reload or a short outage is not
+def _queue(client): return client.app.state.cutplan.service().queue
+
+
+def test_unwatched_running_job_is_stopped_and_keeps_best_result(client, slow_engine):
+    jid = slow_job(client)
+    wait_for(client, jid, lambda s: s["preview"] is not None, timeout=60)      # the first layout exists, so a stop keeps a result even on a loaded machine
+    q = _queue(client); limit = q.settings.orphan_s
+    q.reap_orphans(now=time.time() + limit - 5)                              # a reload or short network loss: still waiting for the page
+    assert client.get(f"/api/jobs/{jid}").json()["status"] == "running"
+    q.reap_orphans(now=time.time() + limit + 5)                              # nobody asked for longer than the limit
+    s = wait_for(client, jid, timeout=15)
+    assert s["status"] == "done" and s["outcome"] == "stopped" and len(s["plans"]) == 1 and s["plans"][0]["validation"]["ok"]
+    assert any("không còn ai theo dõi" in e["msg"] for e in s["log"])
+    assert engine_children() == []
+
+
+def test_poll_from_background_tab_gets_longer_grace(client, slow_engine):
+    jid = slow_job(client); wait_for(client, jid, lambda s: s["status"] == "running")
+    q = _queue(client); s = q.settings
+    assert client.get(f"/api/jobs/{jid}?bg=1").status_code == 200
+    q.reap_orphans(now=time.time() + s.orphan_s + 10)                        # a throttled background tab polls rarely: not punished
+    assert client.get(f"/api/jobs/{jid}?bg=1").json()["status"] == "running"
+    q.reap_orphans(now=time.time() + s.orphan_hidden_s + 10)
+    wait_for(client, jid, timeout=15)
+
+
+def test_unwatched_waiting_job_is_cancelled_and_polling_keeps_it(client, slow_engine):
+    a, b = slow_job(client), slow_job(client)
+    wait_for(client, a, lambda s: s["status"] == "running"); q = _queue(client)
+    client.get(f"/api/jobs/{a}")                                             # a is watched, b is not
+    live_b = q.live(b); live_b.last_seen -= q.settings.orphan_s + 10
+    q.reap_orphans()
+    assert client.get(f"/api/jobs/{b}").json()["outcome"] == "cancelled"
+    assert client.get(f"/api/jobs/{a}").json()["status"] == "running"
+    client.post(f"/api/jobs/{a}/stop"); wait_for(client, a)
+
+
+def test_orphan_check_can_be_switched_off(start_app, slow_engine):
+    c = start_app(orphan_s=0); jid = slow_job(c); wait_for(c, jid, lambda s: s["status"] == "running")
+    _queue(c).reap_orphans(now=time.time() + 100000)
+    assert c.get(f"/api/jobs/{jid}").json()["status"] == "running"
+    c.post(f"/api/jobs/{jid}/stop"); wait_for(c, jid)

@@ -1,6 +1,7 @@
 import { PlanInsights } from "./PlanInsights";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Loader2, Square, X } from "lucide-react";
+import { LOST_TEXT } from "../jobs";
 import clsx from "clsx";
 import { useApp } from "../store";
 import type { JobState, Plan } from "../types";
@@ -15,6 +16,7 @@ import { AdvisorSlot } from "./AdvisorSlot";
 import { fitSummary, useUx } from "../ux";
 import { PatternDesk as OrderPreview } from "./PatternDesk";
 import Present from "./Present";
+import { maxOf, minOf } from "../safe";
 
 function LogList({ st, h = "h-[150px]" }: { st: JobState | null; h?: string }) {
   const ref = useRef<HTMLOListElement>(null); const n = st?.log.length ?? 0;
@@ -38,7 +40,7 @@ function useStages(st: JobState | null) {
 /** Efficiency over time as a bare line (no axes): the full chart lives behind the log disclosure. */
 function Spark({ trace }: { trace: JobState["trace"] }) {
   if (trace.length < 2) return <svg width="200" height="48" aria-hidden><path d="M2 40 C 60 36, 110 22, 198 10" fill="none" stroke="currentColor" strokeOpacity=".25" strokeWidth="2" strokeDasharray="3 5" /></svg>;
-  const lo = Math.min(...trace.map(t => t.efficiency)), hi = Math.max(...trace.map(t => t.efficiency)), t1 = trace[trace.length - 1].t || 1;
+  const lo = minOf(trace.map(t => t.efficiency)), hi = maxOf(trace.map(t => t.efficiency)), t1 = trace[trace.length - 1].t || 1;
   const pts = trace.map(t => [2 + (t.t / t1) * 192, 44 - ((t.efficiency - lo) / Math.max(0.01, hi - lo)) * 38] as const);
   const [lx, ly] = pts[pts.length - 1];
   return <svg width="200" height="48" aria-hidden><polyline points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")} fill="none" stroke="var(--thread)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" /><circle cx={lx} cy={ly} r="3.5" fill="var(--thread)" /></svg>;
@@ -50,7 +52,7 @@ function RunPanel({ st, stopping, onStop, total, plans }: { st: JobState | null;
   const { input } = useApp();
   const first = useRef<{ id: string; fab: number | null }>({ id: "", fab: null });
   if (st && first.current.id !== st.job_id) first.current = { id: st.job_id, fab: null };
-  const fabNow = plans.length ? Math.min(...plans.map((p) => p.metrics.total_fabric_m)) : null;
+  const fabNow = plans.length ? minOf(plans.map((p) => p.metrics.total_fabric_m)) : null;
   if (fabNow != null && first.current.fab == null) first.current.fab = fabNow;
   const saved = fabNow != null && first.current.fab != null ? Math.max(0, first.current.fab - fabNow) : null;
   const hasPv = !!(pv && input && pv.placements.length > 0);
@@ -110,7 +112,7 @@ function PieceGhosts({ input }: { input: NonNullable<ReturnType<typeof useApp>["
 }
 
 function Compare({ plans, selectedId, onSelect, edited }: { plans: Plan[]; selectedId: string | null; onSelect: (id: string) => void; edited: Set<string> }) {
-  const minFab = Math.min(...plans.map((p) => p.metrics.total_fabric_m));
+  const minFab = minOf(plans.map((p) => p.metrics.total_fabric_m));
   return (
     <div className="card overflow-x-auto" data-testid="compare">
       <table className="tbl">
@@ -147,12 +149,13 @@ export function PlanTab() {
   return (
     <div className="space-y-4">
       {input && !st && !running && !planJob.error && <OrderPreview />}
+      {planJob.reconnecting && <div className="rounded border border-warn/50 bg-warn-soft p-2 text-[13px] text-warn" role="status" data-testid="reconnecting"><Loader2 size={13} className="mr-1.5 inline animate-spin" />{LOST_TEXT}. Lượt tính vẫn chạy trên máy chủ, sẽ nối lại khi có mạng.</div>}
       {planJob.error && <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert"><b>Lỗi:</b> {planJob.error}</div>}
       {failed && (
         <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13.5px]" role="alert" data-testid="job-error">
           <div className="font-semibold text-bad">{st.status === "infeasible" ? "Không có phương án khả thi" : "Lỗi khi tính"}</div>
           <div className="mt-1 text-bad">{st.error || "Không rõ nguyên nhân."}</div>
-          {st.status === "infeasible" && <div className="mt-2 text-fg">Gợi ý: nới giới hạn, hoặc đổi chế độ chiều hướng.{typed.length > 0 && <span className="no-print mt-2 flex flex-wrap gap-2">{typed.map((k) => <button key={k} className="btn btn-sm" onClick={() => rerunWithLimit(k, null)}>Để phần mềm đề xuất {LABEL[k]} rồi tính lại</button>)}</span>}</div>}
+          {st.status === "infeasible" && !/lớn hơn khổ vải/.test(st.error ?? "") && <div className="mt-2 text-fg" data-testid="limits-hint">Gợi ý: nới giới hạn, hoặc đổi chế độ chiều hướng.{typed.length > 0 && <span className="no-print mt-2 flex flex-wrap gap-2">{typed.map((k) => <button key={k} className="btn btn-sm" onClick={() => rerunWithLimit(k, null)}>Để phần mềm đề xuất {LABEL[k]} rồi tính lại</button>)}</span>}</div>}
         </div>)}
       {running && st?.status === "queued" && <div className="card p-3 text-[14px]" role="status" data-testid="queued"><Loader2 size={15} className="mr-2 inline animate-spin text-accent" />Đang xếp hàng{st.ahead != null ? `, còn ${st.ahead} lượt tính trước` : ""}. Máy chủ tính lần lượt từng yêu cầu; bấm Dừng để hủy.<button className="btn btn-danger btn-sm ml-3" onClick={() => planJob.stop()}>Hủy</button></div>}
       {running && st?.status !== "queued" && <RunPanel st={st} stopping={planJob.stopping} onStop={() => planJob.stop()} total={settings.timeBudget * 60} plans={plans} />}

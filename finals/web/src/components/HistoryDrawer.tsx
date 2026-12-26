@@ -1,3 +1,4 @@
+import { ApiError } from "../errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, FolderOpen, GitCompare, History, Pencil, RotateCcw, Trash2, Upload, X, Share2, AlertTriangle } from "lucide-react";
 import clsx from "clsx";
@@ -7,9 +8,13 @@ import { dbApi, fmtBytes, fmtDate, KIND_VN, MODE_VN, type CompareRow, type JobRo
 import type { Settings } from "../types";
 import { Badge, Button, Drawer, EmptyState, Skeleton, fmt, useToast } from "./ui";
 import ShareControl from "./ShareControl";
+import { maxOf } from "../safe";
 
 type View = { v: "list" } | { v: "order"; id: number } | { v: "compare"; id: number };
 const UNDO_MS = 6000;
+
+/** Message for a delete that failed. "Already gone" (deleted in another tab, or by "Xóa dữ liệu của tôi") is not an error worth a status line. */
+const delMsg = (e: unknown) => (e instanceof ApiError && e.status === 404 ? "Mục này đã được xóa từ trước (có thể từ một tab khác)." : (e as Error).message);
 
 /** Soft delete: the row is replaced by an undo line for a few seconds, then the real DELETE is sent (also when the drawer closes). */
 function useUndoDelete(commit: (key: string) => Promise<void>, after: () => void) {
@@ -63,7 +68,13 @@ function OrderList({ open, onClose }: { open: (id: number) => void; onClose: () 
   const [rows, setRows] = useState<OrderRow[] | null>(null); const [err, setErr] = useState<string | null>(null); const [me, setMe] = useState<Me | null>(null);
   const load = useCallback(() => { setErr(null); dbApi.orders().then(setRows).catch((e) => setErr((e as Error).message)); dbApi.me().then(setMe).catch(() => setMe(null)); }, []);
   useEffect(load, [load]);
-  const del = useUndoDelete(async (k) => { try { await dbApi.deleteOrder(+k); } catch (e) { toast((e as Error).message, "bad"); } }, load);
+  const del = useUndoDelete(async (k) => { try { await dbApi.deleteOrder(+k); } catch (e) { toast(delMsg(e), "bad"); } }, load);
+  // do not show "Đã xóa ... Hoàn tác" for an order that cannot be deleted: look first (a running job blocks it, or it is already gone)
+  const askDelete = async (o: OrderRow) => {
+    try { const d = await dbApi.order(o.order_id); if (d.jobs.some((j) => j.status === "running" || j.status === "queued")) { toast("Đơn này đang có lượt tính chạy hoặc đang chờ. Hãy dừng trước khi xóa.", "bad"); return; } }
+    catch (e) { toast(delMsg(e), "bad"); load(); return; }
+    del.schedule(String(o.order_id), o.name);
+  };
   const loadOrder = async (o: OrderRow) => { try { const inp = await dbApi.orderInput(o.order_id); loadInput(inp, o.name); toast(`Đã nạp đơn «${o.name}». Bấm Tính kế hoạch để tính lại.`, "good"); onClose(); } catch (e) { toast((e as Error).message, "bad"); } };
   return (
     <>
@@ -80,7 +91,7 @@ function OrderList({ open, onClose }: { open: (id: number) => void; onClose: () 
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Button size="sm" variant="primary" icon={<ChevronRight size={13} />} onClick={() => open(o.order_id)} data-testid="open-order">Các lượt tính</Button>
                 <Button size="sm" icon={<Upload size={13} />} onClick={() => void loadOrder(o)} data-testid="load-order">Nạp đơn này</Button>
-                <Button size="sm" variant="ghost" className="!text-bad" icon={<Trash2 size={13} />} onClick={() => del.schedule(String(o.order_id), o.name)} aria-label={"Xóa đơn " + o.name}>Xóa</Button>
+                <Button size="sm" variant="ghost" className="!text-bad" icon={<Trash2 size={13} />} onClick={() => void askDelete(o)} aria-label={"Xóa đơn " + o.name}>Xóa</Button>
               </div>
             </li>))}
         </ul>)}
@@ -108,10 +119,10 @@ function Storage({ me, onWiped }: { me: Me | null; onWiped: () => void }) {
 
 function OrderView({ id, back, compare, onClose }: { id: number; back: () => void; compare: () => void; onClose: () => void }) {
   const { loadInput, patchSettings, planJob, ratioJob } = useApp(); const toast = useToast();
-  const [o, setO] = useState<OrderDetail | null>(null); const [err, setErr] = useState<string | null>(null); const [opening, setOpening] = useState<string | null>(null);
+  const [o, setO] = useState<OrderDetail | null>(null); const [err, setErr] = useState<string | null>(null); const [opening, setOpening] = useState<string | null>(null); const [showScratch, setShowScratch] = useState(false);
   const load = useCallback(() => { setErr(null); dbApi.order(id).then(setO).catch((e) => setErr((e as Error).message)); }, [id]);
   useEffect(load, [load]);
-  const del = useUndoDelete(async (k) => { try { await dbApi.deleteJob(k); } catch (e) { toast((e as Error).message, "bad"); } }, load);
+  const del = useUndoDelete(async (k) => { try { await dbApi.deleteJob(k); } catch (e) { toast(delMsg(e), "bad"); } }, load);
   const reopen = async (j: JobRow) => {
     if (!o) return; setOpening(j.job_id);
     try {
@@ -128,7 +139,7 @@ function OrderView({ id, back, compare, onClose }: { id: number; back: () => voi
   };
   if (err) return <><BackBtn back={back} /><Failed msg={err} retry={load} /></>;
   if (!o) return <><BackBtn back={back} /><Loading /></>;
-  const jobs = o.jobs;
+  const scratch = o.jobs.filter((j) => j.kind === "renest"); const jobs = showScratch ? o.jobs : o.jobs.filter((j) => j.kind !== "renest");   // "Giác lại" from the editor is scratch work: quiet by default
   return (
     <>
       <BackBtn back={back} />
@@ -152,6 +163,7 @@ function OrderView({ id, back, compare, onClose }: { id: number; back: () => voi
               </div>
             </li>))}
         </ul>)}
+      {scratch.length > 0 && <button className="text-[12.5px] text-muted underline" onClick={() => setShowScratch((v) => !v)} data-testid="toggle-scratch">{showScratch ? "Ẩn" : "Hiện"} {scratch.length} lần giác lại trong trình chỉnh tay (chưa lưu thành phiên bản)</button>}
     </>
   );
 }
@@ -164,7 +176,7 @@ function Compare({ id, back }: { id: number; back: () => void }) {
   if (err) return <><BackBtn back={back} /><Failed msg={err} retry={load} /></>;
   if (!d) return <><BackBtn back={back} /><Loading /></>;
   const skipped = d.plans.filter((p) => p.job_kind !== "plan" && p.source !== "edited").length;   // a single-marker ratio run covers a few sets, not the order: not comparable
-  const plans = d.plans.filter((p) => p.job_kind === "plan" || p.source === "edited"); const best = plans.find((p) => p.valid); const maxF = Math.max(...plans.map((p) => p.total_fabric_m), 1);
+  const plans = d.plans.filter((p) => p.job_kind === "plan" || p.source === "edited"); const best = plans.find((p) => p.valid); const maxF = Math.max(maxOf(plans.map((p) => p.total_fabric_m)), 1);
   const key = (p: CompareRow) => p.job_id + p.code;
   return (
     <>
