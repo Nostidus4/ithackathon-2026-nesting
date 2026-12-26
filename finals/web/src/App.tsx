@@ -12,6 +12,7 @@ import { AiNoteButton } from "./components/AiNote";
 import { Assistant } from "./components/Assistant";
 import { UxProvider } from "./ux";
 import { TeamButton } from "./components/Team";
+import { HistoryButton } from "./components/HistoryButton";
 import { Tabs, ToastProvider } from "./components/ui";
 
 const TABS = [{ id: "plan", label: "Kế hoạch cắt" }, { id: "ratio", label: "Giác theo cỡ" }, { id: "check", label: "Kiểm tra file" }] as const;
@@ -30,7 +31,7 @@ function Shell() {
         <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-0 border-b border-line bg-ink px-4 text-white">
           <button className="brand" onClick={() => setTab("plan")} aria-label="Nếp · Kế hoạch cắt"><img src="/images/nep.svg" width="103" height="38" alt="Nếp" /></button>
           <nav className="flex self-stretch"><Tabs value={tab} onChange={setTab} label="Chức năng" className="items-center gap-1.5" tabs={TABS.map((t) => ({ id: t.id, label: t.label, testid: "tab-" + t.id }))} /></nav>
-          <div className="ml-auto flex items-center gap-2"><StylePicker /><TeamButton /><AiNoteButton open={ai} setOpen={setAi} /></div>
+          <div className="ml-auto flex items-center gap-2"><StylePicker /><HistoryButton /><TeamButton /><AiNoteButton open={ai} setOpen={setAi} /></div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-visible">
           {!landing && <aside className={clsx("scroll-thin w-full shrink-0 border-b border-line bg-white lg:w-[340px] lg:overflow-y-auto lg:border-b-0 lg:border-r xl:w-[360px]", tab === "check" && "hidden")}>
