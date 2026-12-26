@@ -1,0 +1,342 @@
+"""F18 (#78): critical chain of a compressed marker, from the duals of the length LP, and a neighbourhood search built on it.
+
+Geometry: exact no-fit polygons (pyclipper, 1 um grid) between all piece types, so one contact = one linear row with a signed depth.
+LP(P): min L + MU * sum(slack) over small translations of all pieces; a row n.(dq - dp) + s >= margin - gap per local contact. At a
+compressed layout slack = 0, the row duals are contact forces, and the horizontal forces through any vertical cut add up to 1 (the
+"critical path" flow). squeeze() repeats that LP with a trust region and an exact-penalty merit, from feasible OR overlapping layouts.
+
+  diag    layouts.jsonl OUT   step 1 (duals) and step 2 (remove one piece, compact, length freed)
+  search  layouts.jsonl OUT   step 4: arms eng (engine continuation), crit, rand, equal core-seconds from the same layout
+"""
+import sys, os, json, math, time, random, argparse, threading
+sys.path.insert(0, '.')
+import numpy as np
+import pyclipper
+import shapely
+from shapely.geometry import Polygon, Point, box
+from shapely.ops import unary_union
+from scipy.optimize import linprog
+from scipy.sparse import coo_matrix
+from server.core import Order, MarkerRun, Item, build_items, to_placements, rot
+from server.polish import _polys, _check, _length, slp
+
+SC = 1000.0; MU = 10.0; MARGIN = 5e-4; TOL = .006
+
+
+# ------------------------------------------------------------------ no-fit polygons
+class Geo:
+    """types = (size, piece id, deg); nfp(a, b): t_b - t_a strictly inside <=> overlap"""
+    def __init__(s, pp, W):
+        s.W = W; s.v = {}; s.poly = {}; s.bb = {}; s._n = {}; s._e = {}; s._in = {}
+        for it in pp:
+            for d in (0, 180):
+                k = (it.size, it.piece["id"], d)
+                if k not in s.v:
+                    s.v[k] = np.array(rot(it.piece["vertices"], d), float); s.poly[k] = Polygon(s.v[k]).buffer(0)
+                    s.bb[k] = (*s.v[k].min(0), *s.v[k].max(0))
+
+    def nfp(s, a, b):
+        if (a, b) in s._n: return s._n[a, b]
+        T = lambda k: (*k[:2], 180 - k[2]); src = next((q for q in ((b, a), (T(a), T(b)), (T(b), T(a))) if q in s._n), None)
+        if src: g = s._n[src] if src == (T(b), T(a)) else shapely.affinity.scale(s._n[src], -1, -1, origin=(0, 0))      # half-turn of both and swap: point mirrors
+        else:
+            A = np.round(s.v[a] * SC).astype(np.int64); B = np.round(-s.v[b] * SC).astype(np.int64)
+            band = pyclipper.MinkowskiSum(A.tolist(), B.tolist(), True)
+            pc = pyclipper.Pyclipper(); pc.AddPaths(band, pyclipper.PT_SUBJECT, True)
+            tree = pc.Execute2(pyclipper.CT_UNION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
+            ps = pyclipper.PolyTreeToPaths(tree); best = max((p for p in ps if pyclipper.Orientation(p)), key=pyclipper.Area)
+            ext = Polygon(np.array(best) / SC).buffer(0); holes = []
+            for p in ps:                                             # a hole is a real pocket only if the pieces do not overlap there
+                if pyclipper.Orientation(p): continue
+                h = Polygon(np.array(p) / SC).buffer(0)
+                if h.is_empty or h.area < 1: continue
+                q = h.representative_point()
+                if s.poly[a].intersection(shapely.affinity.translate(s.poly[b], q.x, q.y)).area < 1e-3: holes.append(h)
+            g = ext
+            for h in holes: g = g.difference(h)
+            if g.geom_type != "Polygon": g = max(g.geoms, key=lambda x: x.area)
+        s._n[a, b] = g; return g
+
+    def edges(s, a, b):
+        """(E, 8): ax ay bx by, previous and next edge directions are not needed; rings oriented with the forbidden side on the left"""
+        if (a, b) not in s._e:
+            g = shapely.geometry.polygon.orient(s.nfp(a, b), 1.0); out = []
+            for r in [g.exterior, *g.interiors]:
+                c = np.asarray(r.coords); c = c[np.r_[True, np.hypot(*(c[1:] - c[:-1]).T) > 1e-9]]
+                c = c if np.allclose(c[0], c[-1]) else np.vstack([c, c[:1]]); out.append(np.hstack([c[:-1], c[1:]]))
+            s._e[a, b] = np.vstack(out)
+        return s._e[a, b]
+
+    def shrunk(s, a, b, h):
+        if (a, b, h) not in s._in: s._in[a, b, h] = s.nfp(a, b).buffer(-h, join_style=2) if h else s.nfp(a, b)
+        return s._in[a, b, h]
+
+
+class Lay:
+    """types K (list of keys) and translations T (N, 2)"""
+    def __init__(s, geo, pp, P=None, K=None, T=None):
+        s.g = geo; s.pp = pp
+        if P is not None:
+            s.K = [(it.size, it.piece["id"], int(round(p[1])) % 360) for it, p in zip(pp, P)]; s.T = np.array([[p[2], p[3]] for p in P], float)
+        else: s.K = list(K); s.T = T.copy()
+        s.sync()
+    def sync(s): s.BB = np.array([s.g.bb[k] for k in s.K])
+    def copy(s): return Lay(s.g, s.pp, K=s.K, T=s.T)
+    def P(s): return [(i, float(k[2]), float(t[0]), float(t[1])) for i, (k, t) in enumerate(zip(s.K, s.T))]
+    def box(s): return s.BB + np.hstack([s.T, s.T])
+    def L(s): b = s.box(); return b[:, 2].max() - b[:, 0].min()
+    def without(s, k): m = [i for i in range(len(s.K)) if i != k]; return Lay(s.g, [s.pp[i] for i in m], K=[s.K[i] for i in m], T=s.T[m])
+
+
+def contacts(lay, thr):
+    """rows p, q, nx, ny, g : gap g (negative = depth) along n, constraint n.(dq - dp) >= -g. One row per local distance minimum."""
+    b = lay.box(); N = len(b); lo, hi = b[:, :2] - thr, b[:, 2:] + thr
+    m = (lo[:, None, 0] < b[None, :, 2]) & (b[None, :, 0] < hi[:, None, 0]) & (lo[:, None, 1] < b[None, :, 3]) & (b[None, :, 1] < hi[:, None, 1])
+    I, J = np.where(np.triu(m, 1))
+    if not len(I): return np.zeros((0, 5))
+    Es = [lay.g.edges(lay.K[i], lay.K[j]) for i, j in zip(I, J)]; cnt = np.array([len(e) for e in Es]); E = np.vstack(Es); rep = np.repeat(np.arange(len(I)), cnt)
+    r = (lay.T[J] - lay.T[I])[rep]; a, bb = E[:, :2], E[:, 2:]; d = bb - a; L2 = (d * d).sum(1); ln = np.sqrt(L2)
+    t = ((r - a) * d).sum(1) / L2; tc = np.clip(t, 0, 1); c = a + tc[:, None] * d; v = r - c; dist = np.hypot(v[:, 0], v[:, 1])
+    side = (d[:, 0] * (r[:, 1] - a[:, 1]) - d[:, 1] * (r[:, 0] - a[:, 0])) / ln            # > 0: forbidden side of this edge
+    cr = (a[:, 1] > r[:, 1]) != (bb[:, 1] > r[:, 1]); den = np.where(d[:, 1] == 0, 1, d[:, 1])
+    ins = np.bincount(rep, cr & (r[:, 0] < a[:, 0] + (r[:, 1] - a[:, 1]) * d[:, 0] / den), minlength=len(I)).astype(int) % 2 == 1
+    out = np.stack([d[:, 1], -d[:, 0]], 1) / ln[:, None]                                    # outward normal of the edge
+    rows = []
+    # outside: edge-interior minima on the outer side, plus the nearest point if it is a vertex
+    of = ~ins[rep]; e = np.where(of & (t > 0) & (t < 1) & (side <= 0) & (dist < thr))[0]
+    rows.append(np.column_stack([I[rep[e]], J[rep[e]], out[e], -side[e]]))
+    order = np.lexsort((dist, rep)); first = order[np.r_[0, np.cumsum(cnt)[:-1]]]            # nearest edge of every pair
+    fo = first[~ins & (dist[first] < thr) & ((t[first] <= 0) | (t[first] >= 1))]
+    if len(fo):
+        dd = dist[fo]; nn = np.where(dd[:, None] > 1e-6, v[fo] / np.maximum(dd, 1e-12)[:, None], out[fo]); rows.append(np.column_stack([I[rep[fo]], J[rep[fo]], nn, dd]))
+    fi = first[ins]
+    if len(fi):
+        dd = dist[fi]; nn = np.where(dd[:, None] > 1e-6, -v[fi] / np.maximum(dd, 1e-12)[:, None], out[fi]); rows.append(np.column_stack([I[rep[fi]], J[rep[fi]], nn, -dd]))
+    return np.vstack(rows)
+
+
+def depth_sum(R):
+    """sum over pairs of the penetration depth"""
+    return -np.minimum(R[:, 4], 0).sum() if len(R) else 0.0
+
+
+def lp(lay, R, tr, jitter=None):
+    """returns (dT, L_lp, slack sum, lam per row, residual of the piece x-balance taken by trust bounds)"""
+    N = len(lay.T); M = len(R); b = lay.box(); W = lay.g.W; x0 = b[:, 0].min(); nv = 2 * N + 1 + M; k = np.arange(M); p = R[:, 0].astype(int); q = R[:, 1].astype(int)
+    r1 = np.concatenate([k] * 5 + [M + np.arange(N)] * 2)
+    c1 = np.concatenate([2 * p, 2 * p + 1, 2 * q, 2 * q + 1, 2 * N + 1 + k, 2 * np.arange(N), np.full(N, 2 * N)])
+    v1 = np.concatenate([R[:, 2], R[:, 3], -R[:, 2], -R[:, 3], -np.ones(M), np.ones(N), -np.ones(N)])
+    rhs = np.concatenate([R[:, 4] - MARGIN, -(b[:, 2] - x0)])
+    if jitter is not None: rhs[:M] += jitter
+    A = coo_matrix((v1, (r1, c1)), shape=(M + N, nv)).tocsr(); T = np.broadcast_to(tr, (N,))
+    lo = np.zeros(nv); hi = np.full(nv, np.inf); wallL = -(b[:, 0] - x0); wallB = -b[:, 1]; wallT = W - b[:, 3]
+    lo[0:2 * N:2] = np.maximum(-T, wallL); hi[0:2 * N:2] = T; lo[1:2 * N:2] = np.maximum(-T, np.minimum(wallB, T)); hi[1:2 * N:2] = np.minimum(T, np.maximum(wallT, -T))
+    c = np.zeros(nv); c[2 * N] = 1; c[2 * N + 1:] = MU
+    res = linprog(c, A_ub=A, b_ub=rhs, bounds=np.column_stack([lo, hi]), method="highs-ds")
+    if res.status != 0: return None
+    lam = -res.ineqlin.marginals; ml, mu_ = res.lower.marginals[:2 * N], res.upper.marginals[:2 * N]
+    trb = np.abs(mu_[0::2]).sum() + np.abs(ml[0::2][wallL < -T + 1e-9]).sum() + np.abs(mu_[1::2][wallT > T - 1e-9]).sum() + np.abs(ml[1::2][wallB < -T + 1e-9]).sum()
+    return res.x[:2 * N].reshape(-1, 2), res.x[2 * N], res.x[2 * N + 1:].sum(), lam, trb
+
+
+def squeeze(lay, tr=4.0, iters=60, eps=1e-5, tmin=.02, deadline=None, stop_above=None):
+    """SLP with exact penalty merit L + MU * depth. Returns (layout, L, depth)."""
+    cur = lay.copy(); R = contacts(cur, 3 * tr + 1); dep = depth_sum(R); L = cur.L(); f = L + MU * dep; weak = 0
+    for it in range(iters):
+        if deadline and time.time() > deadline: break
+        s = lp(cur, R, tr)
+        if s is None: tr *= .5; continue
+        n = cur.copy(); n.T += s[0]; Rn = contacts(n, 3 * tr * 1.5 + 1); dn = depth_sum(Rn); Ln = n.L(); fn = Ln + MU * dn; pred = f - (s[1] + MU * s[2])
+        if fn < f - 1e-7:
+            weak = weak + 1 if f - fn < eps * L else 0; good = fn < f - .5 * pred; cur, R, dep, L, f = n, Rn, dn, Ln, fn
+            if good: tr = min(tr * 1.5, 25)
+            else: tr *= .7; 
+            R = R if good else contacts(cur, 3 * tr + 1)
+        else: tr *= .35; R = contacts(cur, 3 * tr + 1)
+        if tr < tmin or weak >= 3 or pred < eps * L * .1: break
+        if stop_above and it >= 8 and L > stop_above and dep < .05 and pred < (L - stop_above) * .2: break
+    return cur, L, dep
+
+
+def chain(lay, tr=.5, jitter=None, thr=None):
+    """duals at a compressed layout. load[k] = horizontal force through piece k (cloth ends count), lam/rows of active contacts"""
+    R = contacts(lay, thr or 3 * tr + 1); s = lp(lay, R, tr, jitter); lam = s[3]; M = len(R); N = len(lay.T); fx = np.abs(lam[:M] * R[:, 2]); load = np.zeros(N); lf = np.zeros(N); rf = np.zeros(N)
+    p = R[:, 0].astype(int); q = R[:, 1].astype(int); fs = lam[:M] * R[:, 2]                 # force on q is +n, on p is -n
+    for a, sg in ((p, -1), (q, 1)):
+        np.add.at(lf, a, np.maximum(sg * fs, 0)); np.add.at(rf, a, np.maximum(-sg * fs, 0))  # pushed to the right / to the left
+    rf += lam[M:]; load = np.maximum(lf, rf)
+    return {"load": load, "rows": R, "lam": lam[:M], "edge": lam[M:], "gain": lay.L() - s[1], "tr_force": s[4]}
+
+
+# ------------------------------------------------------------------ io
+def load_layout(rec):
+    o = Order.parse(json.load(open(f"data/{rec['name']}.json")), rec["name"]); by = {(p["size"], p["id"]): p for p in o.pieces}
+    pp = [Item(s, by[s, i], [0.0, 180.0], [k]) for s, i, k in rec["pieces"]]; return o, pp, [tuple(p) for p in rec["P"]]
+
+
+def valid(o, pp, P, n):
+    from server.validate import validate
+    raw = {"W": o.W, "pieces": o.pieces, "order": {s: int(c) for s, c in zip(o.sizes, n) if c}}
+    return bool(validate(raw, {"markers": [{"marker_id": 1, "spreads": [1]}], "placements": to_placements(pp, P, 1)}, "free", {})["ok"])
+
+
+# ------------------------------------------------------------------ steps 1 and 2
+def cut_paths(lay, ch):
+    """effective number of parallel force carriers per vertical cut (1 / sum of squared shares), over 40 cuts"""
+    b = lay.box(); x0, x1 = b[:, 0].min(), b[:, 2].max(); out = []
+    for x in np.linspace(x0, x1, 42)[1:-1]:
+        w = ch["load"] * ((b[:, 0] < x) & (b[:, 2] > x)); w = w[w > 1e-9]
+        if len(w): out.append(w.sum() ** 2 / (w * w).sum())
+    return float(np.median(out))
+
+
+def diag(rec, nrem=20, seed=0):
+    o, pp, P = load_layout(rec); g = Geo(pp, o.W); lay = Lay(g, pp, P); t = time.time(); ar = np.array([g.poly[k].area for k in lay.K]); N = len(ar)
+    sq, L, dep = squeeze(lay, 1.0, 100, 1e-6, .005); ch = chain(sq); w = ch["load"]; rnd = np.random.default_rng(seed); T1 = time.time() - t
+    d = {"name": rec["name"], "k": rec["k"], "N": N, "L_in": rec["L"], "L": L, "depth": dep, "sq_s": T1, "tr_force": ch["tr_force"], "lp_gain": ch["gain"]}
+    for th in (1e-6, .02, .1): d[f"n>{th}"] = float((w > th).mean()); d[f"area>{th}"] = float(ar[w > th].sum() / ar.sum())
+    s = np.sort(w)[::-1]; d["n_half"] = float((np.searchsorted(np.cumsum(s), .5 * s.sum()) + 1) / N); d["n_90"] = float((np.searchsorted(np.cumsum(s), .9 * s.sum()) + 1) / N)
+    d["paths"] = cut_paths(sq, ch); d["wmax"] = float(w.max()); crit = w > .02
+    # other optimal duals of the same LP (1 um noise on the right-hand sides), and small physical shakes followed by squeeze
+    J = lambda a, b: float((a & b).sum() / max((a | b).sum(), 1)); jac, cor, jac2, cor2, Ls = [], [], [], [], []; freq = np.zeros(N)
+    for _ in range(8):
+        w2 = chain(sq, jitter=rnd.uniform(0, 1e-3, len(contacts(sq, 2.5))))["load"]; jac.append(J(crit, w2 > .02)); cor.append(float(np.corrcoef(w, w2)[0, 1])); freq += w2 > .02
+    d["always"] = float((freq == 8).mean()); d["ever"] = float((freq > 0).mean())
+    for mm in (.3, .3, .3, 2, 2, 2):
+        z = sq.copy(); z.T += rnd.normal(0, mm, z.T.shape); z, L2, dp = squeeze(z, 3.0, 60, 1e-5); w2 = chain(z)["load"]; jac2.append(J(crit, w2 > .02)); cor2.append(float(np.corrcoef(w, w2)[0, 1])); Ls.append(L2 - L)
+    d.update(jac_noise=np.mean(jac), cor_noise=np.mean(cor), jac_03=np.mean(jac2[:3]), jac_2=np.mean(jac2[3:]), cor_03=np.mean(cor2[:3]), cor_2=np.mean(cor2[3:]), dL_03=np.mean(Ls[:3]), dL_2=np.mean(Ls[3:]))
+    # step 2: remove one piece. critical = highest loads; control = load < .02, matched on area
+    base = squeeze(sq, 4.0, 60, 1e-5)[1]; C = [int(k) for k in np.where(crit)[0]]; NC = [int(k) for k in np.where(~crit)[0]]; rows = []
+    C = sorted(C, key=lambda k: -w[k]); C = C[:nrem // 2] + [int(x) for x in rnd.permutation(C[nrem // 2:])[:nrem - nrem // 2]]
+    def freed(k): z, L2, dp = squeeze(sq.without(k), 4.0, 60, 1e-5); return base - L2 if dp < .01 else None
+    done = {}
+    for k in C:
+        rows.append({"k": k, "crit": 1, "load": float(w[k]), "area": float(ar[k]), "freed": freed(k)})
+        if not NC: continue
+        m = min(NC, key=lambda j: abs(math.log(ar[j] / ar[k])) + (.15 if j in done else 0)); done[m] = done.get(m) or freed(m)
+        rows.append({"k": m, "crit": 0, "load": float(w[m]), "area": float(ar[m]), "freed": done[m], "of": k})
+    d["base"] = base; d["removal"] = rows; d["wall"] = time.time() - t; return d
+
+
+# ------------------------------------------------------------------ steps 3 and 4
+MOVES = ("relocate", "swap", "turn", "slide")
+
+
+def holes(lay, k, deg, h):
+    """places where piece k (turned to deg) overlaps every other piece by at most h: [(area, x, y, region)] translations"""
+    g = lay.g; key = (*lay.K[k][:2], deg); b = g.bb[key]; B = lay.box(); x0, x1 = B[:, 0].min(), B[:, 2].max()
+    if b[3] - b[1] > g.W: return []
+    dom = box(x0 - b[0] - h, -b[1], x1 - b[2] + h, g.W - b[3]); obs = [shapely.affinity.translate(g.shrunk(lay.K[j], key, h), *lay.T[j]) for j in range(len(lay.K)) if j != k]
+    f = dom.difference(unary_union([q for q in obs if not q.is_empty])); out = []
+    for q in getattr(f, "geoms", [f]):
+        if q.is_empty or q.geom_type != "Polygon": continue
+        c = q.representative_point(); out.append((q.area, c.x, c.y, q))
+    return out
+
+
+def recentre(lay, k, key, cx, cy):
+    b = lay.g.bb[key]; h = (b[3] - b[1]) / 2; cy = min(max(cy, h), lay.g.W - h); lay.K[k] = key; lay.BB[k] = b; lay.T[k] = (cx - (b[0] + b[2]) / 2, cy - (b[1] + b[3]) / 2)
+
+
+def propose(lay, w, rnd, tabu, it, free_mode=True):
+    """one candidate layout (usually with overlaps); w = selection weight of the pieces. Returns (layout, move, moved pieces) or None"""
+    N = len(lay.K); ww = [0 if tabu.get(i, -1) >= it else x for i, x in enumerate(w)]
+    if sum(ww) <= 0: return None
+    k = rnd.choices(range(N), ww)[0]; m = rnd.choices(MOVES, (4, 3, 1 if free_mode else 0, 1))[0]; z = lay.copy(); b = lay.box(); c = (b[:, :2] + b[:, 2:]) / 2; key = lay.K[k]
+    flip = lambda K: (*K[:2], 180 - K[2]) if free_mode else K
+    if m == "turn": recentre(z, k, flip(key), *c[k]); return z, m, [k]
+    if m == "slide": recentre(z, k, key, c[k][0], c[k][1] + rnd.choice((-1, 1)) * rnd.uniform(5, 150)); return z, m, [k]
+    if m == "relocate":
+        h = rnd.choice((3, 10, 25)); q = key if rnd.random() < .5 else flip(key); H = [x for x in holes(lay, k, q[2], h) if q != key or x[3].distance(Point(lay.T[k])) > 5]
+        if not H: return None
+        x = rnd.choices(H, [math.sqrt(v[0]) + 1 for v in H])[0]; z.K[k] = q; z.sync(); z.T[k] = x[1:3]; return z, m, [k]
+    sz = np.array([(lay.g.bb[K][2] - lay.g.bb[K][0], lay.g.bb[K][3] - lay.g.bb[K][1]) for K in lay.K])
+    r = sz / sz[k]; ok = [j for j in range(N) if j != k and lay.K[j][:2] != key[:2] and .6 < r[j, 0] < 1.0 and .6 < r[j, 1] < 1.15 and tabu.get(j, -1) < it]
+    if not ok: return None
+    j = rnd.choices(ok, [1 / (.05 + abs(1 - r[x]).sum()) for x in ok])[0]
+    ka, kb = (key if rnd.random() < .5 else flip(key)), (lay.K[j] if rnd.random() < .5 else flip(lay.K[j])); recentre(z, k, ka, *c[j]); recentre(z, j, kb, *c[k]); return z, m, [k, j]
+
+
+def norm(pp, P, dx=.01):
+    x0 = min(p.bounds[0] for p in _polys(pp, P)); return [(int(k), r, tx - x0 + dx, ty) for k, r, tx, ty in P]
+
+
+def engine(o, pp, P, width, secs, seed, ef, pinned=()):
+    r = MarkerRun(o, pp, secs, seed, 1, ef, {"strip_width": width, "items": [list(x) for x in norm(pp, P)]}, pinned)
+    kill = threading.Timer(secs + 15, r.stop); kill.start()
+    try: res = r.run()
+    finally: kill.cancel()
+    return [tuple(x) for x in sorted((int(k), float(round(d) % 360), x, y) for k, d, x, y in res[1])] if res else None
+
+
+def search(o, pp, P0, S, seed, arm="crit", batch=8, temp=.0012, patience=6, rep=3.0, engine_share=.35, log=None):
+    """tabu search from P0 for S seconds of one core (wall time). arm: crit = pieces drawn by their load, rand = uniformly"""
+    t0 = time.time(); rnd = random.Random(seed); g = Geo(pp, o.W); cur, L, dep = squeeze(Lay(g, pp, P0), 1.0); best, Lb = cur, L; L0 = L; tabu = {}; it = 0; fails = 0; te = 0.0; pend = []
+    st = {m: [0, 0, 0] for m in (*MOVES, "engine")}; trace = [(0.0, L0)]; end = t0 + S; ncand = 0; crit_n = []
+    while time.time() < end - .05:
+        it += 1; w = chain(cur)["load"]; crit_n.append(float((w > .02).mean())); w = np.where(w > .02, w, 0) if arm == "crit" else np.ones(len(w)); T = temp * (1 - (time.time() - t0) / S); C = []
+        for _ in range(batch):
+            if time.time() > end: break
+            c = propose(cur, w, rnd, tabu, it)
+            if c is None: continue
+            z, L1, d1 = squeeze(c[0], 12.0, 30, 5e-5, deadline=end, stop_above=L * (1 + 3 * temp)); st[c[1]][0] += 1; ncand += 1
+            if L1 + MU * d1 < L * 1.02: pend.append((L1 + MU * d1, c, z))
+            if d1 < 2e-3:
+                C.append((L1, c, z))
+                if L1 < L * (1 - 2e-5): break
+        ok = min(C, key=lambda x: x[0]) if C else None
+        if ok and ok[0] < L * (1 + T):
+            fails = 0 if ok[0] < L * (1 - 2e-5) else fails + 1; st[ok[1][1]][1] += 1; cur, L, _ = squeeze(ok[2], 2.0, 40, 1e-5, deadline=end)
+            for k in ok[1][2]: tabu[k] = it + rnd.randint(4, 10)
+        else: fails += 1
+        if L < Lb - 1e-3:
+            if ok: st[ok[1][1]][2] += 1
+            best, Lb = cur, L; trace.append((time.time() - t0, L))
+            if log: log(f"{time.time()-t0:6.1f} it{it} {ok[1][1] if ok else ''} {L:.2f}")
+        if fails and pend and te < engine_share * (time.time() - t0) and time.time() + rep + .5 < end:     # the promising failures go to the engine, neighbours free
+            _, c, z = min(pend, key=lambda x: x[0]); pend = []; mv = c[2]; b = z.box(); fr = set(mv)
+            for k in mv: fr |= {int(j) for j in np.where((b[:, 0] < b[k, 2] + 30) & (b[:, 2] > b[k, 0] - 30) & (b[:, 1] < b[k, 3] + 30) & (b[:, 3] > b[k, 1] - 30))[0]}
+            t1 = time.time(); E = engine(o, pp, z.P(), max(z.L(), L) * 1.0005 + .05, rep, seed * 1000 + it, .3, [k for k in range(len(pp)) if k not in fr]); st["engine"][0] += 1
+            if E:
+                y, L1, d1 = squeeze(Lay(g, pp, E), 4.0, 40, 1e-5)
+                if d1 < 2e-3 and L1 < L * (1 + T): cur, L = y, L1; st["engine"][1] += 1; fails = 0
+                if d1 < 2e-3 and L1 < Lb - 1e-3: best, Lb = y, L1; st["engine"][2] += 1; trace.append((time.time() - t0, L1))
+            te += time.time() - t1
+        if len(pend) > 40: pend = sorted(pend, key=lambda x: x[0])[:20]
+        if fails >= patience: cur, L = best, Lb; fails = 0
+    return best.P(), Lb, {"stats": st, "its": it, "cands": ncand, "engine_s": te, "trace": trace[-60:], "L_sq": L0, "crit_share": float(np.mean(crit_n or [0]))}
+
+
+def finish(o, pp, P, P0):
+    """LP shift of server/polish.py and exact length; never longer than P0"""
+    c = []
+    for Q in (P, P0):
+        if Q is None: continue
+        q = _polys(pp, Q)
+        if max(_check(q, o.W)) <= TOL: c.append((_length(q), Q)); R = slp(pp, Q, o.W, 5)[0]; q = _polys(pp, R); c += [(_length(q), R)] if max(_check(q, o.W)) <= TOL else []
+    return min(c, key=lambda x: x[0])
+
+
+def run_arm(rec, arm, S, seed, **kw):
+    o, pp, P = load_layout(rec); t = time.time(); d = {"name": rec["name"], "k": rec["k"], "arm": arm, "S": S, "seed": seed, "L0": rec["L"]}; info = {}
+    if arm.startswith("eng"): Q = engine(o, pp, P, rec["L"] + .05, S, 9000 + seed, float(arm[3:] or .4))
+    else: Q, _, info = search(o, pp, P, S, seed, arm, **kw)
+    d["wall"] = time.time() - t; L, Q = finish(o, pp, Q, P); d.update(L=L, valid=valid(o, pp, Q, rec["n"]), **info); d["P"] = [list(x) for x in Q]; return d
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(); ap.add_argument("op"); ap.add_argument("inp"); ap.add_argument("out"); ap.add_argument("--only", default=""); ap.add_argument("--arms", default="eng,crit,rand"); ap.add_argument("--S", type=float, default=120); ap.add_argument("--seeds", default="0"); ap.add_argument("--procs", type=int, default=1); a = ap.parse_args()
+    recs = [json.loads(l) for l in open(a.inp)]; recs = [r for r in recs if not a.only or r["name"] in a.only.split(",")]
+    if a.op == "diag":
+        for r in recs:
+            d = diag(r)
+            with open(a.out, "a") as f: f.write(json.dumps(d) + "\n")
+            print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in d.items() if k != "removal"}, flush=True)
+    if a.op == "search":
+        from concurrent.futures import ProcessPoolExecutor, as_completed
+        with ProcessPoolExecutor(a.procs) as ex:
+            fs = [ex.submit(run_arm, r, arm, a.S, sd) for sd in map(int, a.seeds.split(",")) for r in recs for arm in a.arms.split(",")]
+            for f in as_completed(fs):
+                d = f.result()
+                with open(a.out, "a") as fh: fh.write(json.dumps(d) + "\n")
+                print({k: v for k, v in d.items() if k not in ("P", "trace")}, flush=True)
