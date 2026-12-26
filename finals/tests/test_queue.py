@@ -75,7 +75,7 @@ def test_shutdown_stops_job_saves_best_and_kills_engines(start_app, slow_engine)
     wait_for(c, jid, lambda s: s["phase"] == "Nén sơ đồ"); time.sleep(1)
     c.__exit__(None, None, None)                                              # server shutdown while the job runs
     assert engine_children() == []
-    c2 = start_app(); s = c2.get(f"/api/jobs/{jid}").json()
+    c2 = start_app(cookies_from=c); s = c2.get(f"/api/jobs/{jid}").json()
     assert s["status"] == "done" and s["outcome"] == "stopped" and s["plans"]
 
 

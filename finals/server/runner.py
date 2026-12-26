@@ -34,6 +34,7 @@ def _finish(job: Job, status: str, phase: str, error: str | None = None):
     for plan in job.plans: plan["metrics"]["time_min"] = job.elapsed() / 60
     job.error, job.phase = error, phase
     job.outcome = "stopped" if job.stop_flag else "completed"
+    if job.persist: job.saved = job.persist(job, status)        # saved before the web app can see the end, so `saved` is already right when it does
     job.status = status
 
 

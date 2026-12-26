@@ -4,9 +4,20 @@ import hashlib, logging, time
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from .schemas import vietnamese_errors
 
 log = logging.getLogger("cutplan.http")
+
+
+class WebFiles(StaticFiles):
+    """The built web app. Files in assets/ carry a content hash in their name, so browsers may keep them forever; pages are always revalidated."""
+
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs); path = str(full_path).replace("\\", "/")
+        response.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if "/dist/assets/" in path else
+                                             "public, max-age=86400" if "/dist/images/" in path else "no-cache")
+        return response
 
 
 class BodyLimitMiddleware:
@@ -30,7 +41,8 @@ class BodyLimitMiddleware:
         replay = iter(messages)
 
         async def replayed():
-            return next(replay, {"type": "http.request", "body": b"", "more_body": False})
+            # afterwards wait for the real disconnect: answering at once would spin forever in code that listens for it
+            return next(replay, None) or await receive()
         await self.app(scope, replayed, send)
 
     async def _too_large(self, scope, receive, send):
