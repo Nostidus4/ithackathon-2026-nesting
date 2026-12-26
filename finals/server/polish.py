@@ -79,7 +79,7 @@ def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None):
     """Sequential LP. Returns (placed', length) with length <= input length."""
     t0 = time.time(); P = [list(p) for p in placed]; polys = _polys(items, placed); N = len(polys)
     best_len = _length(polys); hist = [best_len]
-    tr0 = tr
+    tr0 = tr; stall = 0
     while time.time() - t0 < seconds:
         thr = 3.0 * tr + 1.0
         rows = _constraints(polys, thr)
@@ -108,7 +108,35 @@ def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None):
                     for k in range(N): P[k][2] += lam * dl[2 * k]; P[k][3] += lam * dl[2 * k + 1]
                     best_len = L; ok = True; break
             hist.append(best_len)
+            stall = stall + 1 if len(hist) > 1 and hist[-2] - hist[-1] < 0.01 else 0
+            if stall >= 3: break
             if log: log(f"  slp len {best_len:.3f} lp {res.x[2*N]:.3f} lam {lam if ok else 0} tr {tr:.2f} rows {len(rows)}")
             tr = min(tr0 * 4, tr * 1.5) if ok else tr * .5
         if tr < 0.02: break
     return [tuple(p) for p in P], best_len, hist
+
+
+# ---------------------------------------------------------------- (b) ruin and recreate
+def lns(o, items, placed, seconds, seed=0, shrink=0.004, band=0.08, nwin=2, win=0.12, workers=1):
+    """Free the pieces at the right edge (maxx > (1-band)L) and those whose centroid lies in the `nwin` emptiest windows of
+    width win*L, pin everything else (one engine item per piece) and let the engine re-solve at (1-shrink)L.
+    Returns (items2, placed2, L2): a layout over a per-piece item list (same polygons, set ids kept); L2 <= input length or None."""
+    import random
+    from .core import MarkerRun, Item
+    rnd = random.Random(seed); polys = _polys(items, placed); L = _length(polys); x0 = min(p.bounds[0] for p in polys)
+    cx = np.array([p.centroid.x - x0 for p in polys]); ar = np.array([p.area for p in polys]); mx = np.array([p.bounds[2] - x0 for p in polys])
+    w = win * L * rnd.uniform(.7, 1.3); nb = max(1, int(L // w)); b = np.minimum((cx // w).astype(int), nb - 1)
+    fill = np.array([ar[b == k].sum() for k in range(nb)]) / (w * o.W)
+    order = [k for k in np.argsort(fill + np.array([rnd.random() * .02 for _ in range(nb)])) ][:nwin]
+    free = (mx > (1 - band) * L) | np.isin(b, order)
+    items2, warm, cnt, pinned = [], [], {}, []
+    for k, (i, deg, tx, ty) in enumerate(placed):
+        it = items[int(i)]; j = cnt.get(int(i), 0); cnt[int(i)] = j + 1; deg = int(round(deg)) % 360
+        angles = [0.0, 180.0] if free[k] and len(it.angles) > 1 else [float(deg)]
+        items2.append(Item(it.size, it.piece, angles, [it.slots[j]]))
+        warm.append((k, float(deg), tx - x0 + .01, ty))
+        if not free[k]: pinned.append(k)
+    Lt = L * (1 - shrink)
+    run = MarkerRun(o, items2, seconds, seed=seed + 1, workers=workers, explore_frac=.3, warm={"strip_width": Lt + .05, "items": warm}, pinned=pinned)
+    r = run.run()
+    return items2, (r[1] if r else None), (r[0] if r else None), int(free.sum()), len(free)

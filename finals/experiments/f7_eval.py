@@ -26,6 +26,14 @@ def job(args):
     m = json.load(open(f)); o = Order.parse(json.load(open(f"data/{m['name']}.json")), m['name']); items = build_items(o, m['counts'], "free")
     placed = [tuple(x) for x in m['placed']]; L0, *_ = exact(o, items, placed); t0 = time.time()
     if kind == "E": p = cont(o, items, placed, L0, T, seed) or placed
+    elif kind == "P":                                                            # engine, then SLP on its result (paired)
+        p = cont(o, items, placed, L0, T, seed) or placed; Le = exact(o, items, p)[0]; t1 = time.time()
+        p, _, _ = polish.slp(items, p, o.W, seconds=T / 2); L, ov, out, pl = exact(o, items, p)
+        return f, "P", seed, Le, L, ov, out, time.time() - t1, [list(x) for x in p]
+    elif kind == "N":                                                            # SLP then ruin-and-recreate
+        p, _, _ = polish.slp(items, placed, o.W, seconds=T / 4); ts = time.time() - t0
+        items2, p2, L2, *_ = polish.lns(o, items, p, max(1.0, T - ts), seed=seed, shrink=.002)
+        if p2 and exact(o, items2, p2)[0] < exact(o, items, p)[0]: items, p = items2, p2
     else:
         p, _, _ = polish.slp(items, placed, o.W, seconds=T / 2)
         ts = time.time() - t0
@@ -34,16 +42,19 @@ def job(args):
     if L > L0 or ov > .006 or out > .006: L, p = L0, placed                      # never worse than the input
     return f, kind, seed, L0, L, ov, out, time.time() - t0, [list(x) for x in p]
 
-files = sorted(glob.glob(f"{D}/m*.json")); jobs = [(f, "S", 0) for f in files] + [(f, k, s) for f in files for k in "EH" for s in range(SEEDS)]
+files = sorted(glob.glob(f"{D}/m*.json")); jobs = [(f, k, s) for f in files for k in "EPN" for s in range(SEEDS)]
 with ThreadPoolExecutor(PROCS) as ex: res = list(ex.map(job, jobs))
 rows = {}
 for f, k, s, L0, L, ov, out, dt, p in res:
-    r = rows.setdefault(os.path.basename(f), {"L0": L0}); r.setdefault(k, []).append(L); r.setdefault("t" + k, []).append(round(dt, 1)); r.setdefault("ov" + k, []).append(ov)
+    r = rows.setdefault(os.path.basename(f), {"L0": L0}); r.setdefault(k, []).append(L); r.setdefault("t" + k, []).append(round(dt, 1)); r.setdefault("ov" + k, []).append(max(ov, out))
+    if k == "P": r.setdefault("Pre", []).append(L0)
 json.dump(rows, open(OUT, "w"), indent=1)
-print(f"{'marker':28s}{'L0':>9s}{'S':>9s}{'E best':>9s}{'H best':>9s}{'E mean':>9s}{'H mean':>9s}  H-vs-E(best,%)")
-sums = {k: 0 for k in "L0 S Eb Hb Em Hm".split()}
+print(f"{'marker':28s}{'E best':>9s}{'P best':>9s}{'N best':>9s}{'E mean':>9s}{'P mean':>9s}{'N mean':>9s} {'P-vs-E':>8s}{'N-vs-E':>8s}{'SLP gain on E (mean,%)':>24s}")
+sm = {k: 0 for k in ("Eb Pb Nb Em Pm Nm".split())}; g = []
 for n, r in rows.items():
-    Eb, Hb, Em, Hm = min(r["E"]), min(r["H"]), sum(r["E"]) / len(r["E"]), sum(r["H"]) / len(r["H"]); S = r["S"][0]
-    for k, v in zip(sums, (r["L0"], S, Eb, Hb, Em, Hm)): sums[k] += v
-    print(f"{n:28s}{r['L0']:9.1f}{S:9.1f}{Eb:9.1f}{Hb:9.1f}{Em:9.1f}{Hm:9.1f}  {100*(Eb-Hb)/Eb:+.3f}")
-print("TOTAL", {k: round(v, 1) for k, v in sums.items()}, "H vs E best %+.3f%%  mean %+.3f%%  S vs L0 %+.3f%%" % (100*(sums["Eb"]-sums["Hb"])/sums["Eb"], 100*(sums["Em"]-sums["Hm"])/sums["Em"], 100*(sums["L0"]-sums["S"])/sums["L0"]))
+    v = {"Eb": min(r["E"]), "Pb": min(r["P"]), "Nb": min(r["N"]), "Em": sum(r["E"]) / len(r["E"]), "Pm": sum(r["P"]) / len(r["P"]), "Nm": sum(r["N"]) / len(r["N"])}
+    for k in sm: sm[k] += v[k]
+    gg = 100 * sum((a - b) / a for a, b in zip(r["Pre"], r["P"])) / len(r["P"]); g.append(gg)
+    print(f"{n:28s}{v['Eb']:9.1f}{v['Pb']:9.1f}{v['Nb']:9.1f}{v['Em']:9.1f}{v['Pm']:9.1f}{v['Nm']:9.1f} {100*(v['Eb']-v['Pb'])/v['Eb']:+8.3f}{100*(v['Eb']-v['Nb'])/v['Eb']:+8.3f}{gg:24.3f}")
+print("TOTAL", {k: round(v, 1) for k, v in sm.items()}, "P vs E best %+.3f%%  mean %+.3f%% | N vs E best %+.3f%% mean %+.3f%% | mean paired SLP gain after engine %.3f%%" % (
+    100*(sm["Eb"]-sm["Pb"])/sm["Eb"], 100*(sm["Em"]-sm["Pm"])/sm["Em"], 100*(sm["Eb"]-sm["Nb"])/sm["Eb"], 100*(sm["Em"]-sm["Nm"])/sm["Em"], sum(g)/len(g)))
