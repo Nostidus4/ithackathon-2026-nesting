@@ -76,6 +76,22 @@ def one(a):
     return dict(dataset=name, mode="free", n=n, seed=seed, T=T, record=rec, start=b[0], width_turned=wide[0] and wide[0][0] / W, width_seesaw=w2[0] and w2[0][0] / W, arms=R, secs=tm)
 
 
+def gate(a):
+    """cont against gate: T/4 turned; when the layout fits the cloth go on from it, else the rest of the time goes to the usual compression of the start."""
+    name, o, n, rec, T, seed = a; W = o.W; tm = {}; b = usual(o, n, T, seed + 2); it = build_items(o, dict(zip(o.sizes, n)), "free"); s = time.time(); c = usual(o, n, T / 2, seed + 4, b, .2); tm["cont"] = round(time.time() - s, 1); s = time.time()
+    w = turned(o, n, .995 * b[0], T / 4, seed + 5, b[1]); fit = bool(w and w[0] <= W); left = max(5., T / 2 - (time.time() - s))
+    g = usual(o, n, left, seed + 4, (.995 * b[0], clamp(it, w[1], W, L=.995 * b[0])) if fit else b, .2) or b; g = min(g, b, key=lambda r: r[0]); c = min(c or b, b, key=lambda r: r[0]); tm["gate"] = round(time.time() - s, 1); A = {}
+    for k, r in (("cont", c), ("gate", g)): L, ok = check(o, n, r); A[k] = dict(L=L, ok=bool(ok), placed=r[1])
+    return dict(dataset=name, mode="free", n=n, seed=seed, T=T, record=rec, start=b[0], width_turned=None, width_seesaw=w and w[0] / W, fit=fit, arms=A, secs=tm)
+
+
+def report_gate(f):
+    R = [json.loads(l) for l in open(f)]; D = {}; rng = np.random.default_rng(0); g = lambda r: 100 * (r["arms"]["cont"]["L"] / r["arms"]["gate"]["L"] - 1)
+    for r in R: D.setdefault(r["dataset"], []).append(g(r))
+    v = np.array([np.mean(x) for x in D.values()]); q = np.percentile(rng.choice(v, (9999, len(v))).mean(1), (2.5, 97.5)); s = [g(r) for r in R]; F = [g(r) for r in R if r["fit"]]
+    print(f"markers {len(R)}, invalid {sum(not a['ok'] for r in R for a in r['arms'].values())}; gate against cont: density {v.mean():+.3f} % [{q[0]:+.3f}, {q[1]:+.3f}], wins {sum(x > 0 for x in s)}, losses {sum(x < 0 for x in s)}; fits {len(F)}: {np.mean(F or [0]):+.2f} %, wins {sum(x > 0 for x in F)}", {k: (round(float(np.mean(x)), 2), len(x)) for k, x in D.items()}, "secs", {k: round(float(np.mean([r["secs"][k] for r in R])), 1) for k in ("cont", "gate")})
+
+
 def report(f):
     R = [json.loads(l) for l in open(f)]; rng = np.random.default_rng(0); print("markers", len(R), "invalid", sum(not a["ok"] for r in R for a in r["arms"].values()), "no result", {k: sum(k not in r["arms"] for r in R) for k in ("plain", "turned", "cont", "seesaw")})
     print("width after the turned search / cloth width: from nothing %.4f, seesaw %.4f (fits: %d)" % (np.mean([r["width_turned"] for r in R if r["width_turned"]]), np.mean([r["width_seesaw"] for r in R if r["width_seesaw"]]), sum((r["width_seesaw"] or 9) <= 1 for r in R)))
@@ -91,6 +107,7 @@ def report(f):
 
 if __name__ == "__main__":
     if sys.argv[1] == "report": report(sys.argv[2]); sys.exit()
+    if sys.argv[1] == "report_gate": report_gate(sys.argv[2]); sys.exit()
     out, mins, seed = sys.argv[2], float(sys.argv[3]), int(sys.argv[4]); opt = dict(zip(sys.argv[5::2], sys.argv[6::2])); T = float(opt.get("--secs", 60)); end = time.time() + 60 * mins; J = []
     for name in opt.get("--orders", WEAK).split(","):
         raw, o = load(name); fr = frame(o, json.loads(__import__("gzip").open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results/records", name + ".json.gz")).read()))
@@ -99,7 +116,7 @@ if __name__ == "__main__":
     def work(t):
         k, (name, o, n, L) = t
         if time.time() + 2.2 * T > end: return
-        try: r = one((name, o, n, L, T, seed * 1000 + 10 * k))
+        try: r = (gate if sys.argv[1] == "gate" else one)((name, o, n, L, T, seed * 1000 + 10 * k))
         except Exception as e: print("error", name, n, repr(e), flush=True); return
         open(out, "a").write(json.dumps(r, default=float) + "\n"); m = os.environ.get("FORK_MARKERS")
         if m: open(m, "a").write("".join(json.dumps(dict(dataset=name, mode="free", n=n, flips=(), L=a["L"], placed=a["placed"]), default=float) + "\n" for a in r["arms"].values() if a["ok"]))
