@@ -54,8 +54,7 @@ Lưu ý trung thực: n/UB đo theo cận diện tích nên không bao giờ t�
 | `results/` | `bench/` (kết quả thô JSONL/CSV; nghiệm từng instance phần lớn bị `.gitignore`, tái sinh được), `dataset_analysis/` (thống kê, `split.json`: mini_30 / dev / eval) |
 | `research/` | Ghi chú nghiên cứu (mục 6) |
 | `logs/` | `research_log`, `decision_log`, `experiment_log`, `ai_usage`, `third_party` |
-| `web-react/` | Dashboard React/Vite (Compare, layout viewer, replay) |
-| `web/` | Dashboard tĩnh bản cũ |
+| `finals/` | **Sản phẩm chung kết**: engine, server và web app (xem `finals/README.md`) |
 | `docs/proposal/` | Thuyết minh (bản BTC: `ThuyetMinh_ITHackathon2026_BTC.docx/.pdf`) và mã dựng trong `btc_build/` |
 | `docs/competition/` | Đề thi, thể lệ, checklist (bản trích) |
 | `tests/` | pytest: validator đối chiếu checker, offset, oracle repair, bench |
@@ -98,11 +97,7 @@ print(validate(inst, out))            # dict có valid, n, lỗi (nếu có)
 bundle này không phân phối lại): `from nesting.oracle import oracle_check; oracle_check(inst, out)`. Cầu nối là
 `experiments/harness/node_oracle.js`. `tests/` và `kas/scripts/check.sh --parity` dùng cả hai.
 
-**Dashboard** (`web-react/`): sinh dữ liệu rồi build:
-```bash
-PYTHONPATH=src .venv/bin/python experiments/dashboard/build_data_v2.py      # ghi web-react/public/data/**
-cd web-react && npm install && npm run dev        # hoặc: npm run build (tsc + vite) ; npm run preview
-```
+**Web app chung kết**: xem `finals/README.md`. Dashboard vòng loại đã gỡ, còn lưu ở tag `old-dashboards-qualifying`.
 
 ## 4. Tái lập kết quả
 
