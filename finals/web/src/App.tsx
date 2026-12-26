@@ -12,7 +12,7 @@ import { AiNoteButton } from "./components/AiNote";
 import { Assistant } from "./components/Assistant";
 import { UxProvider } from "./ux";
 import { TeamButton } from "./components/Team";
-import { ToastProvider } from "./components/ui";
+import { Tabs, ToastProvider } from "./components/ui";
 
 const TABS = [{ id: "plan", label: "Kế hoạch cắt" }, { id: "ratio", label: "Giác theo cỡ" }, { id: "check", label: "Kiểm tra file" }] as const;
 
@@ -29,10 +29,7 @@ function Shell() {
       <div className="app-shell flex h-full flex-col">
         <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-0 border-b border-line bg-ink px-4 text-white">
           <button className="brand" onClick={() => setTab("plan")} aria-label="Nếp · Kế hoạch cắt"><img src="/images/nep.svg" width="103" height="38" alt="Nếp" /></button>
-          <nav className="flex self-stretch" role="tablist">
-            {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} data-testid={"tab-" + t.id}
-              className={clsx("px-4 text-[13.5px] font-medium transition-colors", tab === t.id ? "bg-bg text-ink" : "text-white/75 hover:bg-white/10 hover:text-white")}>{t.label}</button>)}
-          </nav>
+          <nav className="flex self-stretch"><Tabs value={tab} onChange={setTab} label="Chức năng" className="items-center gap-1.5" tabs={TABS.map((t) => ({ id: t.id, label: t.label, testid: "tab-" + t.id }))} /></nav>
           <div className="ml-auto flex items-center gap-2"><StylePicker /><TeamButton /><AiNoteButton open={ai} setOpen={setAi} /></div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-visible">

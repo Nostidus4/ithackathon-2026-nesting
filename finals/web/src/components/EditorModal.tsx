@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Loader2, Lock, Redo2, RotateCw, Sparkles, Trash2, Undo2, Unlock, X, Plus } from "lucide-react";
+import { AlertTriangle, Check, History, Keyboard, Loader2, Lock, Redo2, RotateCw, Sparkles, Trash2, Undo2, Unlock, X, Plus } from "lucide-react";
 import clsx from "clsx";
 import { createPortal } from "react-dom";
 import { useApp } from "../store";
@@ -8,7 +8,7 @@ import { bbox, bboxCenter, conflictsFromPairs, outsideSet, overlapPairs, rot180,
 import { markerLength, setStatus, withMarker } from "../metrics";
 import { area } from "../geometry";
 import { MarkerViewer } from "./MarkerViewer";
-import { Badge, Seg, fmt } from "./ui";
+import { AnimatedNumber, Badge, Modal, Seg, fmt } from "./ui";
 import { useJob } from "../jobs";
 
 interface Item { uid: number; p: Placement; locked: boolean }
@@ -20,14 +20,16 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
   const algo = originals.find((p) => p.id === plan.id)?.markers.find((m) => m.marker_id === marker.marker_id) ?? marker;   // the algorithm's own result, before any manual edit
   const initial = useRef<Snap>({ items: marker.placements.map((p, i) => ({ uid: i, p, locked: false })), removed: [] });
   const [cur, setCur] = useState<Snap>(initial.current);
-  const past = useRef<Snap[]>([]); const future = useRef<Snap[]>([]); const [, bump] = useState(0);
+  const hist = useRef<{ snap: Snap; label: string }[]>([{ snap: initial.current, label: "Kết quả ban đầu" }]); const [hi, setHi] = useState(0); const hiRef = useRef(0); hiRef.current = hi;
+  const [glide, setGlide] = useState(false); const glideT = useRef(0); const [help, setHelp] = useState(false); const [guides, setGuides] = useState<{ x?: number; y?: number }[]>([]);
+  const withGlide = () => { setGlide(true); window.clearTimeout(glideT.current); glideT.current = window.setTimeout(() => setGlide(false), 1200); };
   const [sel, setSel] = useState<Set<number>>(new Set()); const [colorBy, setColorBy] = useState<"size" | "set">("size");
   const [labels, setLabels] = useState(true); const [whole, setWhole] = useState(settings.mode === "per_set"); const [snap, setSnap] = useState(true);
   const [drag, setDrag] = useState<{ off: [number, number]; pairs: [number, number][]; out: Set<number> } | null>(null);
   const dragBase = useRef<{ pairs: [number, number][] } | null>(null);
   const renest = useJob(); const [msg, setMsg] = useState<string | null>(null);
   const uidNext = useRef(marker.placements.length + 1000);
-  const dirty = past.current.length > 0 || cur !== initial.current;
+  const dirty = hi > 0;
 
   const W = input!.W; const items = cur.items;
   const pls = useMemo(() => items.map((i) => i.p), [items]);
@@ -40,9 +42,9 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
   const selIdx = useMemo(() => { const s = new Set<number>(); for (const u of sel) { const i = uidIdx.get(u); if (i !== undefined) s.add(i); } return s; }, [sel, uidIdx]);
   const lockedIdx = useMemo(() => { const s = new Set<number>(); items.forEach((it, i) => { if (it.locked) s.add(i); }); return s; }, [items]);
 
-  const commit = useCallback((next: Snap) => { past.current.push(cur); future.current = []; setCur(next); }, [cur]);
-  const undo = () => { const p = past.current.pop(); if (!p) return; future.current.push(cur); setCur(p); bump((x) => x + 1); };
-  const redo = () => { const n = future.current.pop(); if (!n) return; past.current.push(cur); setCur(n); bump((x) => x + 1); };
+  const commit = useCallback((next: Snap, label = "Chỉnh sửa") => { hist.current = [...hist.current.slice(0, hiRef.current + 1), { snap: next, label }]; setHi(hist.current.length - 1); setCur(next); }, []);
+  const goto = (i: number) => { if (i < 0 || i >= hist.current.length || i === hiRef.current) return; withGlide(); setHi(i); setCur(hist.current[i].snap); setSel(new Set()); };
+  const undo = () => goto(hiRef.current - 1); const redo = () => goto(hiRef.current + 1);
 
   const liveOverlap = drag ? conflictsFromPairs([...(dragBase.current?.pairs ?? []), ...drag.pairs], drag.out) : conf;
   const overlapCount = liveOverlap.overlap.size, outsideCount = liveOverlap.outside.size;
@@ -54,36 +56,38 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
   const sgn = (v: number, d: number) => (v > 0 ? "+" : "") + fmt(v, d);
 
   // --- drag ---
-  const snapDelta = (dx: number, dy: number, scale: number): [number, number] => {
-    if (!snap || dragSel.size === 0) return [dx, dy];
+  const snapDelta = (dx: number, dy: number, scale: number): { d: [number, number]; g: { x?: number; y?: number }[] } => {
+    if (!snap || dragSel.size === 0) return { d: [dx, dy], g: [] };
     const th = 8 / scale; let sb: BBox | null = null;
     for (const i of dragSel) { const b = boxes[i]; sb = sb ? { x0: Math.min(sb.x0, b.x0), y0: Math.min(sb.y0, b.y0), x1: Math.max(sb.x1, b.x1), y1: Math.max(sb.y1, b.y1) } : { ...b }; }
-    if (!sb) return [dx, dy];
+    if (!sb) return { d: [dx, dy], g: [] };
     const m = { x0: sb.x0 + dx, x1: sb.x1 + dx, y0: sb.y0 + dy, y1: sb.y1 + dy };
-    let bx = th, by = th, rx = dx, ry = dy;
-    const tryX = (d: number) => { if (Math.abs(d) < Math.abs(bx)) { bx = d; rx = dx + d; } };
-    const tryY = (d: number) => { if (Math.abs(d) < Math.abs(by)) { by = d; ry = dy + d; } };
-    tryX(-m.x0); tryY(-m.y0); tryY(W - m.y1);
+    let bx = th, by = th, rx = dx, ry = dy; let gx: number | undefined, gy: number | undefined;
+    const tryX = (d: number, line: number) => { if (Math.abs(d) < Math.abs(bx)) { bx = d; rx = dx + d; gx = line; } };
+    const tryY = (d: number, line: number) => { if (Math.abs(d) < Math.abs(by)) { by = d; ry = dy + d; gy = line; } };
+    tryX(-m.x0, 0); tryY(-m.y0, 0); tryY(W - m.y1, W);
     for (let i = 0; i < boxes.length; i++) {
       if (dragSel.has(i)) continue; const o = boxes[i];
-      if (o.y1 > m.y0 - th && o.y0 < m.y1 + th) { tryX(o.x1 - m.x0); tryX(o.x0 - m.x1); tryX(o.x0 - m.x0); tryX(o.x1 - m.x1); }
-      if (o.x1 > m.x0 - th && o.x0 < m.x1 + th) { tryY(o.y1 - m.y0); tryY(o.y0 - m.y1); tryY(o.y0 - m.y0); tryY(o.y1 - m.y1); }
+      if (o.y1 > m.y0 - th && o.y0 < m.y1 + th) { tryX(o.x1 - m.x0, o.x1); tryX(o.x0 - m.x1, o.x0); tryX(o.x0 - m.x0, o.x0); tryX(o.x1 - m.x1, o.x1); }
+      if (o.x1 > m.x0 - th && o.x0 < m.x1 + th) { tryY(o.y1 - m.y0, o.y1); tryY(o.y0 - m.y1, o.y0); tryY(o.y0 - m.y0, o.y0); tryY(o.y1 - m.y1, o.y1); }
     }
-    return [Math.abs(bx) < th ? rx : dx, Math.abs(by) < th ? ry : dy];
+    const okx = Math.abs(bx) < th, oky = Math.abs(by) < th; const g: { x?: number; y?: number }[] = [];
+    if (okx && gx !== undefined) g.push({ x: gx }); if (oky && gy !== undefined) g.push({ y: gy });
+    return { d: [okx ? rx : dx, oky ? ry : dy], g };
   };
   const onDragMove = (dx: number, dy: number, scale: number) => {
-    const [sx, sy] = snapDelta(dx, dy, scale);
+    const { d: [sx, sy], g } = snapDelta(dx, dy, scale); setGuides(g);
     if (!dragBase.current) { dragBase.current = { pairs: conf.pairs.filter(([a, b]) => !dragSel.has(a) && !dragSel.has(b)) }; }
     const tp = pls.map((p, i) => (dragSel.has(i) ? { ...p, vertices: translate(p.vertices, sx, sy) } : p));
     const tb = boxes.map((b, i) => (dragSel.has(i) ? { x0: b.x0 + sx, x1: b.x1 + sx, y0: b.y0 + sy, y1: b.y1 + sy } : b));
     setDrag({ off: [sx, sy], pairs: overlapPairs(tp, tb, dragSel), out: outsideSet(tb, W) });
   };
   const onDragEnd = (moved: boolean) => {
-    const d = drag; dragBase.current = null; setDrag(null);
+    const d = drag; dragBase.current = null; setDrag(null); setGuides([]);
     if (!moved || !d) return;
     if (Math.abs(d.off[0]) < 1e-9 && Math.abs(d.off[1]) < 1e-9) return;
     const next = items.map((it) => (sel.has(it.uid) && !it.locked ? { ...it, p: { ...it.p, vertices: translate(it.p.vertices, d.off[0], d.off[1]).map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000] as Pt) } } : it));
-    commit({ items: next, removed: cur.removed });
+    commit({ items: next, removed: cur.removed }, "Kéo chi tiết");
   };
   // locked pieces are not moved: viewer shows only unlocked as moving
   const dragSel = useMemo(() => { const s = new Set<number>(); for (const i of selIdx) if (!items[i].locked) s.add(i); return s; }, [selIdx, items]);
@@ -107,20 +111,20 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
     const repl = new Map<number, Placement>();
     for (const g of groups) { const bb = g.map((i) => bbox(i.p.vertices)); const u = { x0: Math.min(...bb.map((b) => b.x0)), y0: Math.min(...bb.map((b) => b.y0)), x1: Math.max(...bb.map((b) => b.x1)), y1: Math.max(...bb.map((b) => b.y1)) }; const c = bboxCenter(u);
       for (const i of g) repl.set(i.uid, { ...i.p, vertices: rot180(i.p.vertices, c).map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000] as Pt), rotation: (i.p.rotation ?? 0) === 0 ? 180 : 0 }); }
-    commit({ items: items.map((i) => (repl.has(i.uid) ? { ...i, p: repl.get(i.uid)! } : i)), removed: cur.removed });
+    commit({ items: items.map((i) => (repl.has(i.uid) ? { ...i, p: repl.get(i.uid)! } : i)), removed: cur.removed }, "Xoay 180°");
   };
-  const doLock = (lock: boolean) => { if (!selItems.length) return; commit({ items: items.map((i) => (sel.has(i.uid) ? { ...i, locked: lock } : i)), removed: cur.removed }); };
+  const doLock = (lock: boolean) => { if (!selItems.length) return; commit({ items: items.map((i) => (sel.has(i.uid) ? { ...i, locked: lock } : i)), removed: cur.removed }, lock ? `Khóa ${selItems.length} chi tiết` : `Mở khóa ${selItems.length} chi tiết`); };
   const doDelete = () => {
     const del = selItems.filter((i) => !i.locked); if (!del.length) { if (selItems.length) setMsg("Chi tiết đã khóa, hãy mở khóa trước khi xóa."); return; } setMsg(null);
-    const ids = new Set(del.map((d) => d.uid)); commit({ items: items.filter((i) => !ids.has(i.uid)), removed: [...cur.removed, ...del] }); setSel(new Set());
+    const ids = new Set(del.map((d) => d.uid)); commit({ items: items.filter((i) => !ids.has(i.uid)), removed: [...cur.removed, ...del] }, `Xóa ${del.length} chi tiết`); setSel(new Set());
   };
   const restore = (uids: number[]) => {
     const back = cur.removed.filter((r) => uids.includes(r.uid)); if (!back.length) return;
-    commit({ items: [...items, ...back], removed: cur.removed.filter((r) => !uids.includes(r.uid)) }); setSel(new Set(back.map((b) => b.uid)));
+    withGlide(); commit({ items: [...items, ...back], removed: cur.removed.filter((r) => !uids.includes(r.uid)) }, `Thêm lại ${back.length} chi tiết`); setSel(new Set(back.map((b) => b.uid)));
   };
-  const revert = () => { if (!confirm("Khôi phục sơ đồ về kết quả gốc của thuật toán? Các chỉnh sửa hiện tại vẫn hoàn tác được bằng nút Hoàn tác.")) return; commit({ items: algo.placements.map((p) => ({ uid: uidNext.current++, p, locked: false })), removed: [] }); setSel(new Set()); setMsg(null); };
+  const revert = () => { if (!confirm("Khôi phục sơ đồ về kết quả gốc của thuật toán? Các chỉnh sửa hiện tại vẫn hoàn tác được bằng nút Hoàn tác.")) return; withGlide(); commit({ items: algo.placements.map((p) => ({ uid: uidNext.current++, p, locked: false })), removed: [] }, "Về kết quả thuật toán"); setSel(new Set()); setMsg(null); };
   const nudge = useCallback((dx: number, dy: number) => {
-    if (!sel.size) return; commit({ items: items.map((i) => (sel.has(i.uid) && !i.locked ? { ...i, p: { ...i.p, vertices: translate(i.p.vertices, dx, dy) } } : i)), removed: cur.removed });
+    if (!sel.size) return; commit({ items: items.map((i) => (sel.has(i.uid) && !i.locked ? { ...i, p: { ...i.p, vertices: translate(i.p.vertices, dx, dy) } } : i)), removed: cur.removed }, "Dịch chuyển bằng phím");
   }, [sel, items, cur.removed, commit]);
 
   const doRenest = async () => {
@@ -136,7 +140,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
       const lk = k >= 0; if (lk) oldLocked.splice(k, 1);
       return { uid: uidNext.current++, p: q, locked: lk };
     });
-    commit({ items: next, removed: [] }); setSel(new Set());
+    withGlide(); commit({ items: next, removed: [] }, "Giác lại phần còn lại"); setSel(new Set());
   };
   const save = () => {
     const np = withMarker(plan, markerIdx, pls.map((p) => ({ ...p })), input!);
@@ -153,32 +157,37 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
     else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
     else if (mod && e.key.toLowerCase() === "a") { e.preventDefault(); setSel(new Set(items.map((i) => i.uid))); }
     else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); doDelete(); }
-    else if (e.key === "Escape") { if (sel.size) setSel(new Set()); else cancel(); }
+    else if (e.key === "?" ) { e.preventDefault(); setHelp((h) => !h); }
+    else if (e.key === "Escape") { if (help) setHelp(false); else if (sel.size) setSel(new Set()); else cancel(); }
     else if (e.key.toLowerCase() === "r" && !mod) doRotate();
     else if (e.key.toLowerCase() === "l" && !mod) doLock(!selItems.every((i) => i.locked));
     else if (e.key.startsWith("Arrow")) { e.preventDefault(); const s = e.shiftKey ? 10 : 1; nudge(e.key === "ArrowLeft" ? -s : e.key === "ArrowRight" ? s : 0, e.key === "ArrowDown" ? -s : e.key === "ArrowUp" ? s : 0); }
   };
   useEffect(() => { const h = (e: KeyboardEvent) => kb.current(e); window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
+  useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload", h); return () => window.removeEventListener("beforeunload", h); }, [dirty]);
 
   const removedGroups = useMemo(() => { const m = new Map<number, Item[]>(); for (const r of cur.removed) { const g = m.get(r.p.set_id) ?? []; g.push(r); m.set(r.p.set_id, g); } return [...m.entries()]; }, [cur.removed]);
+  const vanished = useMemo(() => { const present = new Set(items.map((x) => x.p.set_id)); return removedGroups.filter(([sid]) => !present.has(sid)).map(([sid, g]) => ({ sid, size: g[0].p.size, uids: g.map((x) => x.uid) })); }, [removedGroups, items]);
+  const blockReason = vanished.length ? `Bộ ${vanished.map((v) => `${v.sid} (cỡ ${v.size})`).join(", ")} đã bị xóa hết chi tiết, đơn hàng sẽ thiếu bộ. Hãy thêm lại.` : null;
   const one = selItems.length === 1 ? selItems[0] : null;
   const rs = renest.state;
 
   return createPortal(
     <div className="no-print fixed inset-0 z-50 flex flex-col bg-bg" role="dialog" aria-label="Chỉnh tay sơ đồ" data-testid="editor">
-      <div className="flex items-center gap-3 border-b border-line bg-white px-4 py-2">
-        <h2 className="text-[15px] font-semibold">Chỉnh tay: sơ đồ {marker.marker_id}</h2>
-        <span className="text-[12.5px] text-muted">Phương án: {plan.name}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-white px-3 py-2 sm:px-4">
+        <h2 className="whitespace-nowrap text-[15px] font-semibold">Chỉnh tay: sơ đồ {marker.marker_id}</h2>
+        <span className="hidden text-[12.5px] text-muted sm:inline">Phương án: {plan.name}</span>
         {dirty && <Badge kind="warn">Có thay đổi chưa lưu</Badge>}
+        {dirty && missing.length === 0 && Math.abs(dFab) > 0.0005 && <Badge kind={dFab < 0 ? "good" : "bad"}><span data-testid="saved-chip">{dFab < 0 ? "Tiết kiệm " : "Tốn thêm "}<AnimatedNumber value={Math.abs(dFab) * 100} decimals={0} duration={500} /> cm vải cả đơn</span></Badge>}
         <div className="ml-auto flex gap-2">
-          <button className="btn" onClick={cancel}><X size={14} />Đóng không lưu</button>
-          <button className="btn btn-primary" onClick={save} disabled={!dirty} data-testid="save-edit"><Check size={14} />Lưu và kiểm tra lại</button>
+          <button className="btn whitespace-nowrap" onClick={cancel}><X size={14} />Đóng không lưu</button>
+          <button className="btn btn-primary whitespace-nowrap" onClick={save} disabled={!dirty || !!blockReason} title={blockReason ?? undefined} data-testid="save-edit"><Check size={14} />Lưu và kiểm tra lại</button>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white px-4 py-1.5">
         <div className="flex gap-1">
-          <button className="btn btn-sm" onClick={undo} disabled={past.current.length === 0} title="Hoàn tác (Ctrl+Z)"><Undo2 size={14} />Hoàn tác</button>
-          <button className="btn btn-sm" onClick={redo} disabled={future.current.length === 0} title="Làm lại (Ctrl+Shift+Z)"><Redo2 size={14} />Làm lại</button>
+          <button className="btn btn-sm" onClick={undo} disabled={hi === 0} title="Hoàn tác (Ctrl+Z)"><Undo2 size={14} />Hoàn tác</button>
+          <button className="btn btn-sm" onClick={redo} disabled={hi >= hist.current.length - 1} title="Làm lại (Ctrl+Shift+Z)"><Redo2 size={14} />Làm lại</button>
         </div>
         <div className="h-5 w-px bg-line" />
         <button className="btn btn-sm" onClick={doRotate} disabled={!canRotate} title={settings.mode === "one_way" ? "Chế độ Tất cả 1 chiều không cho xoay" : settings.mode === "per_set" ? "Xoay 180° cả bộ (R)" : "Xoay 180° (R)"} data-testid="rotate"><RotateCw size={14} />{settings.mode === "per_set" ? "Xoay 180° cả bộ" : "Xoay 180°"}</button>
@@ -189,24 +198,31 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
         <label className="flex items-center gap-1 text-[12.5px]"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />Chọn cả bộ</label>
         <label className="flex items-center gap-1 text-[12.5px]"><input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />Bắt dính mép</label>
         <Seg size="sm" value={colorBy} options={[{ v: "size", label: "Màu theo cỡ" }, { v: "set", label: "Màu theo bộ" }]} onChange={setColorBy} />
-        <button className={clsx("btn btn-sm", labels && "btn-on")} onClick={() => setLabels(!labels)}>Nhãn</button>
+        <button className={clsx("btn btn-sm", labels && "btn-on")} onClick={() => setLabels(!labels)} aria-pressed={labels}>Nhãn</button>
+        <button className="btn btn-sm" onClick={() => setHelp(true)} title="Phím tắt (?)"><Keyboard size={14} />Phím tắt</button>
         <div className="ml-auto flex gap-1.5">
           <button className="btn btn-sm" onClick={revert} data-testid="revert">Về kết quả thuật toán</button>
-          <button className="btn btn-sm btn-primary" onClick={doRenest} disabled={renest.busy} data-testid="renest">{renest.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}Tự giác lại phần còn lại</button>
+          <button className="btn btn-sm btn-primary" onClick={doRenest} disabled={renest.busy || !!blockReason} title={blockReason ?? undefined} data-testid="renest">{renest.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}Tự giác lại phần còn lại</button>
         </div>
       </div>
+      {vanished.length > 0 && (
+        <div className="border-b border-bad/40 bg-bad-soft px-4 py-1.5 text-[13px] text-bad" role="alert" data-testid="vanished-banner">
+          <div className="flex flex-wrap items-center gap-2 font-semibold"><AlertTriangle size={14} />{blockReason}
+            {vanished.map((v) => <button key={v.sid} className="btn btn-sm !border-bad/50 !text-bad" onClick={() => restore(v.uids)}><Plus size={12} />Thêm lại bộ {v.sid}</button>)}</div>
+          <div className="mt-0.5 font-normal">Không lưu và không giác lại được cho đến khi đủ bộ, vì số bộ từng cỡ phải đúng đơn hàng.</div>
+        </div>)}
       {missing.length > 0 && (
         <div className="border-b border-bad/40 bg-bad-soft px-4 py-1.5 text-[13px] text-bad" role="alert">
           <div className="flex items-center gap-1.5 font-semibold" data-testid="missing-banner"><AlertTriangle size={14} />Bộ còn thiếu chi tiết: {missing.length} bộ chưa đủ. Bấm "Thêm lại" ở danh sách bên phải, hoặc bấm "Tự giác lại phần còn lại" để phần mềm tự đặt chi tiết thiếu.</div>
         </div>)}
-      <div className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1 p-2">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="relative min-h-[260px] min-w-0 flex-1 p-2">
           {(msg || renest.error) && (
             <div className="absolute left-12 right-12 top-8 z-20 flex items-start justify-between gap-3 rounded border border-bad/50 bg-bad-soft px-3 py-1.5 text-[13px] text-bad shadow" role="alert" data-testid="editor-msg">
               <span>{msg || renest.error}</span><button className="shrink-0 underline" onClick={() => setMsg(null)}>Ẩn</button></div>)}
           <MarkerViewer className="h-full" placements={pls} W={W} length={Math.max(len, 1)} colorBy={colorBy} labels={labels} editable
             locked={lockedIdx} selected={dragSel.size && drag ? dragSel : selIdx} overlap={liveOverlap.overlap} outside={liveOverlap.outside}
-            dragOffset={drag ? drag.off : null} onSelect={select} onDragMove={(dx, dy, s) => onDragMove(dx, dy, s)} onDragEnd={onDragEnd}
+            dragOffset={drag ? drag.off : null} overlapPairs={liveOverlap.pairs} guides={guides} animateChanges={glide} onSelect={select} onDragMove={(dx, dy, s) => onDragMove(dx, dy, s)} onDragEnd={onDragEnd}
             canDrag={(i) => !items[i].locked} limitLength={plan.suggested.max_length} limitKind={plan.suggested_source.max_length} fitKey={plan.id + marker.marker_id} />
           {renest.busy && (
             <div className="absolute inset-2 flex items-center justify-center bg-white/60"><div className="card w-[360px] p-4 text-[13px] shadow-lg">
@@ -214,12 +230,12 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
               <div className="h-1.5 w-full overflow-hidden rounded bg-line"><div className="h-full bg-accent transition-all" style={{ width: `${Math.round((rs?.progress || 0) * 100)}%` }} /></div>
               <button className="btn btn-sm mt-3" onClick={() => renest.stop()}>Dừng</button></div></div>)}
         </div>
-        <aside className="scroll-thin w-[310px] shrink-0 space-y-3 overflow-auto border-l border-line bg-white p-3 text-[13px]">
+        <aside className="scroll-thin max-h-[42vh] w-full shrink-0 space-y-3 overflow-auto border-t border-line bg-white p-3 text-[13px] lg:max-h-none lg:w-[310px] lg:border-l lg:border-t-0">
           <div>
             <div className="h-sec mb-1">Trạng thái sơ đồ (tính tại máy)</div>
             <dl className="num grid grid-cols-2 gap-x-3 gap-y-0.5">
-              <dt className="text-muted">Chiều dài</dt><dd className="text-right font-semibold">{fmt(len / 1000)} m</dd>
-              <dt className="text-muted">Hiệu suất</dt><dd className="text-right font-semibold">{fmt(eff)}%</dd>
+              <dt className="text-muted">Chiều dài</dt><dd className="text-right font-semibold"><AnimatedNumber value={len / 1000} decimals={2} duration={450} /> m</dd>
+              <dt className="text-muted">Hiệu suất</dt><dd className="text-right font-semibold"><AnimatedNumber value={eff} decimals={2} duration={450} />%</dd>
               <dt className="text-muted">Chi tiết</dt><dd className="text-right">{items.length}</dd>
               <dt className="text-muted">Chồng lấn</dt><dd className={clsx("text-right font-semibold", overlapCount ? "text-bad" : "text-good")}>{overlapCount ? `${overlapCount} chi tiết` : "Không"}</dd>
               <dt className="text-muted">Ngoài vải</dt><dd className={clsx("text-right font-semibold", outsideCount ? "text-bad" : "text-good")}>{outsideCount ? `${outsideCount} chi tiết` : "Không"}</dd>
@@ -233,7 +249,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
               <dt className="text-muted">Dài thuật toán</dt><dd className="text-right">{fmt(algo.length_mm / 1000, 3)} m</dd>
               <dt className="text-muted">Chênh chiều dài</dt><dd className={clsx("text-right font-semibold", dLen > 0.5 ? "text-bad" : dLen < -0.5 ? "text-good" : "")}>{sgn(dLen, 1)} mm</dd>
               <dt className="text-muted">Chênh hiệu suất</dt><dd className={clsx("text-right font-semibold", dEff < -0.005 ? "text-bad" : dEff > 0.005 ? "text-good" : "")}>{sgn(dEff, 2)} điểm %</dd>
-              <dt className="text-muted">Vải toàn đơn ({layers} lớp)</dt><dd className={clsx("text-right font-semibold", dFab > 0.0005 ? "text-bad" : dFab < -0.0005 ? "text-good" : "")} data-testid="delta-fabric">{dFab > 0.0005 ? "+" : ""}{fmt(dFab, 3)} m</dd>
+              <dt className="text-muted">Vải toàn đơn ({layers} lớp)</dt><dd className={clsx("text-right font-semibold", dFab > 0.0005 ? "text-bad" : dFab < -0.0005 ? "text-good" : "")} data-testid="delta-fabric">{dFab > 0.0005 ? "+" : ""}<AnimatedNumber value={dFab} decimals={3} duration={500} /> m</dd>
             </dl>
             <div className="mt-0.5 text-[11.5px] text-muted">{dFab > 0.0005 ? "Chỉnh tay đang tốn thêm vải." : dFab < -0.0005 ? "Chỉnh tay đang tiết kiệm vải." : "Bằng kết quả thuật toán."}</div></>}
           </div>
@@ -262,11 +278,21 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
               <div>{one.p.piece_id} <span className="text-muted">cỡ {one.p.size}, bộ {one.p.set_id}, góc {one.p.rotation ?? 0}°</span> {one.locked && <Badge kind="neutral">đã khóa</Badge>}</div>
             ) : <div>{selItems.length} chi tiết</div>}
           </div>
-          <div className="rounded border border-line bg-surface2 p-2 text-[12px] text-muted">
-            Phím tắt: Ctrl+A chọn tất cả, R xoay 180°, L khóa/mở khóa, Delete xóa, mũi tên di chuyển 1 mm (Shift: 10 mm), Ctrl+Z hoàn tác, Alt + kéo hoặc chuột giữa để kéo hình. Chồng lấn/ngoài vải được tô đỏ ngay khi kéo.
+          <div data-testid="history">
+            <div className="h-sec mb-1 flex items-center gap-1"><History size={13} />Lịch sử chỉnh sửa</div>
+            <ol className="max-h-40 space-y-0.5 overflow-auto">
+              {hist.current.map((h, i) => <li key={i}><button className={clsx("flex w-full items-center gap-2 rounded px-1.5 py-0.5 text-left text-[12.5px] hover:bg-surface2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent", i === hi ? "bg-accent-soft font-semibold text-accent" : i > hi ? "text-muted line-through decoration-line-strong" : "")} onClick={() => goto(i)} aria-current={i === hi}><span className="num w-5 text-right text-muted">{i}</span>{h.label}</button></li>)}
+            </ol>
           </div>
+          <div className="text-[12px] text-muted">Bấm <kbd className="rounded border border-line-strong bg-white px-1">?</kbd> để xem phím tắt. Phần chồng lấn được tô đỏ ngay khi kéo.</div>
         </aside>
       </div>
+      {help && (
+        <Modal title="Phím tắt khi chỉnh tay" onClose={() => setHelp(false)} footer={<button className="btn btn-primary" onClick={() => setHelp(false)}>Đã rõ</button>}>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13.5px]">
+            {([["Bấm", "Chọn một chi tiết (Shift hoặc Ctrl để chọn thêm)"], ["Kéo", "Di chuyển chi tiết đang chọn; vạch hồng là mép đang dính"], ["Ctrl + A", "Chọn tất cả"], ["R", "Xoay 180°"], ["L", "Khóa hoặc mở khóa"], ["Delete", "Xóa chi tiết"], ["Mũi tên", "Dịch 1 mm (giữ Shift: 10 mm)"], ["Ctrl + Z", "Hoàn tác"], ["Ctrl + Shift + Z", "Làm lại"], ["Alt + kéo hoặc chuột giữa", "Kéo hình"], ["+ / -  /  0  /  F", "Phóng to, thu nhỏ, vừa khung, toàn màn hình"], ["Esc", "Bỏ chọn, rồi đóng"], ["?", "Mở bảng này"]] as [string, string][]).map(([k, v]) => <div key={k} className="contents"><dt className="font-mono text-[12.5px] font-semibold">{k}</dt><dd className="text-muted">{v}</dd></div>)}
+          </dl>
+        </Modal>)}
     </div>,
     document.body
   );
