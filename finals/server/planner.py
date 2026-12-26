@@ -45,6 +45,8 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # issue #99, off: learn_gain = 2 (one draw of the mean gain per decision, almost no luck per pair); end_replan = 1: endgame that solves the
        # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
        "end_replan": 0, "islands": 1,
+       # issue #124 (F49), off: 1 = the not yet nested columns of one sampled plan are all nested, on the next free threads, as long as their reduced profit y*.n - L stays positive
+       "commit": 0,
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -221,7 +223,7 @@ class Planner:
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None; self.ptab = None
-        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.belief = {k: Gain(*CFG[k + "_gain"], GAIN_WEIGHT) for k in ("merge", "cont")}; self.law = {}; self.expect = None; self.ending = False; self.trace = None; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
+        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.belief = {k: Gain(*CFG[k + "_gain"], GAIN_WEIGHT) for k in ("merge", "cont")}; self.law = {}; self.expect = None; self.ending = False; self.trace = None; self.queue: dict[tuple, float] = {}; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
@@ -239,7 +241,7 @@ class Planner:
         return (r.fun, {i: float(v) for i, v in enumerate(r.x) if v > 1e-6}) if r.status == 0 else (math.inf, {})
 
     def duals(self, us):
-        """Value (mm of cloth) of one set of each size under the LP of the owned markers; only for the trace."""
+        """Value (mm of cloth) of one set of each size under the LP of the owned markers; used by the trace and by commit = 1."""
         if not us: return None
         r = linprog([c.L for c in us.values()], A_eq=np.array(list(us), float).T, b_eq=self.q, method="highs")
         return [round(float(v), 3) for v in r.eqlin.marginals] if r.status == 0 else None
@@ -341,6 +343,9 @@ class Planner:
         if todo and (len(self.cols) + len(busy) < len(self.S) or f < .15):
             n = todo[0]; return "fresh", n, self.rand_flips(n), None, self.job_time(n) * (.6 if sum(n) > 1 else .5)
         us = self.usable(); ns, L, kind = [], [], []
+        if CFG["commit"] and self.queue:
+            job = self.queued(us, busy, f)
+            if job: return job
         long = {e for e in self.singles if e in self.cols and self.cols[e].placed and e not in us}      # nested, but longer than the table
         need = [e for e in self.singles if e in self.cand_set and e not in us and (e in long or e not in busy and self.forced.get(e, 0) < 8)]
         if need and f > .1 and (f < .92 or long):          # a size without any usable single-set marker may be impossible to cut exactly: make sure it exists
@@ -391,11 +396,24 @@ class Planner:
             return "fresh", n, self.rand_flips(n), None, self.job_time(n)
         i = self.r.choices([p[0] for p in picks], [max(p[1], 1e-9) for p in picks])[0]
         n, (kd, ab) = ns[i], kind[i]; T = self.job_time(n)
+        if CFG["commit"]: self.queue = {ns[j]: L[j] for j, _ in picks if kind[j][0] == "fresh" and ns[j] != n and ns[j] not in self.cols}      # the other new columns of this plan, with the length drawn for them
         if kd == "fresh": return kd, n, self.rand_flips(n), None, T
         if kd == "merge":
             self.merged[ab] = self.merged.get(ab, 0) + 1; self.expect = (us[ab[0]].L + us[ab[1]].L, 1.0)
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
         c = us.get(n) or self.cols[n]; self.expect = (c.L, 60 / (60 + c.seconds)); return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
+
+    def queued(self, us, busy, f):
+        """commit = 1: the next column of the queue that is still useful, i.e. not nested or running and with y*.n - L > 0 for the duals y* of the
+        columns owned now; None when nothing is left (the queue is then empty). L is the length drawn when the plan was sampled."""
+        y = self.duals(us) if us else None
+        for n in list(self.queue):
+            Lq = self.queue.pop(n)
+            if n in self.cols or n in busy or y is None or f >= CFG["fresh_end"]: continue
+            if float(np.dot(y, n)) - Lq > 0:
+                self.stats["commit"] = self.stats.get("commit", 0) + 1
+                return "fresh", n, self.rand_flips(n), None, self.job_time(n)
+        return None
 
     def shifted(self, c, dx=0.01):
         """placed list translated so that the layout starts at x = dx."""
