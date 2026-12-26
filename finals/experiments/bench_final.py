@@ -23,6 +23,7 @@ for name in names:
     wall = time.time() - t0; check = validate(raw, res, mode, limits); eff = lambda L: p.total_area / (L * o.W)
     row = dict(dataset=name, mode=mode, limits=limits, seed=seed, budget=budget, cores=PROCS, machine="bench_final", kit_area=p.total_area, fabric_area=after * o.W, width=o.W, eff=eff(after), eff_before=eff(before), valid=bool(check["ok"]), stats=p.stats,
                max_overlap_mm=check["max_overlap_mm"], wall_s=round(wall, 1), markers=[dict(n_sets=int(sum(n)), layers=int(v), length=p.cols[n].L, eff=p.util(n, p.cols[n].L)) for n, v in y.items()])
+    if os.environ.get("BENCH_KEEP"): row["result"] = res
     rows.append(row); open(out, "a").write(json.dumps(row) + "\n")
     print(f"{name:20s} {100 * row['eff_before']:.2f} -> {100 * row['eff']:.2f} %  {after / 1000:8.2f} m  {len(y)} markers  {wall:.0f} s  {'valid' if row['valid'] else 'INVALID'}", flush=True)
 print(f"pooled {100 * sum(r['kit_area'] for r in rows) / sum(r['fabric_area'] for r in rows):.2f} %, {len(rows)} orders, {sum(not r['valid'] for r in rows)} invalid")
