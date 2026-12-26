@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
+from .raster import cont_scale, gap_stats
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
@@ -25,7 +26,8 @@ DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not chang
 CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16,
        # per_set only: probability that a fresh marker borrows the free solution (0 = off), share of the job time spent on the free
        # nesting, and slack on the strip length when the turned layout is repaired
-       "ps_borrow": 0.0, "ps_share": .5, "ps_slack": .01}
+       "ps_borrow": 0.0, "ps_share": .5, "ps_slack": .01,
+       "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
@@ -167,7 +169,7 @@ class Planner:
         self.cand = [n for k in range(1, self.kf + 1) for n in itertools.product(range(k + 1), repeat=len(self.S))
                      if sum(n) == k and all(v <= q for v, q in zip(n, self.q)) and self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
-        self.forced = {}; self.cand_set = set(self.cand)
+        self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
@@ -191,6 +193,15 @@ class Planner:
         r = milp(np.array(L, float), constraints=LinearConstraint(N, self.q, self.q), integrality=np.ones(len(ns)), bounds=Bounds(0, ub), options={"time_limit": limit, "mip_rel_gap": gap})
         return self.lp(ns, L) if r.x is None else (float(r.fun), {i: float(round(v)) for i, v in enumerate(r.x) if v > .5})
 
+    def gap_w(self, c):
+        """Share of the marker's fabric that lies in wide gaps; computed once per layout (a layout changes only together with L)."""
+        with self.lock: L, fl, placed, hit = c.L, c.flips, c.placed, self.gapw.get(c.n)
+        if hit and hit[0] == L: return hit[1]
+        try: w = gap_stats([q["vertices"] for q in to_placements(self.items(c.n, fl), placed)], self.o.W, L)["wide_fabric"]
+        except Exception as e: w = math.nan; self.last_err = "gap map: " + repr(e)       # nan = no opinion (cont_scale gives 1)
+        with self.lock: self.gapw[c.n] = (L, w)
+        return w
+
     # ---- accepting engine results
     def accept(self, n, flips, placed):
         """Exact length from f64 geometry; layouts that overlap more than the safety margin are refused."""
@@ -202,6 +213,7 @@ class Planner:
         if ov > SAFE_OVERLAP or out > SAFE_OVERLAP: self.last_err = f"overlap {ov:.4f} out {out:.4f}"; return False
         with self.lock:
             if L < c.L - 1e-6: c.L, c.flips, c.placed = L, flips, placed
+        if CFG["gap_cont"]: self.gap_w(c)                  # outside the lock, so that choose() finds it ready
         return True
 
     # ---- choosing the next job
@@ -249,9 +261,11 @@ class Planner:
                     gain = max(0.0, self.rng.normal(.007, .006)) - .004 * m - .02 * busy.count(n)
                     if n in us and us[n].L < base: gain -= .001
                     if base * (1 - gain) <= Lm: ns.append(n); L.append(base * (1 - gain)); kind.append(("merge", (a, b)))
+        gw = {n: self.gap_w(c) for n, c in us.items()} if CFG["gap_cont"] and f > CFG["cont_from"] else {}
         for n, c in us.items():                            # continue compressing a known marker
             if f > CFG["cont_from"]:
-                g = max(0.0, self.rng.normal(.003, .003) * 60 / (60 + c.seconds)) - .01 * busy.count(n)
+                s = cont_scale(gw[n], gw.values(), CFG["gap_cont"]) if gw else 1.0        # 1.0 when gap_cont = 0: the same draw as before
+                g = max(0.0, self.rng.normal(.003 * s, .003) * 60 / (60 + c.seconds)) - .01 * busy.count(n)
                 ns.append(n); L.append(c.L * (1 - g)); kind.append(("cont", None))
         Lm_ = self.lim["max_length"]
         if Lm_ and f > .2:                                  # markers a little too long for the table: compressing them is worth a try
