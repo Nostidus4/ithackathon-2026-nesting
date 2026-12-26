@@ -60,6 +60,14 @@ Chưa đo: 6 bộ còn lại (282626, 54304, 9968, IN51, PPJ-QJM-002-100CT, V320
 | #48 | Backend hoàn chỉnh | `finals/be-backend` |
 | main | UI/UX, nối server thật, trợ lý tiếng Việt | commit thẳng |
 
+**Chưa ai nhận, mời các bạn chọn:**
+
+| Issue | Nội dung | Hợp với |
+|---|---|---|
+| #49 | Mốc đầy đủ và độ nhiễu: 10 bộ, 3 seed, 3 chế độ | Bắt đầu, không cần sửa code |
+| #50 | Thêm thời gian / thêm nhân CPU thì tăng bao nhiêu | Bạn có máy mạnh |
+| #51 | Bước rút ngắn cuối cho sơ đồ được chọn | Bạn muốn viết thuật toán |
+
 Để không giẫm chân nhau: muốn nhận một phần ở trên thì comment vào issue trước; ý tưởng mới thì mở issue mới.
 
 ## 7. Quy trình nhóm
@@ -67,6 +75,14 @@ Chưa đo: 6 bộ còn lại (282626, 54304, 9968, IN51, PPJ-QJM-002-100CT, V320
 - **UI/UX:** commit thẳng vào main.
 - GO khi hiệu suất chung tăng ≥ 0,2 điểm phần trăm trên bộ phát triển (228, Z80252, 44720, 232161) và không giảm trên 6 bộ kiểm chứng, cùng thời gian, cùng máy. Không chỉnh tham số theo tên bộ dữ liệu.
 - Chỉ ghi số đã thật sự chạy. Hai máy khác nhau thì không so số trực tiếp với nhau.
+
+### Các bước cập nhật thuật toán
+1. Comment "em nhận" vào issue, rồi: `git switch main && git pull && git switch -c finals/<ten-nhanh>`.
+2. Build engine: `cd finals/engine && cargo build --release` (cần Rust, cài qua rustup). Máy phải là macOS, Linux hoặc WSL; Windows thuần chưa chạy được.
+3. Chạy mốc **trước khi sửa**, trên chính máy mình: `SEED=0 python experiments/bench.py 120 free 228,Z80252,44720,232161`. Trong lúc đo không chạy việc nặng khác.
+4. Sửa, chạy lại y hệt lệnh và seed đó, so sánh. Có lợi thì chạy tiếp 6 bộ kiểm chứng. Mọi dòng phải có `valid True`.
+5. Push branch, comment bảng trước/sau vào issue (máy, số nhân, thời gian, seed), rồi mở PR. Kết quả âm cũng ghi.
+6. Tham số thử nhanh không cần sửa code: `PLANNER_CFG='{"kf":4}'` (xem `CFG` trong `planner.py`); số nhân: `SOLVER_PROCS=8`.
 
 ## 8. Chạy thử
 Xem `README.md` để build engine và web. Thư viện Python: `pip install -r requirements.txt`.
