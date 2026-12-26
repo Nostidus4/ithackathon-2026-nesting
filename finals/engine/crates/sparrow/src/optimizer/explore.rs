@@ -267,7 +267,7 @@ fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) -> (bool, V
         }
     }
     // F2: with probability KAS_FLIP_P, turn `KAS_FLIP_N` (default 1) random items by 180 degrees in place instead of swapping
-    if let Some(fp) = std::env::var("KAS_FLIP_P").ok().and_then(|v| v.parse::<f32>().ok()) {
+    if let Some(fp) = std::env::var("KAS_FLIP_P").ok().and_then(|v| v.parse::<f32>().ok()).or_else(|| Some(f32::from_bits(crate::config::FLIP_P_BITS.load(std::sync::atomic::Ordering::Relaxed))).filter(|p| *p > 0.0)) {
         if rand::RngExt::random::<f32>(&mut sep.rng) < fp {
             let n = std::env::var("KAS_FLIP_N").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(1);
             let keys: Vec<PItemKey> = sep.prob.layout().placed_items().iter()

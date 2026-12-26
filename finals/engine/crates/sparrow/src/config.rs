@@ -122,11 +122,15 @@ pub struct BlockSpec {
     /// KAS D8: the warm start may be infeasible (overlaps allowed): separate it first (widening the strip if needed)
     /// and only then run explore/compress. The time spent counts against `explore`.
     pub presep: bool,
+    /// F2: explore shrink step override (fraction; default 0.001). Env KAS_EXPL_STEP wins.
+    pub expl_step: Option<f32>,
+    /// F2: probability that an exploration disruption turns random items by 180 degrees instead of swapping. Env KAS_FLIP_P wins.
+    pub flip_p: Option<f32>,
 }
 
 impl BlockSpec {
     pub fn new(seed: u64, n_workers: usize, explore: Duration, compress: Duration) -> Self {
-        Self { seed, n_workers, explore, compress, warm: None, target_width: None, pins: None, pool: None, presep: false }
+        Self { seed, n_workers, explore, compress, warm: None, target_width: None, pins: None, pool: None, presep: false, expl_step: None, flip_p: None }
     }
 
     /// The `SparrowConfig` equivalent to the CLI defaults + `-e/-c/--workers/-s` overrides.
@@ -150,6 +154,7 @@ impl BlockSpec {
             let p: Vec<(usize, f32)> = v.split(',').map(|x| { let (a, b) = x.split_once(':').unwrap(); (a.trim().parse().unwrap(), b.trim().parse().unwrap()) }).collect();
             c.cde_config.item_surrogate_config.n_pole_limits = [p[0], p[1], p[2]];
         }
+        if let Some(v) = self.expl_step { c.expl_cfg.shrink_step = v; }
         // F2 experiment knobs (env vars; absent => unchanged defaults)
         let envf = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
         if let Some(v) = envf("KAS_EXPL_STEP") { c.expl_cfg.shrink_step = v; }
@@ -246,3 +251,6 @@ pub fn knobs() -> &'static Knobs {
         struct_log: env_u("KAS_STRUCT_LOG") > 0,
     })
 }
+
+/// F2: flip probability of the exploration disruption (f32 bits; set once per process by the marker binary)
+pub static FLIP_P_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);

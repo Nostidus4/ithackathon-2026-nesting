@@ -28,6 +28,11 @@ struct Job {
     /// item ids whose pieces must stay exactly where the warm start puts them
     #[serde(default)]
     pinned: Vec<usize>,
+    /// explore shrink step (default 0.001) and 180-degree flip probability of the disruption (default 0)
+    #[serde(default)]
+    expl_step: Option<f32>,
+    #[serde(default)]
+    flip_p: Option<f32>,
 }
 
 struct Term(Option<Instant>);
@@ -66,6 +71,8 @@ fn main() -> Result<()> {
     let job: Job = serde_json::from_str(&s)?;
     sparrow::PINNED.set(job.pinned.iter().copied().collect()).ok();
     let mut spec = BlockSpec::new(job.seed, job.workers, Duration::from_secs_f64(job.explore), Duration::from_secs_f64(job.compress));
+    spec.expl_step = job.expl_step;
+    if let Some(p) = job.flip_p { sparrow::config::FLIP_P_BITS.store(p.to_bits(), std::sync::atomic::Ordering::Relaxed); }
     let cfg = spec.sparrow_config();
     let importer = Importer::new(cfg.cde_config, cfg.poly_simpl_tolerance, cfg.narrow_concavity_cutoff_ratio);
     let inst = import_instance(&importer, &job.instance)?;

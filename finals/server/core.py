@@ -82,9 +82,11 @@ def engine_instance(o: Order, items):
 class MarkerRun:
     """One engine process. `best` = (length, placed) is updated live by run(); stop() ends it early, keeping `best`."""
 
-    def __init__(self, o, items, seconds, seed=0, workers=1, explore_frac=0.5, warm=None, pinned=()):
+    def __init__(self, o, items, seconds, seed=0, workers=1, explore_frac=0.5, warm=None, pinned=(), expl_step=None, flip_p=None):
         self.job = {"instance": engine_instance(o, items), "seed": seed, "workers": workers, "explore": seconds * explore_frac,
                     "compress": seconds * (1 - explore_frac), "warm": warm, "pinned": list(pinned)}
+        if expl_step is not None: self.job["expl_step"] = expl_step      # explore shrink step (engine default 0.001)
+        if flip_p is not None: self.job["flip_p"] = flip_p              # chance that a disruption turns items by 180 degrees (default 0)
         self.best = None; self.proc = None; self.stopped = False; self.trace = []; self.err = ""
 
     def run(self, on_improve=None):
