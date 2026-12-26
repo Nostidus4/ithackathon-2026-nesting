@@ -1,6 +1,6 @@
 // Session D: ratio tab (typed + proposed counts), reload during a run, two jobs at once (queue), new run while one runs.
 import { page, browser, shot, sleep, T, clickText, text, boot, pickSample, done, URL_ } from "./e2e_lib.mjs";
-const waitRatio = (ms = 60000) => page.waitForSelector('[data-testid="ratio-result"]', { timeout: ms });
+const waitRatio = async (ms = 80000) => { await sleep(1500); await page.waitForFunction(() => !document.querySelector('[data-testid="ratio-busy"]') && document.querySelector('[data-testid="ratio-result"]'), { timeout: ms }); };
 await boot(0.4);
 await T("ratio typed counts S2 M1", async () => {
   await pickSample("228"); await page.click('[data-testid="tab-ratio"]'); await clickText("button", "Tự nhập");

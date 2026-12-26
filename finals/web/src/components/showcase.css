@@ -221,7 +221,6 @@
 @keyframes stageFade {from {opacity:0} to {opacity:1}}
 @keyframes slideR {from {opacity:0;transform:translateX(36px)} to {opacity:1;transform:none}}
 @keyframes slideL {from {opacity:0;transform:translateX(-36px)} to {opacity:1;transform:none}}
-.stage[open] {animation:stageIn var(--dur-slow,.36s) var(--ease-out,cubic-bezier(.22,1,.36,1))}
 .stage::backdrop {background:rgba(12,25,51,.5);animation:stageFade var(--dur-slow,.36s) ease-out}
 .stage-board.slide-r {animation:slideR var(--dur,.26s) var(--ease-out,cubic-bezier(.22,1,.36,1))}
 .stage-board.slide-l {animation:slideL var(--dur,.26s) var(--ease-out,cubic-bezier(.22,1,.36,1))}
@@ -236,3 +235,5 @@
 .think-dots i:nth-child(2) {animation-delay:.15s}.think-dots i:nth-child(3) {animation-delay:.3s}
 @keyframes thinkDot {0%,80%,100% {opacity:.25;transform:scale(.8)} 40% {opacity:1;transform:scale(1.1)}}
 @media(prefers-reduced-motion:reduce) {.think-dots i {animation:none;opacity:.7}}
+.ratio-form .counts {min-height:84px}
+@media(prefers-reduced-motion:reduce) {.nep-rise {animation:none}}
