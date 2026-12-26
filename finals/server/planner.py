@@ -45,6 +45,8 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # issue #99, off: learn_gain = 2 (one draw of the mean gain per decision, almost no luck per pair); end_replan = 1: endgame that solves the
        # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
        "end_replan": 0, "islands": 1,
+       # issue #123, off: share of the endgame that makes new markers from the compressed ones by exchanging sizes (end_swap.py)
+       "end_swap": 0.0,
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -537,6 +539,7 @@ class Planner:
         if end:
             self.ending = True
             if CFG["end_replan"]: from .endgame_replan import endgame as replan; replan(self, self.left(), endgame.WORKERS)
+            elif CFG["end_swap"]: from . import end_swap; end_swap.run(self, self.left(), CFG["end_swap"])
             else: endgame.run(self, self.left())
         return self
 
