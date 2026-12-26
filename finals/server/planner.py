@@ -44,7 +44,7 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        "pair_share": 1.0, "pair_frac": .6, "pair_gmin": .01, "pair_split": .6, "pair_secs": 20.0,
        # template library (library.py, issue F46), off: share of the fresh jobs that start from the large pieces of a good marker of a similar order
        # (0 = off, no random draw is made), lowest similarity of a source, shortest job (s) that may do it, orders that must not be a source ("228,9968")
-       "lib_share": 0.0, "lib_min": .7, "lib_min_t": 8.0, "lib_skip": "",
+       "lib_share": 0.0, "lib_min": .7, "lib_min_t": 30.0, "lib_skip": "",
        # issue #99, off: learn_gain = 2 (one draw of the mean gain per decision, almost no luck per pair); end_replan = 1: endgame that solves the
        # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
        "end_replan": 0, "islands": 1,
