@@ -13,27 +13,28 @@ Chạy lại và kiểm tra (trong thư mục `finals/`):
 
 ```
 python experiments/record.py run 9968      # chạy cả dây chuyền cho một đơn, chỉ ghi đè khi tốt hơn
-python experiments/record.py check         # kiểm tra lại mọi sơ đồ đã lưu trong results/records
+python experiments/record.py turn 9968     # từ sơ đồ tự do đã có, xoay lại cho chế độ mỗi bộ một chiều (cần có results/records/9968)
+python experiments/record.py check         # kiểm tra lại mọi sơ đồ đã lưu trong results/records và results/records_per_set
 ```
 
 ## 2. Từng đơn
 
-Xoay tự do, không giới hạn. Sơ đồ của cả 11 đơn lưu ở `results/records/`, đã kiểm tra lại từ file đã lưu.
+Xoay tự do, không giới hạn. Sơ đồ của cả 11 đơn lưu ở `results/records/`, đã kiểm tra lại từ file đã lưu. Cột cuối là chế độ mỗi bộ một chiều (0° hoặc 180°), 10 đơn nhiều cỡ, lưu ở `results/records_per_set/` (số lấy từ `record.py check`).
 
-| Đơn | Lúc 15:25 | Tốt nhất | Tăng |
-|---|---|---|---|
-| dev3-105-pcs | 94,98 | **95,15** | +0,17 |
-| Z80252 | 90,94 | **91,88** | +0,94 |
-| IN51 | 90,26 | **91,28** | +1,02 |
-| 282626 | 90,93 | **91,25** | +0,32 |
-| 44720 | 90,38 | **90,99** | +0,61 |
-| 54304 | 88,60 | **89,82** | +1,22 |
-| PPJ-QJM-002-100CT | 88,92 | **89,42** | +0,50 |
-| 232161 | 87,51 | **88,68** | +1,17 |
-| 228 | 86,67 | **86,91** | +0,24 |
-| V3207-BLUE | 85,42 | **86,37** | +0,95 |
-| 9968 | 84,99 | **86,14** | +1,15 |
-| **Gộp 11 đơn** | **88,45** | **89,26** | **+0,81** |
+| Đơn | Lúc 15:25 | Tốt nhất | Tăng | Mỗi bộ một chiều (`per_set`) |
+|---|---|---|---|---|
+| dev3-105-pcs | 94,98 | **95,15** | +0,17 | chưa có |
+| Z80252 | 90,94 | **91,88** | +0,94 | 90,96 |
+| IN51 | 90,26 | **91,28** | +1,02 | 89,62 |
+| 282626 | 90,93 | **91,25** | +0,32 | 90,31 |
+| 44720 | 90,38 | **90,99** | +0,61 | 90,39 |
+| 54304 | 88,60 | **89,82** | +1,22 | 88,24 |
+| PPJ-QJM-002-100CT | 88,92 | **89,42** | +0,50 | 88,43 |
+| 232161 | 87,51 | **88,68** | +1,17 | 87,50 |
+| 228 | 86,67 | **86,91** | +0,24 | 84,74 |
+| V3207-BLUE | 85,42 | **86,37** | +0,95 | 85,08 |
+| 9968 | 84,99 | **86,14** | +1,15 | 84,50 |
+| **Gộp 11 đơn** | **88,45** | **89,26** | **+0,81** | 87,92 (10 đơn, không có dev3) |
 
 Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đồ nhỏ +0,14; ghép tiếp khoảng +0,2; chặng cuối dồn 4 nhân khoảng +0,5; rút ngắn cuối khoảng +0,1 điểm.
 
@@ -48,7 +49,7 @@ Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đ�
 1. **Rập lõm** (nách, cổ, đáy quần). Tương quan giữa độ lõm và hiệu suất là -0,81 trên 10 đơn. Phá và xếp lại cục bộ (#64) đã thua; hướng còn mở là chuỗi găng (#78) và xếp mảnh nhỏ sau (#80).
 2. **Sơ đồ nhiều lớp nhưng chưa nén kỹ.** Vải phí nhân với số lớp, nên cần dồn công vào chúng. Thấy rõ ở 9968, 232161, IN51. Nếu mọi sơ đồ của 9968 đạt bằng sơ đồ tốt nhất của chính nó thì thêm khoảng 1,2 điểm; 232161 khoảng 1,3 điểm. Đây là mốc lạc quan, vì vẫn phải cắt đúng số lượng từng cỡ. Dồn 4 nhân ở chặng cuối (#79) có lợi rõ.
 3. **Thời gian chạy ngắn.** Từ 240 lên 960 giây trên Colab: 228 +0,98, 232161 +1,42, 44720 +0,85 điểm (mỗi đơn 1 lượt). Đề chỉ xét thời gian khi hai nhóm chênh không quá 1 cm vải.
-4. **Chế độ một chiều.** Mất 0,5 đến 8,4 điểm so với tự do, nặng nhất ở 228. Hầu hết thực nghiệm mới chỉ chạy ở chế độ tự do.
+4. **Chế độ một chiều.** Mất 0,5 đến 8,4 điểm so với tự do, nặng nhất ở 228. Hầu hết thực nghiệm mới chỉ chạy ở chế độ tự do. Cách xoay sơ đồ tự do (F33) kéo `per_set` lên, nhưng **chỉ khi đã có sơ đồ tự do chạy khoảng 26 phút**: trong cùng tổng thời gian nó bằng planner `per_set` thường (+0,00), vì sơ đồ tự do chạy 126 giây mới chỉ ngang mức `per_set` tự đạt sau 300 giây, chưa có gì để mượn. Kết luận: dùng cho dây chuyền sơ đồ dài, không dùng cho bấm một lần.
 
 ## 4. Thực nghiệm
 
@@ -75,6 +76,8 @@ Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đ�
 | Lai hai sơ đồ | #55 | Dài hơn 0,87% | Loại |
 | Thông số engine cho 0°/180° | #45 | Không giữ được lợi khi đổi seed | Loại |
 | Mô hình học trước | #47 | Seed 0 +0,20, seed 1 -0,43 | Loại |
+| Xoay sơ đồ tự do rồi tìm tiếp cho chế độ mỗi bộ một chiều | F33 | Từ sơ đồ tự do đã có: +1,01 điểm [0,73; 1,28] so với planner `per_set` thường 140 giây, thắng 19/20 (10 đơn x 2 seed), gộp 86,75 lên 87,78. **Cùng thời gian thì không có lợi**: Modal 8 nhân, 300 giây, 42% chạy tự do, 13% xoay, còn lại `per_set`, so với `per_set` thường 300 giây: +0,00 [-0,45; +0,65], thắng 3/10, gộp 87,38 so với 87,35 | Có trong `record.py turn`; chỉ có ích khi đã có sơ đồ tự do tốt (khoảng 26 phút mỗi đơn), không dùng cho một lần bấm |
+| Siết rồi thả: xoay về `per_set`, rồi thả lại cho tự do | F33 | Kém nén liên tục thường trong 4 cặp đầu, nên dừng sớm. Bằng chứng yếu | Loại |
 
 **Độ nhiễu (#49):** cùng thuật toán, chỉ đổi seed, 4 đơn gộp lệch khoảng 0,19 điểm. Chênh 0,1 đến 0,2 điểm sau 1 đến 2 lượt chưa nói lên điều gì. Nên so ghép cặp trên cả 10 đơn, ít nhất 2 seed.
 
