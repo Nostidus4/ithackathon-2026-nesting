@@ -52,13 +52,13 @@ export function Report() {
         <section className="mb-4 avoid-break"><h2 className="mb-1 text-[14px] font-semibold">Sơ đồ và bàn cắt</h2>
           {(() => { const f = fitSummary(plan); return (<>
             <table className="tbl"><thead><tr><th>Sơ đồ</th><th className="text-right">Dài sơ đồ (m)</th><th className="text-right">Bàn cắt (m)</th><th className="text-right">Còn dư (m)</th><th>Kết luận</th></tr></thead>
-              <tbody>{plan.markers.map((k) => <tr key={k.marker_id}><td>{k.marker_id}</td><td className="num text-right">{fmt(k.length_mm / 1000)}</td><td className="num text-right">{f.table == null ? "–" : fmt(f.table / 1000)}</td><td className="num text-right">{f.table == null ? "–" : fmt((f.table - k.length_mm) / 1000)}</td><td>{f.table == null ? "–" : k.length_mm <= f.table + 0.5 ? "Vừa bàn cắt" : "VƯỢT bàn cắt"}</td></tr>)}</tbody></table>
+              <tbody>{plan.markers.map((k) => <tr key={k.marker_id}><td>{k.marker_id}</td><td className="num text-right">{fmt(k.length_mm / 1000)}</td><td className="num text-right">{f.table == null ? "–" : fmt(f.table / 1000)}</td><td className="num text-right">{f.table == null || f.kind === "auto" ? "–" : fmt((f.table - k.length_mm) / 1000)}</td><td>{f.table == null ? "–" : k.length_mm <= f.table + 0.5 ? "Vừa bàn cắt" : "VƯỢT bàn cắt"}</td></tr>)}</tbody></table>
             <p className="mt-1 text-[11.5px] text-muted">{f.table == null ? "Chưa có chiều dài bàn cắt." : f.ok ? `Mọi sơ đồ đều vừa bàn cắt ${fmt(f.table / 1000)} m (${f.kind === "user" ? "người dùng nhập" : "phần mềm đề xuất"}), không phải gập vải.` : "Có sơ đồ vượt chiều dài bàn cắt."}</p></>); })()}
         </section>
         <section className="mb-4 avoid-break"><h2 className="mb-1 text-[14px] font-semibold">Giá trị giới hạn đã dùng</h2>
           <table className="tbl"><thead><tr><th>Giới hạn</th><th>Giá trị</th><th>Nguồn</th></tr></thead><tbody>
             {([["max_layers", "Số lớp tối đa / bàn trải", "lớp"], ["max_sets", "Số bộ tối đa / sơ đồ", "bộ"], ["max_length", "Chiều dài bàn cắt", "mm"]] as const).map(([k, l, u]) => <tr key={k}><td>{l}</td><td className="num">{plan.suggested[k] == null ? "–" : `${fmtInt(plan.suggested[k] as number)} ${u}`}</td><td>{src(plan.suggested_source[k])}</td></tr>)}</tbody></table></section>
-        <section><h2 className="mb-1 text-[14px] font-semibold">Hình vẽ sơ đồ</h2>
+        <section><h2 className="mb-1 text-[14px] font-semibold" style={{ breakAfter: "avoid" }}>Hình vẽ sơ đồ</h2>
           <div className="mb-2 flex gap-3 text-[11px] text-muted">{sizes.map((s) => <span key={s}><span className="mr-1 inline-block h-2 w-2" style={{ background: sizeColor(s) }} />Cỡ {s}</span>)}<span>Nhãn: tên chi tiết</span></div>
           {plan.markers.map((mk) => {
             const parts = Math.max(1, Math.ceil(mk.length_mm / STRIP)); const w = mk.length_mm / parts;
@@ -66,7 +66,7 @@ export function Report() {
               <div key={mk.marker_id} className="mb-4 avoid-break">
                 <div className="num mb-1 text-[12px]"><b>Sơ đồ {mk.marker_id}</b> · {sizes.filter((s) => mk.counts[s]).map((s) => `${s}: ${mk.counts[s]} bộ`).join(", ")} · {mk.spreads.join(" + ")} lớp · dài {fmt(mk.length_mm / 1000)} m · hiệu suất {fmt(mk.efficiency)}%</div>
                 {Array.from({ length: parts }, (_, i) => (
-                  <div key={i} className="avoid-break" dangerouslySetInnerHTML={{ __html: markerSvg(mk, input.W, { x0: i * w, x1: (i + 1) * w, width: "100%", ruler: true }) }} />))}
+                  <div key={i} className="avoid-break" dangerouslySetInnerHTML={{ __html: markerSvg(mk, input.W, { x0: i * w, x1: (i + 1) * w, width: parts > 1 ? "100%" : Math.max(18, (mk.length_mm / STRIP) * 100).toFixed(1) + "%", ruler: true }) }} />))}
                 {parts > 1 && <div className="text-[10.5px] text-muted">Sơ đồ dài được chia thành {parts} đoạn liên tiếp để dễ đọc.</div>}
               </div>);
           })}

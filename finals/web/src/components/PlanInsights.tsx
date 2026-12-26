@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useApp } from "../store";
 import { sizeColor } from "../colors";
 import { sizesOf } from "../geometry";
 import { produced, sum } from "../metrics";
 import type { Plan } from "../types";
-import { fmt, fmtInt } from "./ui";
+import { AnimatedNumber, fmt, fmtInt } from "./ui";
 import { MarkerViewer } from "./MarkerViewer";
 import "./insights.css";
 
 export function PlanSummary({plan}: {plan: Plan}) {
-  const { input, validating, validateError } = useApp();
+  const { input, validating, validateError } = useApp(); const [on, setOn] = useState(false);
+  useEffect(() => { const r = requestAnimationFrame(() => setOn(true)); return () => cancelAnimationFrame(r); }, []);
   if (!input) return null;
   const m = plan.metrics;
   const sizes = sizesOf(input);
@@ -22,29 +23,29 @@ export function PlanSummary({plan}: {plan: Plan}) {
   return <div className="plan-summary">
     <div className="fabric-chart">
       <div className="output-title"><h3>Hiệu suất sử dụng vải</h3><span>{fmt(m.consumption_avg_m,4)} m/sp</span></div>
-      <div className="balance"><strong>{fmt(m.efficiency)}%</strong><b>{fmt(m.total_fabric_m)} m</b></div>
+      <div className="balance"><strong><AnimatedNumber value={m.efficiency} decimals={2} suffix="%" /></strong><b><AnimatedNumber value={m.total_fabric_m} decimals={2} suffix=" m" /></b></div>
       <div className="cloth-bar" aria-hidden>
-        <div style={{width: Math.max(0, Math.min(100, m.efficiency))+"%"}}/>
+        <div style={{width: on ? Math.max(0, Math.min(100, m.efficiency))+"%" : "0%"}}/>
       </div>
       <div className="balance-key">
-        <span>Vải dùng <b>{fmt(m.total_fabric_m - m.waste_m)} m</b></span>
-        <span>Vải thừa <b>{fmt(m.waste_m)} m</b></span>
+        <span>Vải dùng <b><AnimatedNumber value={m.total_fabric_m - m.waste_m} decimals={2} suffix=" m" /></b></span>
+        <span>Vải thừa <b><AnimatedNumber value={m.waste_m} decimals={2} suffix=" m" /></b></span>
       </div>
     </div>
     <div className="output-chart">
       <div className="output-title">
         <h3>Sản lượng theo cỡ</h3>
-        <b className={exact ? "text-good" : "text-bad"}>{exact && <Check size={16}/>} {fmtInt(sum(Object.values(made)))} / {fmtInt(requested)} sp</b>
+        <b className={exact ? "text-good" : "text-bad"}>{exact && <Check size={16}/>} <AnimatedNumber value={sum(Object.values(made))} /> / {fmtInt(requested)} sp</b>
       </div>
       {shown.map(s => {
         const order = input.order[s] || 0;
         return <div className="size-line" key={s}>
           <b>{s}</b>
           <div className="plot-track">
-            <div style={{width: made[s]/maximum*100+"%",background:sizeColor(s)}}/>
+            <div style={{width: on ? made[s]/maximum*100+"%" : "0%",background:sizeColor(s)}}/>
             <i style={{left:order/maximum*100+"%"}}/>
           </div>
-          <span className={made[s] !== order ? "text-bad" : ""}>{fmtInt(made[s])} / {fmtInt(order)}</span>
+          <span className={made[s] !== order ? "text-bad" : ""}><AnimatedNumber value={made[s]} /> / {fmtInt(order)}</span>
         </div>;
       })}
       <div className="output-note">

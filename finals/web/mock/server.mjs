@@ -38,7 +38,8 @@ const sum = (a) => a.reduce((s, v) => s + v, 0);
 // ---------- data ----------
 const files = fs.readdirSync(DATA).filter((f) => f.endsWith(".json")).sort();
 const load = (name) => JSON.parse(fs.readFileSync(path.join(DATA, name + ".json"), "utf8"));
-const sampleInfos = () => files.map((f) => { const n = f.replace(/\.json$/, ""); const d = load(n); return { name: n, W: d.W, order: d.order }; });
+let _infos; const sampleInfos = () => _infos ??= files.map((f) => { const n = f.replace(/\.json$/, ""); const d = load(n); const sz = d.pieces[0]?.size; const ar = (v) => Math.abs(v.reduce((t, p, i) => { const q = v[(i + 1) % v.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  const thumbs = d.pieces.filter((p) => p.size === sz).sort((x, y) => ar(y.vertices) - ar(x.vertices)).slice(0, 3).map((p) => ({ id: p.id, vertices: p.vertices })); return { name: n, W: d.W, order: d.order, thumbs }; });
 
 // ---------- layout ----------
 function pieceMap(input) { const m = new Map(); for (const p of input.pieces) m.set(p.size + "|" + p.id, p); return m; }
@@ -269,7 +270,10 @@ function state(job) {
   const log = LOGS.filter((l) => l[0] * job.dur <= el || status !== "running").map((l) => ({ t: l[0] * job.dur, msg: l[1] }));
   if (status === "done" && job.stopped) log.push({ t: el, msg: "Người dùng dừng sớm, giữ kết quả tốt nhất hiện có." });
   if (status === "error" || status === "infeasible") log.push({ t: el, msg: job.error });
-  return { job_id: job.id, kind: job.req.kind, status, error: job.error || undefined, phase, progress: prog, elapsed_s: Math.round(el * 100) / 100, log, trace, plans: status === "done" || status === "running" ? plans : [] };
+  // like the real server: the marker improved most recently, refreshed about once per second
+  let preview = null;
+  if (status === "running" && job.plans && prog > 0.3) { const all = job.plans.flatMap((pl) => pl.markers); const mk = all[Math.floor(el) % all.length]; if (mk) preview = { counts: mk.counts, length_mm: mk.length_mm, efficiency: mk.efficiency, placements: mk.placements }; }
+  return { job_id: job.id, kind: job.req.kind, status, error: job.error || undefined, phase, progress: prog, ahead: 0, preview, mixes: null, elapsed_s: Math.round(el * 100) / 100, log, trace, plans: status === "done" || status === "running" ? plans : [] };
 }
 
 // ---------- http ----------
@@ -279,6 +283,7 @@ const readBody = (req) => new Promise((ok, no) => { const c = []; req.on("data",
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x"); const p = url.pathname;
   try {
+    if (req.method === "GET" && p === "/api/assistant/status") return send(res, 200, { ai_available: false });
     if (req.method === "GET" && p === "/api/samples") return send(res, 200, sampleInfos());
     let m;
     if (req.method === "GET" && (m = p.match(/^\/api\/samples\/(.+)$/))) { const n = decodeURIComponent(m[1]); if (!files.includes(n + ".json")) return send(res, 404, { detail: "Không có bộ dữ liệu mẫu này." }); return send(res, 200, load(n)); }

@@ -13,8 +13,9 @@ INTERRUPTED_TEXT = "Máy chủ đã khởi động lại khi lượt tính này 
 class Job:
     """`req` is the validated JobRequest as a plain dict. The run functions in `kinds/` fill plans, trace, log and preview."""
 
-    def __init__(self, req: dict, client: str = "", job_id: str | None = None):
-        self.id = job_id or uuid.uuid4().hex[:12]; self.req = req; self.kind = req["kind"]; self.client = client
+    def __init__(self, req: dict, client: str = "", workspace_id: int = 0, job_id: str | None = None):
+        self.id = job_id or uuid.uuid4().hex[:12]; self.req = req; self.kind = req["kind"]; self.client = client; self.workspace_id = workspace_id
+        self.parent_job_id = req.get("parent_job_id"); self.saved = True; self.discard = False       # saved: False when the disk refused a write; discard: its owner deleted their data
         self.name = req.get("name") or ""; self.mode = req["mode"]; self.budget = float(req["time_budget_s"])
         self.o = Order.parse(req["input"], self.name)                   # kinds that nest a subset replace this with the subset
         self.lim = dict(req["limits"])
@@ -24,6 +25,7 @@ class Job:
         self.log: list = []; self.trace: list = []; self.plans: list = []; self.preview = None; self.mixes = None; self.curve = None
         self.created_at = time.time(); self.t0 = None; self.t1 = None
         self.stop_flag = False; self._stoppers: list[Callable[[], None]] = []; self._preview_at = 0.0
+        self.persist = None                                             # set by JobQueue: writes the final state, returns whether it was saved
         self.queue = None                                               # set by JobQueue.submit, answers "how many ahead of me?"
         self.check_request()
 
@@ -75,7 +77,7 @@ class Job:
         out = {"job_id": self.id, "kind": self.kind, "status": self.status, "error": self.error, "phase": self.phase,
                "progress": 1.0 if self.finished else min(.99, self.elapsed() / self.budget), "elapsed_s": round(self.elapsed(), 1),
                "log": self.log[-200:], "trace": self.trace, "plans": self.plans, "ahead": 0, "preview": self.preview, "mixes": self.mixes,
-               "outcome": self.outcome, "interrupted": False, "time_budget_s": self.budget, "curve": self.curve}
+               "outcome": self.outcome, "interrupted": False, "time_budget_s": self.budget, "saved": self.saved, "curve": self.curve}
         if self.status == "queued" and self.queue:
             out.update(self.queue.position_info(self))
         return out

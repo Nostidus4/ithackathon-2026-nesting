@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
-import { AlertTriangle, Check, ChevronRight, Loader2, Minus, Plus, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Loader2, X } from "lucide-react";
 import clsx from "clsx";
 import { createPortal } from "react-dom";
 import { sizeColor, sizePattern } from "../colors";
@@ -48,7 +48,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 /** Same API as before; now with the sliding indicator. */
 export const Seg = Segmented;
 
-export function Tabs<T extends string>({ value, tabs, onChange, label, className }: { value: T; tabs: { id: T; label: ReactNode; testid?: string }[]; onChange: (v: T) => void; label?: string; className?: string }) {
+export function Tabs<T extends string>({ value, tabs, onChange, label, className, onHover }: { value: T; tabs: { id: T; label: ReactNode; testid?: string }[]; onChange: (v: T) => void; label?: string; className?: string; onHover?: (v: T) => void }) {
   const { box, st } = useIndicator(value, [tabs.length]);
   const onKey = (e: React.KeyboardEvent) => {
     const i = tabs.findIndex((t) => t.id === value); let n = -1;
@@ -57,13 +57,13 @@ export function Tabs<T extends string>({ value, tabs, onChange, label, className
   };
   return (
     <div ref={box} role="tablist" aria-label={label} className={clsx("relative flex", className)} onKeyDown={onKey}>
-      {tabs.map((t) => <button key={t.id} role="tab" type="button" aria-selected={t.id === value} data-active={t.id === value} tabIndex={t.id === value ? 0 : -1} data-testid={t.testid} onClick={() => onChange(t.id)}>{t.label}</button>)}
+      {tabs.map((t) => <button key={t.id} role="tab" type="button" aria-selected={t.id === value} data-active={t.id === value} tabIndex={t.id === value ? 0 : -1} data-testid={t.testid} onClick={() => onChange(t.id)} onPointerEnter={() => onHover?.(t.id)} onFocus={() => onHover?.(t.id)}>{t.label}</button>)}
       <span aria-hidden className="tabs-ind" data-ready={st.ready} style={{ transform: `translateX(${st.x}px) scaleX(${st.w / 100})`, opacity: st.w ? 1 : 0, transition: st.ready ? undefined : "none" }} />
     </div>
   );
 }
 
-/* ---------- Radio card, Checkbox, Switch ---------- */
+/* ---------- Radio card ---------- */
 export function RadioCard({ checked, onChange, title, desc, name, disabled, testid }: { checked: boolean; onChange: () => void; title: ReactNode; desc?: ReactNode; name: string; disabled?: boolean; testid?: string }) {
   return (
     <label className="rcard">
@@ -73,12 +73,7 @@ export function RadioCard({ checked, onChange, title, desc, name, disabled, test
     </label>
   );
 }
-export function Checkbox({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; disabled?: boolean }) {
-  return (
-    <label className="check"><input type="checkbox" className="sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-      <span className="check-box" aria-hidden><Check size={13} strokeWidth={3} /></span><span>{label}</span></label>
-  );
-}
+/* ---------- Switch ---------- */
 export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; disabled?: boolean }) {
   return (
     <label className="switch"><input type="checkbox" role="switch" className="sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
@@ -102,7 +97,7 @@ export function Disclosure({ title, summary, open, defaultOpen = false, onToggle
   );
 }
 
-/* ---------- Field, NumberStepper ---------- */
+/* ---------- Field ---------- */
 export function Field({ label, unit, error, hint, id, className, ...r }: InputHTMLAttributes<HTMLInputElement> & { label?: ReactNode; unit?: string; error?: string | null; hint?: ReactNode }) {
   const auto = useId(); const fid = id ?? auto;
   return (
@@ -114,24 +109,6 @@ export function Field({ label, unit, error, hint, id, className, ...r }: InputHT
     </div>
   );
 }
-export function NumberStepper({ value, onChange, min = 0, max = 1e9, step = 1, unit, label, error, className }: { value: number | null; onChange: (v: number) => void; min?: number; max?: number; step?: number; unit?: string; label?: string; error?: string | null; className?: string }) {
-  const clamp = (n: number) => Math.min(max, Math.max(min, n)); const v = value ?? min;
-  const [txt, setTxt] = useState<string | null>(null);
-  const commit = () => { if (txt == null) return; const n = Number(txt.replace(",", ".")); if (isFinite(n) && txt.trim() !== "") onChange(clamp(n)); setTxt(null); };
-  return (
-    <div className={clsx("field-wrap", className)}>
-      {label && <span className="text-[12.5px] font-medium text-muted">{label}</span>}
-      <div className="stepper" role="group" aria-label={label}>
-        <button type="button" aria-label="Giảm" disabled={v <= min} onClick={() => onChange(clamp(v - step))}><Minus size={14} /></button>
-        <div className="field-box" data-invalid={!!error}><input inputMode="decimal" aria-label={label} value={txt ?? String(v)} onChange={(e) => setTxt(e.target.value)} onBlur={commit}
-          onKeyDown={(e) => { if (e.key === "Enter") commit(); else if (e.key === "ArrowUp") { e.preventDefault(); onChange(clamp(v + step)); setTxt(null); } else if (e.key === "ArrowDown") { e.preventDefault(); onChange(clamp(v - step)); setTxt(null); } }} />{unit && <span className="field-unit">{unit}</span>}</div>
-        <button type="button" aria-label="Tăng" disabled={v >= max} onClick={() => onChange(clamp(v + step))}><Plus size={14} /></button>
-      </div>
-      <div className="field-err" data-show={!!error}><span>{error}</span></div>
-    </div>
-  );
-}
-
 export function Badge({ kind, children }: { kind: "good" | "bad" | "warn" | "info" | "neutral"; children: ReactNode }) {
   const c = { good: "bg-good-soft text-good", bad: "bg-bad-soft text-bad", warn: "bg-warn-soft text-warn", info: "bg-accent-soft text-accent", neutral: "bg-surface2 text-muted border border-line" }[kind];
   return <span className={clsx("badge", c)}>{children}</span>;
@@ -206,9 +183,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function Section({ title, children, aside, id }: { title: string; children: ReactNode; aside?: ReactNode; id?: string }) {
+export function Section({ title, children, aside, id, attrs }: { title: string; children: ReactNode; aside?: ReactNode; id?: string; attrs?: Record<string, string> }) {
   return (
-    <section id={id} className="border-b border-line px-4 py-3">
+    <section id={id} {...attrs} className="border-b border-line px-4 py-3">
       <div className="mb-2 flex items-center justify-between"><h3 className="h-sec">{title}</h3>{aside}</div>
       {children}
     </section>

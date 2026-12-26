@@ -1,6 +1,6 @@
 // Session D: ratio tab (typed + proposed counts), reload during a run, two jobs at once (queue), new run while one runs.
 import { page, browser, shot, sleep, T, clickText, text, boot, pickSample, done, URL_ } from "./e2e_lib.mjs";
-const waitRatio = (ms = 60000) => page.waitForSelector('[data-testid="ratio-result"]', { timeout: ms });
+const waitRatio = async (ms = 80000) => { await sleep(1500); await page.waitForFunction(() => !document.querySelector('[data-testid="ratio-busy"]') && document.querySelector('[data-testid="ratio-result"]'), { timeout: ms }); };
 await boot(0.4);
 await T("ratio typed counts S2 M1", async () => {
   await pickSample("228"); await page.click('[data-testid="tab-ratio"]'); await clickText("button", "Tự nhập");
@@ -9,6 +9,7 @@ await T("ratio typed counts S2 M1", async () => {
 });
 await T("ratio software proposal + why table", async () => {
   await clickText("button", "Tự động"); await page.click('[data-testid="run-ratio"]'); await waitRatio(); await sleep(500); await shot("D3-ratio-auto");
+  const dbg = await page.evaluate(async () => { const id = JSON.parse(sessionStorage.getItem("cutplan.session.v1") || "{}").ratioJob; if (!id) return "no ratioJob id"; const j = await (await fetch("/api/jobs/" + id)).json(); return `status ${j.status} mixes ${(j.mixes || []).length} markers ${(j.plans?.[0]?.markers || []).length}`; }); console.log("DBG ratio", dbg);
   const mix = await text('[data-testid="mix-table"]'); return mix.replace(/\s+/g, " ").slice(0, 240);
 });
 await T("use proposal fills typed counts and compare", async () => {
@@ -17,7 +18,7 @@ await T("use proposal fills typed counts and compare", async () => {
 });
 await T("reload during a plan run resumes", async () => {
   await page.click('[data-testid="tab-plan"]'); await page.click('[data-testid="run"]'); await page.waitForSelector('[data-testid="run-panel"]'); await sleep(5000);
-  await page.reload(); await sleep(1500); await shot("D5-after-reload"); const running = await page.$('[data-testid="run-panel"]');
+  console.log("DBG session", await page.evaluate(() => sessionStorage.getItem("cutplan.session.v1")?.slice(-160))); await page.reload(); await sleep(1500); console.log("DBG after", await page.evaluate(() => sessionStorage.getItem("cutplan.session.v1")?.slice(-160))); await shot("D5-after-reload"); const running = await page.$('[data-testid="run-panel"]');
   if (!running) { const t = await page.evaluate(() => document.body.innerText.slice(0, 400)); throw new Error("run panel gone after reload: " + t.replace(/\s+/g, " ")); }
   await page.waitForSelector('[data-testid="plan-row"]', { timeout: 60000 }); await page.waitForFunction(() => !document.querySelector('[data-testid="stop"]'), { timeout: 60000 }); return "resumed and finished";
 });

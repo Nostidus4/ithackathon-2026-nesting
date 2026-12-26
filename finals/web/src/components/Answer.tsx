@@ -26,9 +26,9 @@ function FitBanner({ plan, f }: { plan: Plan; f: ReturnType<typeof fitSummary> }
   if (t == null) return null;
   const src = f.kind === "user" ? "bạn nhập" : "phần mềm đề xuất";
   if (f.ok) return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-good/40 bg-good-soft px-3 py-2 text-[13.5px]" data-testid="fit-ok" role="status">
-      <Check size={18} className="shrink-0 text-good" />
-      <span><b>{n === 1 ? "Sơ đồ vừa" : `Cả ${n} sơ đồ đều vừa`} bàn cắt {fmt(t / 1000)} m</b> ({src}) · Sơ đồ {f.longest.marker_id} dài nhất, dư {fmt((f.margin ?? 0) / 1000)} m.</span>
+    <div className="nep-rise flex items-start gap-3 rounded-md border border-good/40 bg-good-soft px-3.5 py-2.5 text-[13.5px]" data-testid="fit-ok" role="status">
+      <Check size={18} className="mt-px shrink-0 text-good" />
+      <span><b>{n === 1 ? "Sơ đồ vừa" : `Cả ${n} sơ đồ đều vừa`} bàn cắt {fmt(t / 1000)} m</b> ({src}) · {f.kind === "user" ? <>Sơ đồ {f.longest.marker_id} dài nhất ({fmt(f.longest.length_mm / 1000)} m), còn dư {fmt((f.margin ?? 0) / 1000)} m.</> : <>Độ dài này vừa đủ cho sơ đồ dài nhất ({fmt(f.longest.length_mm / 1000)} m). Nhập chiều dài bàn thật của xưởng để kiểm tra.</>}</span>
     </div>);
   return (
     <div className="rounded border border-bad/50 bg-bad-soft px-3 py-2 text-[13.5px] text-bad" role="alert" data-testid="fit-bad">

@@ -22,6 +22,17 @@ export interface JobHandle {
   state: JobState | null; error: string | null; busy: boolean; stopping: boolean;
   start: (req: JobRequest) => Promise<JobState | null>; attach: (id: string) => Promise<JobState | null>; jobId: () => string | null; stop: () => Promise<void>; reset: () => void; load: (s: JobState) => void;
 }
+/** Keep unchanged parts of a polled state as the same objects, so memoised children do not re-render every second. */
+const sig = (p: { id: string; metrics: { total_fabric_m: number; efficiency: number }; markers: { length_mm: number; efficiency: number; placements: unknown[] }[] }) =>
+  p.id + "|" + p.metrics.total_fabric_m + "|" + p.metrics.efficiency + "|" + p.markers.map((m) => m.length_mm + ":" + m.efficiency + ":" + m.placements.length).join(",");
+export function share(prev: JobState | null, next: JobState): JobState {
+  if (!prev || prev.job_id !== next.job_id) return next;
+  const old = new Map(prev.plans.map((p) => [sig(p), p]));
+  const plans = next.plans.map((p) => old.get(sig(p)) ?? p);
+  const pv = next.preview && prev.preview && next.preview.length_mm === prev.preview.length_mm && next.preview.efficiency === prev.preview.efficiency && next.preview.placements.length === prev.preview.placements.length ? prev.preview : next.preview;
+  return { ...next, plans: plans.every((p, i) => p === prev.plans[i]) && plans.length === prev.plans.length ? prev.plans : plans, preview: pv };
+}
+
 export function useJob(): JobHandle {
   const [state, setState] = useState<JobState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +43,7 @@ export function useJob(): JobHandle {
     const old = jobId.current; const was = busyRef.current; if (old && was) void api.stop(old).catch(() => {});   // a new run replaces the one in progress: free the server
     const my = ++token.current; setState(null); setError(null); setBusy(true); busyRef.current = true; setStopping(false); jobId.current = null;
     try {
-      const s = await runJob(req, (st) => { if (token.current === my) setState(st); }, () => token.current !== my, (id) => { jobId.current = id; });
+      const s = await runJob(req, (st) => { if (token.current === my) setState((prev) => share(prev, st)); }, () => token.current !== my, (id) => { jobId.current = id; });
       if (token.current === my) { setBusy(false); busyRef.current = false; }
       return s;
     } catch (e) {

@@ -4,7 +4,7 @@ export type Pt = [number, number];
 
 export interface InPiece { id: string; size: SizeName; quantity: number; vertices: Pt[] }
 export interface Input { W: number; order: Record<SizeName, number>; pieces: InPiece[] }
-export interface SampleInfo { name: string; W: number; order: Record<SizeName, number> }
+export interface SampleInfo { name: string; W: number; order: Record<SizeName, number>; thumbs?: { id: string; vertices: [number, number][] }[] }
 
 export type Mode = "one_way" | "per_set" | "free";
 export type Angle = 0 | 180;

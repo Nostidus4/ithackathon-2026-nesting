@@ -6,9 +6,11 @@
     cd finals && ./run.sh                                  # builds what is missing, then serves http://localhost:8700 (API docs: /api/docs)
     docker build -t cutting-plan finals/ && docker run -p 8700:8700 -v cutplan-data:/data cutting-plan   # Linux amd64 / arm64
 
-Configuration by environment variable (defaults in `server/settings.py`): `CUTPLAN_PORT` 8700, `CUTPLAN_CORES` all cores, `CUTPLAN_DATA_DIR` finals/var (SQLite history, git-ignored), `CUTPLAN_MAX_QUEUED` 12, `CUTPLAN_MAX_PER_CLIENT` 8 (per network address: a room on one Wi-Fi shares it), `CUTPLAN_MAX_STORED_JOBS` 100, `CUTPLAN_MAX_BUDGET_S` 900, `ENGINE_BIN`, `GEMINI_API_KEY` (assistant, optional).
-Server layout (`finals/server/`): `app.py` wiring, `routes.py` endpoints, `schemas.py` request/response models, `jobs.py` job service, `scheduler.py` queue, `storage.py` SQLite, `job.py` + `runner.py` + `kinds/{plan,marker,renest}.py` the three job kinds, `plans.py` plan metrics, `planner.py`/`core.py` algorithm, `validate.py` independent checker, `assistant.py`.
+Configuration by environment variable (defaults in `server/settings.py`): `CUTPLAN_PORT` 8700, `CUTPLAN_CORES` all cores, `CUTPLAN_DATA_DIR` finals/var (SQLite history, git-ignored), `CUTPLAN_MAX_QUEUED` 12, `CUTPLAN_MAX_PER_CLIENT` 8 (per network address: a room on one Wi-Fi shares it), `CUTPLAN_MAX_JOBS_PER_WORKSPACE` 50, `CUTPLAN_RETENTION_DAYS` 30, `CUTPLAN_MAX_DB_MB` 300, `CUTPLAN_MAX_BUDGET_S` 900, `ENGINE_BIN`, `GEMINI_API_KEY` (assistant, optional).
+Server layout (`finals/server/`): `app.py` wiring, `routes.py` endpoints, `schemas.py` request/response models, `jobs.py` job service, `scheduler.py` queue, `db/` SQLite (see DATABASE.md), `workspace.py` anonymous cookie sessions, `limits.py`, `job.py` + `runner.py` + `kinds/{plan,marker,renest}.py` the three job kinds, `plans.py` plan metrics, `planner.py`/`core.py` algorithm, `validate.py` independent checker, `assistant.py`.
 Tests: `pip install -r requirements-dev.txt && python -m pytest tests` (fake engine, about 1 minute); real-engine demo flow: `CUTPLAN_E2E=1 python experiments/with_lock.py python -m pytest tests/test_e2e_demo.py -s`.
 
 Benchmark: `../.venv/bin/python experiments/bench.py SECONDS MODE [names] ['{"max_length":6000}']` (takes a machine-wide lock).
 Workflow: experiments = issue → branch → results on the issue → merge; UI/UX = straight to main.
+
+Database: `DATABASE.md` (design, privacy, retention). Backup: `python -m server.db backup FILE`, also `check` and `stats`.

@@ -3,15 +3,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Loader2, Square, X } from "lucide-react";
 import clsx from "clsx";
 import { useApp } from "../store";
-import { InputSection } from "./Sidebar";
 import type { JobState, Plan } from "../types";
-import { Badge, fmt, fmtInt } from "./ui";
+import { AnimatedNumber, Badge, Button, Progress, Skeleton, fmt, fmtInt } from "./ui";
 import { TraceChart } from "./TraceChart";
 import { PlanDetail } from "./PlanDetail";
 import { Answer, ScenarioTable } from "./Answer";
 import { MarkerViewer } from "./MarkerViewer";
+import { bbox } from "../geometry";
 import { fitSummary, useUx } from "../ux";
-import { OrderPreview, Present } from "./Showcase";
+import { PatternDesk as OrderPreview } from "./PatternDesk";
+import Present from "./Present";
 
 function LogList({ st, h = "h-[150px]" }: { st: JobState | null; h?: string }) {
   const ref = useRef<HTMLOListElement>(null); const n = st?.log.length ?? 0;
@@ -23,34 +24,78 @@ function LogList({ st, h = "h-[150px]" }: { st: JobState | null; h?: string }) {
     </ol>);
 }
 
-function RunPanel({ st, stopping, onStop, total, plansSoFar }: { st: JobState | null; stopping: boolean; onStop: () => void; total: number; plansSoFar: number }) {
-  const pct = Math.round((st?.progress ?? 0) * 100); const elapsed = st?.elapsed_s ?? 0;
+function useStages(st: JobState | null) {
+  const seen = useRef<{ id: string; list: { name: string; t: number }[] }>({ id: "", list: [] });
+  if (st) {
+    if (seen.current.id !== st.job_id) seen.current = { id: st.job_id, list: [] };
+    const l = seen.current.list; if (st.phase && l[l.length - 1]?.name !== st.phase) l.push({ name: st.phase, t: st.elapsed_s });
+  }
+  return seen.current.list;
+}
+
+function RunPanel({ st, stopping, onStop, total, plans }: { st: JobState | null; stopping: boolean; onStop: () => void; total: number; plans: Plan[] }) {
+  const pct = st?.progress ?? 0; const elapsed = st?.elapsed_s ?? 0; const stages = useStages(st);
   const best = st?.trace.length ? st.trace[st.trace.length - 1].efficiency : null; const pv = st?.preview;
   const { input } = useApp();
+  const first = useRef<{ id: string; fab: number | null }>({ id: "", fab: null });
+  if (st && first.current.id !== st.job_id) first.current = { id: st.job_id, fab: null };
+  const fabNow = plans.length ? Math.min(...plans.map((p) => p.metrics.total_fabric_m)) : null;
+  if (fabNow != null && first.current.fab == null) first.current.fab = fabNow;
+  const saved = fabNow != null && first.current.fab != null ? Math.max(0, first.current.fab - fabNow) : null;
+  const hasPv = !!(pv && input && pv.placements.length > 0);
+  const last = st?.log.length ? st.log[st.log.length - 1].msg : null;
   return (
-    <div className="card p-3" data-testid="run-panel" role="status" aria-live="off">
-      <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2">
-        <div className="flex items-center gap-2 text-[15px] font-semibold"><Loader2 size={17} className="animate-spin text-accent" />{st?.phase || "Đang gửi yêu cầu..."}</div>
-        <div className="num text-[13px] text-muted">Đã chạy <b className="text-fg">{fmt(elapsed, 0)} s</b>, tối đa {fmtInt(total)} s ({pct}%)</div>
-        <button className="btn btn-danger ml-auto" onClick={onStop} disabled={stopping || !st} data-testid="stop"><Square size={13} fill="currentColor" />{stopping ? "Đang dừng..." : "Dừng, giữ kết quả tốt nhất"}</button>
+    <div className="card nep-rise p-4" data-testid="run-panel" role="status" aria-live="off">
+      <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+        <ol className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1 text-[13.5px]" aria-label="Các bước đang chạy">
+          {stages.length === 0 && <li className="flex items-center gap-2 font-semibold"><Loader2 size={16} className="nep-spin text-accent" />Đang gửi yêu cầu...</li>}
+          {stages.map((g, i) => { const cur = i === stages.length - 1; return (
+            <li key={g.name} className={clsx("nep-rise flex items-center gap-1.5", cur ? "font-semibold text-fg" : "text-muted")}>
+              {i > 0 && <ChevronRight size={14} className="text-line-strong" aria-hidden />}
+              {cur ? <Loader2 size={15} className="nep-spin text-accent" aria-hidden /> : <Check size={14} className="text-good" aria-hidden />}{g.name}</li>); })}
+        </ol>
+        <div className="num text-[13px] text-muted">Đã chạy <b className="text-fg"><AnimatedNumber value={Math.round(elapsed)} duration={300} /> s</b> / tối đa {fmtInt(total)} s</div>
+        <Button variant="danger" onClick={onStop} disabled={!st} loading={stopping} data-testid="stop" icon={<Square size={13} fill="currentColor" />}>{stopping ? "Đang dừng..." : "Dừng, giữ kết quả tốt nhất"}</Button>
       </div>
-      <div className="mb-3 h-2 w-full overflow-hidden rounded bg-line" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-accent transition-all duration-500" style={{ width: `${pct}%` }} /></div>
-      <div className="mb-2 flex flex-wrap items-end gap-x-8 gap-y-1">
-        <div><div className="h-sec">Hiệu suất tốt nhất hiện có</div><div className="num text-[38px] font-semibold leading-tight">{best == null ? "–" : fmt(best)}<span className="ml-1 text-[16px] font-normal text-muted">%</span></div></div>
-        <div><div className="h-sec">Phương án đã có</div><div className="num text-[38px] font-semibold leading-tight">{plansSoFar}</div></div>
+      <Progress value={pct} label="Tiến độ tính" />
+      <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0">
+          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><span className="h-sec">Sơ đồ đang giác</span>
+            {hasPv && <span className="num text-[13px] text-muted">{Object.entries(pv!.counts).filter(([, n]) => n > 0).map(([s, n]) => `${s} x${n}`).join(" · ")} · dài <b className="text-fg">{fmt(pv!.length_mm / 1000)} m</b> · hiệu suất <b className="text-fg">{fmt(pv!.efficiency)}%</b></span>}</div>
+          {hasPv ? <div data-testid="preview"><MarkerViewer className="h-[clamp(220px,calc(100vh-470px),500px)] rounded-md" placements={pv!.placements} W={input!.W} length={pv!.length_mm} colorBy="size" labels live compact fitKey={Math.round(pv!.length_mm / 200)} /></div>
+            : <div className="relative grid h-[clamp(220px,calc(100vh-470px),500px)] place-items-center overflow-hidden rounded-md border border-line bg-surface2" data-testid="preview-wait">
+                <PieceGhosts input={input!} />
+                <div className="relative rounded-md bg-surface2/90 px-5 py-3 text-center"><div className="mx-auto mb-2 h-9 w-9 rounded-full border-2 border-line-strong border-t-accent nep-spin" /><div className="text-[14px] font-semibold">{stages[stages.length - 1]?.name || "Đang chuẩn bị"}...</div><div className="mt-0.5 max-w-sm text-[13px] text-muted">{last || "Sơ đồ đầu tiên sẽ hiện ở đây ngay khi máy chủ giác xong."}</div></div></div>}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1 xl:grid-rows-3">
+          <div className="rounded-md border border-line p-3"><div className="h-sec">Hiệu suất tốt nhất hiện có</div><div className="mt-0.5 text-[34px] font-semibold leading-tight tracking-tight">{best == null ? <Skeleton className="mt-2 h-8 w-28" /> : <><AnimatedNumber value={best} decimals={2} /><span className="ml-1 text-[15px] font-normal text-muted">%</span></>}</div></div>
+          <div className="rounded-md border border-line p-3"><div className="h-sec">Vải đã tiết kiệm</div>
+            <div className="mt-0.5 text-[26px] font-semibold leading-tight tracking-tight"><><AnimatedNumber value={saved ?? 0} decimals={2} /><span className="ml-1 text-[14px] font-normal text-muted">m</span></></div>
+            <div className="mt-0.5 text-[12.5px] text-muted">{first.current.fab != null ? <>so với phương án đầu tiên ({fmt(first.current.fab)} m)</> : "tính khi có phương án hoàn chỉnh đầu tiên, rồi mỗi lần tìm được cách tốt hơn"}</div></div>
+          <div className="rounded-md border border-line p-3"><div className="h-sec">Phương án đã có</div><div className="mt-0.5 text-[26px] font-semibold leading-tight"><AnimatedNumber value={plans.length} /></div></div>
+        </div>
       </div>
-      {pv && input && pv.placements.length > 0 && (
-        <div className="mb-3" data-testid="preview">
-          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><span className="h-sec">Sơ đồ đang giác (bản tạm, cập nhật theo thời gian)</span>
-            <span className="num text-[13px] text-muted">{Object.entries(pv.counts).filter(([, n]) => n > 0).map(([s, n]) => `${s} x${n}`).join(" · ")} · dài <b className="text-fg">{fmt(pv.length_mm / 1000)} m</b> · hiệu suất sơ đồ này <b className="text-fg">{fmt(pv.efficiency)}%</b></span></div>
-          <MarkerViewer className="h-[clamp(240px,calc(100vh-420px),520px)]" placements={pv.placements} W={input.W} length={pv.length_mm} colorBy="size" labels live compact fitKey={Math.round(pv.length_mm / 200)} />
-        </div>)}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div><div className="h-sec mb-1">Hiệu suất theo thời gian</div><TraceChart trace={st?.trace ?? []} total={Math.min(total, Math.max(elapsed, 10))} /></div>
-        <div><div className="h-sec mb-1">Nhật ký</div><LogList st={st} h="h-[130px]" /></div>
+        <div><div className="h-sec mb-1">Nhật ký</div><LogList st={st} h="h-[150px]" /></div>
       </div>
     </div>
   );
+}
+
+/** Faint outlines of the order's real pieces (smallest size, one set) shown before the first live preview. */
+function PieceGhosts({ input }: { input: NonNullable<ReturnType<typeof useApp>["input"]> }) {
+  const sizes = Object.keys(input.order).filter((k) => input.order[k] > 0);
+  const size = sizes[0]; const ps = input.pieces.filter((q) => q.size === size).slice(0, 24);
+  const cols = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(ps.length * 1.8)))); const rows = Math.ceil(ps.length / cols) || 1;
+  const cw = 100 / cols, ch = 100 / rows;
+  return <svg className="absolute inset-0 h-full w-full text-accent" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden>
+    {ps.map((q, i) => {
+      const b = bbox(q.vertices); const w = b.x1 - b.x0 || 1, h = b.y1 - b.y0 || 1; const k = Math.min(cw * 0.78 / w, ch * 0.78 / h);
+      const ox = (i % cols) * cw + (cw - w * k) / 2, oy = Math.floor(i / cols) * ch + (ch - h * k) / 2;
+      return <polygon key={i} className="ghost-piece" style={{ animationDelay: `${i * 40}ms` }} points={q.vertices.map(([x, y]) => `${(ox + (x - b.x0) * k).toFixed(2)},${(oy + (b.y1 - y) * k).toFixed(2)}`).join(" ")} fill="currentColor" fillOpacity=".07" stroke="currentColor" strokeOpacity=".3" strokeWidth=".35" strokeLinejoin="round" />;
+    })}
+  </svg>;
 }
 
 function Compare({ plans, selectedId, onSelect, edited }: { plans: Plan[]; selectedId: string | null; onSelect: (id: string) => void; edited: Set<string> }) {
@@ -90,7 +135,6 @@ export function PlanTab() {
   void limitErrors;
   return (
     <div className="space-y-4">
-      {!input && !running && !st && <InputSection landing />}
       {input && !st && !running && !planJob.error && <OrderPreview />}
       {planJob.error && <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert"><b>Lỗi:</b> {planJob.error}</div>}
       {failed && (
@@ -100,7 +144,7 @@ export function PlanTab() {
           {st.status === "infeasible" && <div className="mt-2 text-fg">Gợi ý: nới giới hạn, hoặc đổi chế độ chiều hướng.{typed.length > 0 && <span className="no-print mt-2 flex flex-wrap gap-2">{typed.map((k) => <button key={k} className="btn btn-sm" onClick={() => rerunWithLimit(k, null)}>Để phần mềm đề xuất {LABEL[k]} rồi tính lại</button>)}</span>}</div>}
         </div>)}
       {running && st?.status === "queued" && <div className="card p-3 text-[14px]" role="status" data-testid="queued"><Loader2 size={15} className="mr-2 inline animate-spin text-accent" />Đang xếp hàng{st.ahead != null ? `, còn ${st.ahead} lượt tính trước` : ""}. Máy chủ tính lần lượt từng yêu cầu; bấm Dừng để hủy.<button className="btn btn-danger btn-sm ml-3" onClick={() => planJob.stop()}>Hủy</button></div>}
-      {running && st?.status !== "queued" && <RunPanel st={st} stopping={planJob.stopping} onStop={() => planJob.stop()} total={settings.timeBudget * 60} plansSoFar={plans.length} />}
+      {running && st?.status !== "queued" && <RunPanel st={st} stopping={planJob.stopping} onStop={() => planJob.stop()} total={settings.timeBudget * 60} plans={plans} />}
       {done && !failed && st && (
         <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted" data-testid="run-panel">
           {sel && <Present plan={sel} />}
@@ -121,7 +165,7 @@ export function PlanTab() {
           </details>
         </div>)}
       {!running && <ScenarioTable />}
-      {sel && !running && <PlanDetail plan={sel} key={sel.id} />}
+      {sel && !running && <div key={sel.id} className="nep-fade"><PlanDetail plan={sel} /></div>}
     </div>
   );
 }
