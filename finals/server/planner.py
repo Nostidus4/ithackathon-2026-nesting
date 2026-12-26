@@ -14,6 +14,7 @@ import itertools, json, math, os, random, threading, time
 from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
+from .prior import Prior
 from .core import MarkerRun, Order, build_items, max_overlap, rot, to_placements
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
@@ -41,10 +42,12 @@ class Column:
 
 class Model:
     """Bayesian linear regression of marker utilisation on size-mix features."""
-    def __init__(self, ns):
-        d = ns + 3
+    def __init__(self, ns, base=None):
+        """base(ns, spp) -> expected utilities from the pretrained prior (server/prior.py); the regression then learns the residual."""
+        d = ns + 3; self.base = base
         self.P = np.diag([1 / .1**2] + [1 / .15**2] + [1 / .03**2] * ns + [1 / .02**2]); self.b = np.zeros(d)
         self.b[0] = .86 / .1**2; self.noise = .012
+        if base: self.P[0, 0] = 1 / .03**2; self.b[0] = 0.0
 
     @staticmethod
     def x(n, sec_per_piece):
@@ -52,11 +55,12 @@ class Model:
         return np.array([1.0, 1 / k**2] + [v / k - 1 / len(n) for v in n] + [math.log(max(sec_per_piece, .01) / .3)])
 
     def add(self, n, spp, u):
+        if self.base: u -= float(self.base([n], spp)[0])
         x = self.x(n, spp); self.P += np.outer(x, x) / self.noise**2; self.b += x * u / self.noise**2
 
     def sample(self, ns, spp, rng, noise):
         C = np.linalg.inv(self.P); th = rng.multivariate_normal(C @ self.b, C)
-        return np.array([self.x(n, spp) for n in ns]) @ th + rng.normal(0, noise, len(ns))
+        return np.array([self.x(n, spp) for n in ns]) @ th + rng.normal(0, noise, len(ns)) + (self.base(ns, spp) if self.base else 0.0)
 
 
 def edge_profile(polys, W, side, step=4.0):
@@ -84,7 +88,8 @@ class Planner:
         self.A = np.array([o.kit_area[s] for s in self.S]); self.pc = np.array([sum(int(p["quantity"]) for p in o.by_size[s]) for s in self.S])
         self.total_area = float(self.A @ self.q)
         self.rng = np.random.default_rng(seed); self.r = random.Random(seed)
-        self.cols: dict[tuple, Column] = {}; self.model = Model(len(self.S))
+        self.cols: dict[tuple, Column] = {}
+        pr = None if os.environ.get("NO_PRIOR") else Prior.load(); self.model = Model(len(self.S), pr.for_order(o, mode) if pr else None)
         self.running: dict[int, tuple] = {}; self.lock = threading.RLock(); self.cv = threading.Condition(self.lock)
         self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.jobs = 0; self.best_u = 0.0
         self.merged: dict[tuple, int] = {}; self.last_err = ""; self.stats = {"fresh": 0, "merge": 0, "cont": 0}

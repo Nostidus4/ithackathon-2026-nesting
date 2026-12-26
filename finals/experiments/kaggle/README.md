@@ -1,4 +1,7 @@
-# Kaggle runner (CPU only)
+**Rule (user, 26 Dec): only work that needs a GPU may run on Kaggle. No CPU work there (nesting, data generation, benchmarks): run it locally under `experiments/with_lock.py`.**
+`kr.py run` and `kr.py build` refuse unless `--gpu` is given (it turns the GPU on in the kernel metadata). Do not pass `--gpu` for CPU work.
+
+# Kaggle runner (GPU jobs only, see rule)
 
 Runs commands from a **committed git ref** of this repo on Kaggle and brings the outputs back. One account, private datasets and kernels,
 no GPU (the Rust engine is CPU-only). Needs `~/.kaggle/accounts/acc1/access_token` (or `KAGGLE_TOKEN_FILE`); the token is only passed to the
