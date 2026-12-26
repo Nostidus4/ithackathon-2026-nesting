@@ -15,7 +15,8 @@ const wrap = async <T,>(p: Promise<Response>): Promise<T> => {
   }
 };
 export const api = {
-  samples: () => wrap<SampleInfo[]>(fetch("/api/samples")),
+  // index.html starts this request before any script runs (window.__samples); use it once, then fetch normally
+  samples: () => { const w = window as unknown as { __samples?: Promise<Response> }; const early = w.__samples; w.__samples = undefined; return wrap<SampleInfo[]>(early ?? fetch("/api/samples")); },
   sample: (name: string) => wrap<Input>(fetch("/api/samples/" + encodeURIComponent(name))),
   validate: (b: { input: Input; result: ResultFile; mode: Mode; limits: Limits; piece_rot?: PieceRot[] }) => wrap<Validation>(post("/api/validate", b)),
   startJob: (b: JobRequest) => wrap<{ job_id: string }>(post("/api/jobs", b)),

@@ -9,7 +9,8 @@ import { bbox, bboxCenter, conflictsFromPairs, outsideSet, overlapPairs, rot180,
 import { markerLength, setStatus, withMarker } from "../metrics";
 import { area } from "../geometry";
 import { MarkerViewer } from "./MarkerViewer";
-import { AnimatedNumber, Badge, Modal, Seg, fmt } from "./ui";
+import { AnimatedNumber, Badge, Modal, Seg, fmt, useToast } from "./ui";
+import { dbApi } from "../dbApi";
 import { useJob } from "../jobs";
 
 interface Item { uid: number; p: Placement; locked: boolean }
@@ -29,6 +30,8 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
   const [labels, setLabels] = useState(true); const [whole, setWhole] = useState(settings.mode === "per_set"); const [snap, setSnap] = useState(true);
   const [drag, setDrag] = useState<{ off: [number, number]; pairs: [number, number][]; out: Set<number> } | null>(null);
   const dragBase = useRef<{ pairs: [number, number][] } | null>(null);
+  const toast = useToast(); const [vName, setVName] = useState(""); const [vNote, setVNote] = useState("");
+  const { planJob } = useApp();
   const renest = useJob(); const [msg, setMsg] = useState<string | null>(null);
   const uidNext = useRef(marker.placements.length + 1000);
   const dirty = hi > 0;
@@ -147,6 +150,13 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
   const save = () => {
     const np = withMarker(plan, markerIdx, pls.map((p) => ({ ...p })), input!);
     setEdit(plan.id, np); onClose(); void revalidate(np);
+    // also keep it on the server as a version of this plan (the server validates it on its own); the local edit stays either way
+    const jobId = planJob.state?.status === "done" ? planJob.state.job_id : null;
+    if (jobId) {
+      dbApi.saveVersion(jobId, plan.id, { markers: [{ marker_id: marker.marker_id, placements: pls.map((p) => ({ ...p, marker_id: marker.marker_id })) }], name: vName.trim() || undefined, note: vNote.trim() || undefined })
+        .then((v) => { window.dispatchEvent(new CustomEvent("versions:changed")); toast(v.validation.ok ? `Đã lưu bản ${v.id}, máy chủ kiểm tra: hợp lệ.` : `Đã lưu bản ${v.id} nhưng máy chủ báo ${v.validation.errors.length} lỗi, bản này chưa hợp lệ.`, v.validation.ok ? "good" : "bad"); })
+        .catch((e) => toast("Chưa lưu được lên máy chủ: " + (e as Error).message + ". Bản chỉnh vẫn còn trong trình duyệt.", "bad"));
+    }
   };
   const cancel = () => { if (dirty && !confirm("Bỏ các chỉnh sửa chưa lưu?")) return; onClose(); };
 
@@ -279,6 +289,12 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
             {selItems.length === 0 ? <div className="text-muted">Bấm vào chi tiết để chọn. Shift + bấm để chọn thêm. Kéo để di chuyển.</div> : one ? (
               <div>{one.p.piece_id} <span className="text-muted">cỡ {one.p.size}, bộ {one.p.set_id}, góc {one.p.rotation ?? 0}°</span> {one.locked && <Badge kind="neutral">đã khóa</Badge>}</div>
             ) : <div>{selItems.length} chi tiết</div>}
+          </div>
+          <div>
+            <div className="h-sec mb-1">Lưu thành bản riêng</div>
+            <input className="field mb-1" value={vName} onChange={(e) => setVName(e.target.value)} maxLength={60} placeholder="Tên bản lưu (không bắt buộc)" aria-label="Tên bản lưu" data-testid="version-name" />
+            <input className="field" value={vNote} onChange={(e) => setVNote(e.target.value)} maxLength={200} placeholder="Ghi chú, ví dụ: dời tay 3 chi tiết" aria-label="Ghi chú bản lưu" data-testid="version-note" />
+            <div className="mt-0.5 text-[11.5px] text-muted">Khi bấm Lưu, bản này cũng được lưu lên máy chủ và kiểm tra độc lập.</div>
           </div>
           <div data-testid="history">
             <div className="h-sec mb-1 flex items-center gap-1"><History size={13} />Lịch sử chỉnh sửa</div>

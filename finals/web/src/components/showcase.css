@@ -239,3 +239,8 @@
 @media(prefers-reduced-motion:reduce) {.think-dots i {animation:none;opacity:.7}}
 .ratio-form .counts {min-height:84px}
 @media(prefers-reduced-motion:reduce) {.nep-rise {animation:none}}
+
+/* history drawer: undo countdown line */
+.undo-bar {position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--accent);transform-origin:left;animation:undoBar linear forwards}
+@keyframes undoBar {from {transform:scaleX(1)} to {transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce) {.undo-bar {animation:none;transform:scaleX(.5)}}
