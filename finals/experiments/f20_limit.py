@@ -236,11 +236,41 @@ def staged(I, seed, T, share):
             out.append([k, float(a), rng.uniform(.01 - lo[0], w - hi[0] - .01), rng.uniform(.01 - lo[1], I["W"] - hi[1] - .01)])
     return {"strip_width": w, "items": out}
 
+def filled(I, seed, T, share):
+    """like staged(), but the small pieces go into gaps where they really fit, largest first; the others stand in columns behind the marker, so the start has no overlap"""
+    its = I["items"]; tot = tot_area(I); small, s = [], 0.0; rng = random.Random(seed)
+    for k in sorted(range(len(its)), key=lambda k: area(its[k]["vertices"])):
+        s += area(its[k]["vertices"]) * its[k]["count"]
+        if s > share / 100 * tot: break
+        small.append(k)
+    keep = [k for k in range(len(its)) if k not in small]; b = MarkerRun(SimpleNamespace(W=I["W"]), [items_of(I)[k] for k in keep], .7 * T, 1000 + seed, 1, .5).run()
+    out = [[keep[int(i)], float(round(d)), x, y] for i, d, x, y in b[1]]; P = polish._polys(items_of(I), out); L = max(p.bounds[2] for p in P)
+    gap = box(0, 0, L, I["W"]).difference(unary_union([p.buffer(.3) for p in P])); rest = []
+    for k in sorted(small, key=lambda k: -area(its[k]["vertices"])):
+        c = [shape(str(k), its[k]["vertices"], False)]
+        for _ in range(its[k]["count"]):
+            r = None
+            for q in sorted(polys(gap), key=lambda q: q.area):
+                r = pieces_in(q, c, rng)
+                if r: out.append([k, float(r[2][0]), r[2][1], r[2][2]]); gap = gap.difference(r[1].buffer(.3)); break
+            if not r: rest.append(k)
+    x, y, w = L + .5, .1, 0.0                                       # columns behind the marker
+    for k in rest:
+        v = np.array(its[k]["vertices"]); lo, hi = v.min(0), v.max(0); h = hi[1] - lo[1]
+        if y + h > I["W"] - .1: x += w + .5; y = .1; w = 0.0
+        out.append([k, 0.0, x - lo[0], y - lo[1]]); y += h + .5; w = max(w, hi[0] - lo[0])
+    return {"strip_width": max(L, x + w if rest else L) + .1, "items": out}, len(rest), sum(its[k]["count"] for k in small)
+
 def solve(I, seed, T, mode, slack=1.02):
-    t0 = time.time(); warm = staged(I, seed, T, float(mode[6:])) if mode.startswith("staged") else start(I, mode, seed, slack); J = {k: v for k, v in I.items() if k not in ("planted", "L_known")}; its = items_of(J)
+    two = mode.startswith(("staged", "fill")); note = None
+    if mode.startswith("fill"): t0 = time.time(); warm, *note = filled(I, seed, T, float(mode[4:])); return finish(I, seed, T, mode, warm, t0, two, note)
+    return finish(I, seed, T, mode, None, time.time(), two, note, slack)
+
+def finish(I, seed, T, mode, warm, t0, two, note, slack=1.02):
+    warm = warm or (staged(I, seed, T, float(mode[6:])) if mode.startswith("staged") else start(I, mode, seed, slack)); J = {k: v for k, v in I.items() if k not in ("planted", "L_known")}; its = items_of(J)
     rec = {"key": I["key"], "name": I["name"], "seed": seed, "T": T, "start": mode, "W": I["W"], "n_pieces": sum(i["count"] for i in I["items"]), "area": tot_area(I), "area_orig": I.get("area_orig"),
-           "L_known": I.get("L_known"), "util_known": I.get("util"), "fill": I.get("fill")}
-    r = MarkerRun(SimpleNamespace(W=I["W"]), its, .3 * T if mode.startswith("staged") else T, 1000 + seed, 1, .5, warm); b = r.run()
+           "L_known": I.get("L_known"), "util_known": I.get("util"), "left_over": note,  "fill": I.get("fill")}
+    r = MarkerRun(SimpleNamespace(W=I["W"]), its, .3 * T if two else T, 1000 + seed, 1, .5, warm); b = r.run()
     if not b: return dict(rec, error=r.err[-300:])
     x0 = min(p.bounds[0] for p in polish._polys(its, b[1])); pl = [(int(i), float(round(d)), x - x0, y) for i, d, x, y in b[1]]; Le, ov, out = check(J, pl)
     pl2, L2, _ = polish.slp(its, pl, I["W"], 30); L2, ov2, out2 = check(J, pl2)
