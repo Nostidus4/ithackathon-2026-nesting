@@ -224,7 +224,7 @@ class Planner:
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None; self.ptab = None
-        self.can_swap = mode != "per_set" and not self.prot and len(self.S) > 1 and swap.same_kit(o); self.swapped: dict[tuple, int] = {}; self.near: dict[tuple, list] = {}
+        self.can_swap = mode != "per_set" and not self.prot and len(self.S) > 1 and swap.same_kit(o); self.swapped: dict[tuple, int] = {}; self.swap_seen = [0.0, 0]; self.near: dict[tuple, list] = {}
         self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.belief = {k: Gain(*CFG[k + "_gain"], GAIN_WEIGHT) for k in ("merge", "cont")}; self.law = {}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
@@ -371,7 +371,7 @@ class Planner:
                     if n in us and us[n].L < base: gain -= .001
                     if base * (1 - gain) <= Lm: ns.append(n); L.append(base * (1 - gain)); kind.append(("merge", (a, b)))
             if f > CFG["swap_from"] and self.can_swap and us:
-                Lm = self.lim["max_length"] or math.inf; best = {}; lo, per, sd = CFG["swap_loss"]
+                Lm = self.lim["max_length"] or math.inf; best = {}; lo, per, sd = CFG["swap_loss"]; lo = (3 * lo + self.swap_seen[0]) / (3 + self.swap_seen[1])      # learned: some orders lose much (a column of three legs no longer fits the width)
                 for a in dict.fromkeys(pool):
                     ua = self.util(a, us[a].L)
                     for m, h in self.neighbours(a):
@@ -482,6 +482,9 @@ class Planner:
             if bw: fl = run.flips                            # the split was chosen from the free layout
             if pw and not run.used: self.stats["pair_plain"] = self.stats.get("pair_plain", 0) + 1       # no pair fitted, or the step failed: the plain job ran
             if kd == "swap" and not run.used: self.stats["swap_plain"] = self.stats.get("swap_plain", 0) + 1
+            if kd == "swap" and not run.stopped:
+                h = sum(abs(a - b) for a, b in zip(n, warm[0])) // 2; loss = 1 - self.util(n, res[0]) / self.util(warm[0], warm[2]) if res and run.used else .05
+                with self.lock: self.swap_seen[0] += min(.05, loss) - CFG["swap_loss"][1] * h; self.swap_seen[1] += 1; self.stats["swap_loss"] = round(self.swap_seen[0] / self.swap_seen[1], 4)
             ok = bool(res) and self.accept(n, fl, res[1])
             if not res and run.err and not run.stopped: self.diagnose(n)
             g = self.realised(n, fl, res, ok, expect[0]) if CFG["learn_gain"] == 2 and expect and not self.stop_flag else None        # exact geometry, so outside the lock
