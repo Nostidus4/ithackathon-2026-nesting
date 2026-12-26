@@ -14,7 +14,7 @@ import itertools, json, math, os, random, threading, time
 from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
-from .core import MarkerRun, Order, build_items, max_overlap, rot, to_placements
+from .core import MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
@@ -24,6 +24,9 @@ DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not chang
 
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
 CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16,
+       # per_set only: probability that a fresh marker borrows the free solution (0 = off), share of the job time spent on the free
+       # nesting, and slack on the strip length when the turned layout is repaired
+       "ps_borrow": 0.0, "ps_share": .5, "ps_slack": .01,
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -75,6 +78,72 @@ def edge_profile(polys, W, side, step=4.0):
                 xs = np.maximum(side * a, side * b)
             out[i0:i1 + 1] = np.maximum(out[i0:i1 + 1], xs)
     return out
+
+
+def borrow_flips(o, S, n, placed):
+    """Free-mode layout of the mix n -> per size, the number of turned sets f that leaves the least piece area to turn over:
+    cost(f) = sum over piece types of area * |copies at 180 deg - f * copies per set|. Ties go to the more balanced split."""
+    k = {}
+    for i, deg, *_ in placed:
+        if int(round(deg)) % 360 == 180: k[int(i)] = k.get(int(i), 0) + 1
+    free = build_items(o, dict(zip(S, n)), "free"); out = []
+    for s, v in zip(S, n):
+        ps = [(area(it.piece["vertices"]), int(it.piece["quantity"]), k.get(i, 0)) for i, it in enumerate(free) if it.size == s]
+        out.append(min(range(v + 1), key=lambda f: (sum(a * abs(c - f * q) for a, q, c in ps), abs(2 * f - v), f)))
+    return tuple(out)
+
+
+def borrow_warm(o, S, n, flips, placed):
+    """The free-mode layout `placed` of the mix n, re-expressed with the items of build_items(n, per_set, flips): every piece keeps its
+    place, and the copies that face the wrong way are turned 180 deg about the centre of their bounding box (same box, so the layout
+    stays inside the cloth; overlaps are left to the engine). Which copies of a piece type are turned is arbitrary: the last ones in
+    the engine's order."""
+    counts = dict(zip(S, n)); free = build_items(o, counts, "free"); new = build_items(o, counts, "per_set", dict(zip(S, flips)))
+    key = {(id(it.piece), it.angles[0]): i for i, it in enumerate(new)}; by = {}; out = []
+    for i, deg, tx, ty in placed: by.setdefault(int(i), []).append((int(round(deg)) % 360, tx, ty))
+    for j, it in enumerate(free):
+        v = it.piece["vertices"]; q = int(it.piece["quantity"]); c = by.get(j, [])
+        if len(c) != len(it.slots) or any(d not in (0, 180) for d, *_ in c): raise ValueError("borrow: incomplete free layout")
+        cx = min(x for x, _ in v) + max(x for x, _ in v); cy = min(y for _, y in v) + max(y for _, y in v)      # twice the centre
+        want = flips[S.index(it.size)] * q; back = [e for e in c if e[0] == 180]; fwd = [e for e in c if e[0] == 0]
+        while len(back) > want: _, x, y = back.pop(); fwd.append((0, x - cx, y - cy))        # at 180 deg the centre is t - c, at 0 deg t + c
+        while len(back) < want: _, x, y = fwd.pop(); back.append((180, x + cx, y + cy))
+        out += [(key[(id(it.piece), float(d))], float(d), x, y) for d, x, y in fwd + back]
+    return out
+
+
+class Borrow:
+    """One per_set job that borrows the free solution: nest the mix in free mode, choose the split with borrow_flips, then let the engine
+    repair and compress the turned layout with fixed angles. Same interface as MarkerRun (run, stop, err); `flips` is set by run()."""
+
+    def __init__(self, pl, n, seconds, seed):
+        self.pl, self.n, self.T, self.seed = pl, n, seconds, seed
+        self.cur = None; self.stopped = False; self.err = ""; self.flips = (); self.lock = threading.Lock()
+
+    def stage(self, items, seconds, explore_frac, warm=None):
+        run = MarkerRun(self.pl.o, items, seconds, self.seed, 1, explore_frac, warm)
+        with self.lock:
+            if self.stopped: return None
+            self.cur = run
+        res = run.run(); self.err = run.err; return res
+
+    def run(self):
+        try:
+            p = self.pl; t0 = time.time(); counts = dict(zip(p.S, self.n))
+            a = self.stage(build_items(p.o, counts, "free"), self.T * min(.9, max(.1, CFG["ps_share"])), .5)
+            if not a or self.stopped: self.err = self.err or "borrow: no free layout"; return None
+            self.flips = borrow_flips(p.o, p.S, self.n, a[1]); it = borrow_warm(p.o, p.S, self.n, self.flips, a[1])
+            # the engine separates an overlapping warm start itself and widens the strip by 4 % per failed attempt (run_block, presep);
+            # when it cannot, it prints nothing and the job counts as failed
+            warm = {"strip_width": a[0] * (1 + CFG["ps_slack"]) + .05, "items": [(i, d, x + .01, y) for i, d, x, y in it]}
+            return self.stage(build_items(p.o, counts, "per_set", dict(zip(p.S, self.flips))), max(.5, self.T - (time.time() - t0)), .4, warm)
+        except Exception as e:                               # a failed borrow is a failed job, never a dead worker
+            self.err = repr(e); return None
+
+    def stop(self):
+        with self.lock:
+            self.stopped = True
+            if self.cur: self.cur.stop()
 
 
 class Planner:
@@ -259,15 +328,20 @@ class Planner:
                 T = min(T, max(1.0, self.left() - .3))
                 if self.left() - T < 4: T = max(1.0, self.left() - .3)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1
-                run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm); self.running[jid] = (run, n)
+                bw = kd == "fresh" and self.mode == "per_set" and CFG["ps_borrow"] > 0 and self.r.random() < CFG["ps_borrow"]
+                if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
+                else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
+                self.running[jid] = (run, n)
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
             try: res = run.run()
             finally: kill.cancel()
+            if bw: fl = run.flips                            # the split was chosen from the free layout
             ok = bool(res) and self.accept(n, fl, res[1])
             with self.lock:
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
                 if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))
                 elif kd == "fresh": self.last_err = run.err or "no layout"
+                if bw and not res: self.stats["borrow_failed"] = self.stats.get("borrow_failed", 0) + 1
             if ok: self.improved(kd, n)
 
     def improved(self, kd, n):
