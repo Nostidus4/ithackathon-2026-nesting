@@ -1,22 +1,23 @@
-"""Keep improving the free records marker by marker (issue F35).
+"""Keep improving the saved records marker by marker (issue #109).
 
-  python experiments/refine.py run OUT.jsonl MINUTES SEED [ORDER,ORDER,...]     # any machine; every shorter marker is one line in OUT
+  python experiments/refine.py run OUT.jsonl MINUTES SEED [--orders A,B] [--mode free|per_set] [--fresh .25] [--turn 225]     # any machine; every shorter marker is one line in OUT
   python experiments/refine.py merge FILE.jsonl ...                              # exact cover again, validate, a record is replaced only if better
 
 A shortened marker (polish.slp) has touching pieces, which the engine takes for overlaps: it then starts 4 % longer. `crack` opens a gap of 0.05 mm
 with small linear programs (+0.03 % length) and the engine works on the exact outlines (KAS_SIMPL_TOL), so it goes on from the record itself.
-Turns: 3 of 4 go on from the best layout of a marker, 1 of 4 searches the same marker from nothing and continues when it comes within NEAR.
+A turn goes on from the best layout of a marker, or (share --fresh) searches the same marker from nothing with 8 threads for 3 x --turn seconds and
+continues when it comes within NEAR. Going on is nearly used up after one or two turns per marker; after that only new arrangements help.
 Markers are drawn with probability ~ fabric they use: in most orders one to three markers hold over 80 % of it.
 """
-import glob, gzip, json, os, random, sys, time
+import argparse, glob, gzip, json, os, random, sys, time
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, shapely
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
-from record import OUT, efficiency, frame, load, result, save
+from record import OUT, OUT_PS, efficiency, frame, load, result, save, splits
 from server.core import MarkerRun
-from server.planner import Column, Planner
+from server.planner import Column, Planner, borrow_warm
 from server.polish import _check, _constraints, _length, _polys, slp
 from server.validate import validate
 EXACT = "0.00001"; GAP = .05; THREADS = 4; TURN = 225.; NEAR = 1.01
@@ -41,64 +42,78 @@ def crack(items, placed, W, g=GAP, rounds=4, tr=2.0):
     return [tuple(p) for p in P], _length(polys)
 
 
-def _warm(p, n, placed, L):
-    k = Column(n); k.L = L; k.placed = [tuple(x) for x in placed]; k.flips = (); return {"strip_width": L + .05, "items": p.shifted(k)}
+def _warm(p, n, f, placed, L):
+    k = Column(n); k.L = L; k.placed = [tuple(x) for x in placed]; k.flips = f; return {"strip_width": L + .05, "items": p.shifted(k)}
 
 
-def further(o, p, n, placed, seconds, seed, explore):
+def further(o, p, n, f, placed, seconds, seed, explore):
     """Go on from a finished layout. Returns (length, placed) after shortening, or None."""
-    it = p.items(n, ()); z = crack(it, placed, o.W); r = z and MarkerRun(o, it, seconds, seed, THREADS, explore, _warm(p, n, *z)).run()
+    it = p.items(n, f); z = crack(it, placed, o.W); r = z and MarkerRun(o, it, seconds, seed, THREADS, explore, _warm(p, n, f, *z)).run()
     if not r: return None
     q = slp(it, r[1], o.W, 15); return q[1], q[0]
 
 
-def fresh(o, p, n, seconds, seed):
-    """THREADS searches from nothing with one thread each, then the shortest one with all threads."""
-    it = p.items(n, ())
-    with ThreadPoolExecutor(THREADS) as x: R = [r for r in x.map(lambda i: MarkerRun(o, it, .65 * seconds, 1000 * seed + i, 1, .4).run(), range(THREADS)) if r]
-    if not R: return None
-    b = min(R, key=lambda r: r[0]); r = MarkerRun(o, it, .35 * seconds, seed, THREADS, .2, _warm(p, n, b[1], b[0])).run() or b; q = slp(it, r[1], o.W, 15); return q[1], q[0]
+def fresh(o, p, n, f, seconds, seed):
+    """8 searches from nothing with one thread each, then the best two with 4 threads each; the time is split 1.8 : 1.2."""
+    it = p.items(n, f)
+    with ThreadPoolExecutor(8) as x: R = sorted((r for r in x.map(lambda i: MarkerRun(o, it, .6 * seconds, 1000 * seed + i, 1, .4).run(), range(8)) if r), key=lambda r: r[0])
+    with ThreadPoolExecutor(2) as x: R = [r for r in x.map(lambda t: MarkerRun(o, it, .4 * seconds, 1000 * seed + 50 + t[0], 4, .2, _warm(p, n, f, t[1][1], t[1][0])).run() or t[1], enumerate(R[:2]))]
+    return min((slp(it, r[1], o.W, 15)[1::-1] for r in R), key=lambda q: q[0], default=None)
 
 
-def run(out, minutes, seed, names=None):
+def stored(o, res, mode):
+    """Exam result -> {mix: (length, layers, flips, placed)} in the engine frame of `mode`."""
+    out = {}
+    for n, c in frame(o, res).items():
+        f = splits(o, n, c["placed"], 1)[0] if mode == "per_set" else (); out[n] = (c["L"], c["v"], f, borrow_warm(o, o.sizes, n, f, c["placed"]) if f else c["placed"])
+    return out
+
+
+def run(out, minutes, seed, names=None, mode="free", share=.25, turn_s=225.):
     os.environ["KAS_SIMPL_TOL"] = EXACT; end = time.time() + 60 * minutes; rng = random.Random(seed); jobs = {}; turn = 0
-    for g in sorted(glob.glob(os.path.join(OUT, "*.json.gz"))):
+    for g in sorted(glob.glob(os.path.join(OUT if mode == "free" else OUT_PS, "*.json.gz"))):
         name = os.path.basename(g)[:-8]
         if names and name not in names: continue
-        raw, o = load(name); p = Planner(o, "free", {}, budget=60); fr = frame(o, json.loads(gzip.open(g).read())); F = sum(c["L"] * c["v"] for c in fr.values())
-        for n, c in fr.items():
-            if c["L"] * c["v"] > .03 * F: jobs[name, n] = dict(o=o, p=p, w=c["L"] * c["v"] / F, rec=c["L"], best=(c["L"], c["placed"]))
-    while time.time() + TURN + 60 < end:
-        turn += 1; (name, n), j = rng.choices(list(jobs.items()), [j["w"] for j in jobs.values()])[0]; o, p = j["o"], j["p"]; new = rng.random() < .25; sd = 100000 * seed + turn
+        raw, o = load(name); p = Planner(o, mode, {}, budget=60); fr = stored(o, json.loads(gzip.open(g).read()), mode); F = sum(c[0] * c[1] for c in fr.values())
+        for n, (L, v, f, placed) in fr.items():
+            if L * v > .03 * F and not (share == 1 and len(o.sizes) == 1): jobs[name, n] = dict(o=o, p=p, f=f, w=L * v / F, rec=L, best=(L, placed))
+    while True:
+        turn += 1; (name, n), j = rng.choices(list(jobs.items()), [j["w"] for j in jobs.values()])[0]; o, p, f = j["o"], j["p"], j["f"]; new = rng.random() < share; sd = 100000 * seed + turn
+        if time.time() + turn_s * (4 if new else 1) + 90 > end: break
         try:
-            r = fresh(o, p, n, 2 * TURN, sd) if new else further(o, p, n, j["best"][1], TURN, sd, rng.choice((.1, .2, .4)))
-            if new and r and j["best"][0] < r[0] < NEAR * j["best"][0]: r = min(r, further(o, p, n, r[1], TURN, sd, .2) or r, key=lambda t: t[0])
+            r = fresh(o, p, n, f, 3 * turn_s, sd) if new else further(o, p, n, f, j["best"][1], turn_s, sd, rng.choice((.1, .2, .4))); first = r and r[0]
+            if new and r and r[0] < NEAR * j["best"][0]: r = min(r, further(o, p, n, f, r[1], turn_s, sd, .2) or r, key=lambda t: t[0])
         except Exception as e:                               # one bad turn must not end a run of hours
             print(name, n, "failed:", repr(e)[:200], flush=True); continue
-        ok = bool(r) and r[0] < j["best"][0] - 1e-3 and max(_check(_polys(p.items(n, ()), r[1]), o.W)) <= .006
-        print(time.strftime("%H:%M"), name, n, "fresh" if new else "further", f"{100 * (r[0] / j['rec'] - 1):+.3f} % of the record" if r else None, "*" if ok else "", flush=True)
+        ok = bool(r) and r[0] < j["best"][0] - 1e-3 and max(_check(_polys(p.items(n, f), r[1]), o.W)) <= .006
+        print(time.strftime("%H:%M"), name, n, "fresh" if new else "further", f"{100 * (first / j['rec'] - 1):+.3f} {100 * (r[0] / j['rec'] - 1):+.3f} % of the record" if r else None, "*" if ok else "", flush=True)
         if ok:
             j["best"] = r
-            with open(out, "a") as f: f.write(json.dumps(dict(dataset=name, n=n, rec=j["rec"], L=r[0], fresh=new, seed=seed, turn=turn, placed=r[1])) + "\n")
+            with open(out, "a") as h: h.write(json.dumps(dict(dataset=name, mode=mode, n=n, flips=f, rec=j["rec"], L=r[0], fresh=new, seed=seed, turn=turn, placed=r[1])) + "\n")
 
 
 def merge(files):
-    new = {}; A = F0 = F1 = 0; e0 = []; e1 = []
+    new = {}
     for f in files:
-        for r in map(json.loads, open(f)): new.setdefault(r["dataset"], []).append(r)
-    for g in sorted(glob.glob(os.path.join(OUT, "*.json.gz"))):
-        name = os.path.basename(g)[:-8]; raw, o = load(name); old = json.loads(gzip.open(g).read()); a, b0 = efficiency(o, old); b = b0
-        if name in new:
-            p = Planner(o, "free", {}, budget=60)
-            for n, c in frame(o, old).items(): p.accept(n, (), c["placed"])
-            for r in new[name]: p.accept(tuple(r["n"]), (), [tuple(x) for x in r["placed"]])
-            res = result(p, p.ilp(p.usable())); b1 = efficiency(o, res)[1]
-            if not validate(raw, res, "free", {})["ok"]: print(name, "INVALID, the old record stays")
-            elif b1 < b0 - 1e-3: save(name, res); b = b1
-        A += a; F0 += b0; F1 += b; e0.append(100 * a / b0); e1.append(100 * a / b); print(f"{name:20s} {e0[-1]:.2f} -> {e1[-1]:.2f}  {e1[-1] - e0[-1]:+.2f}", flush=True)
-    print(f"{'pooled':20s} {100 * A / F0:.2f} -> {100 * A / F1:.2f}\n{'plain mean':20s} {sum(e0) / len(e0):.2f} -> {sum(e1) / len(e1):.2f}")
+        for r in map(json.loads, open(f)): new.setdefault((r.get("mode", "free"), r["dataset"]), []).append(r)
+    for mode, folder in (("free", OUT), ("per_set", OUT_PS)):
+        if not any(m == mode for m, _ in new): continue
+        A = F0 = F1 = 0; e0 = []; e1 = []; print(mode)
+        for g in sorted(glob.glob(os.path.join(folder, "*.json.gz"))):
+            name = os.path.basename(g)[:-8]; raw, o = load(name); old = json.loads(gzip.open(g).read()); a, b0 = efficiency(o, old); b = b0
+            if (mode, name) in new:
+                p = Planner(o, mode, {}, budget=60)
+                for n, (L, v, f, placed) in stored(o, old, mode).items(): p.accept(n, f, placed)
+                for r in new[mode, name]: p.accept(tuple(r["n"]), tuple(r.get("flips", ())), [tuple(x) for x in r["placed"]])
+                res = result(p, p.ilp(p.usable())); b1 = efficiency(o, res)[1]
+                if not validate(raw, res, mode, {})["ok"]: print(name, "INVALID, the old record stays")
+                elif b1 < b0 - 1e-3: save(name, res, folder); b = b1
+            A += a; F0 += b0; F1 += b; e0.append(100 * a / b0); e1.append(100 * a / b); print(f"{name:20s} {e0[-1]:.2f} -> {e1[-1]:.2f}  {e1[-1] - e0[-1]:+.2f}", flush=True)
+        print(f"{'pooled':20s} {100 * A / F0:.2f} -> {100 * A / F1:.2f}\n{'plain mean':20s} {sum(e0) / len(e0):.2f} -> {sum(e1) / len(e1):.2f}")
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "run": run(sys.argv[2], float(sys.argv[3]), int(sys.argv[4]), sys.argv[5].split(",") if len(sys.argv) > 5 else None)
-    else: merge(sys.argv[2:])
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); s = a.add_subparsers(dest="cmd", required=True); m = s.add_parser("merge"); m.add_argument("files", nargs="+")
+    q = s.add_parser("run"); q.add_argument("out"); q.add_argument("minutes", type=float); q.add_argument("seed", type=int); q.add_argument("--orders"); q.add_argument("--mode", default="free", choices=("free", "per_set")); q.add_argument("--fresh", type=float, default=.25); q.add_argument("--turn", type=float, default=225.); a = a.parse_args()
+    if a.cmd == "merge": merge(a.files)
+    else: run(a.out, a.minutes, a.seed, a.orders and a.orders.split(","), a.mode, a.fresh, a.turn)
