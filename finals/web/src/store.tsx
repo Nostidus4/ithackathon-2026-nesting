@@ -8,9 +8,10 @@ import { toResultFile } from "./metrics";
 export const DEFAULT_SETTINGS: Settings = {
   mode: "free", pieceRot: {},
   limits: { max_layers: { auto: true, value: "" }, max_sets: { auto: true, value: "" }, max_length: { auto: true, value: "" } },
-  timeBudget: 3,
+  timeBudget: 10,  // minutes; the "10 minutes" choice is sent as MAX_BUDGET_S so that search, tail and saving end below the 10 minute limit
 };
 
+export const MAX_BUDGET_S = 570;   // same as CUTPLAN_MAX_BUDGET_S in server/settings.py
 const KEY = "cutplan.session.v1";
 interface Saved { input: Input | null; inputName: string; settings: Settings; planJob: string | null; ratioJob: string | null }
 function loadSaved(): Saved | null { try { const t = sessionStorage.getItem(KEY); return t ? (JSON.parse(t) as Saved) : null; } catch { return null; } }
@@ -82,7 +83,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const buildRequest: Ctx["buildRequest"] = useCallback((kind, extra) => {
     if (!input || Object.keys(parsed.errs).length) return null;
-    const req: JobRequest = { kind, input, name: inputName || "input", mode: settings.mode, limits: parsed.out, time_budget_s: extra?.time_budget_s ?? settings.timeBudget * 60 };
+    const req: JobRequest = { kind, input, name: inputName || "input", mode: settings.mode, limits: parsed.out, time_budget_s: extra?.time_budget_s ?? Math.min(settings.timeBudget * 60, MAX_BUDGET_S) };
     const pr = pieceRotList(); if (settings.mode === "free" && pr.length) req.piece_rot = pr;
     if (kind === "marker") req.counts = extra?.counts ?? null;
     if (kind === "renest") { req.placements = extra?.placements; req.locked = extra?.locked ?? []; }

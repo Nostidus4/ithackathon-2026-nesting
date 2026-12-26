@@ -15,7 +15,7 @@ MAX_PLANS = 3
 def finishing_time(budget: float) -> float:
     """Seconds kept free after the search for picking layers, the last shortening and writing the plans: 13-15 s were needed at 300 s, and
     the whole job has to end inside the budget."""
-    return min(17.0, .13 * budget)
+    return min(17.0, .13 * budget + 3.0)        # +3 s: a 30 s run went 1 to 3 s over its budget with .13 * budget alone (F53)
 
 
 def run(job: Job):
