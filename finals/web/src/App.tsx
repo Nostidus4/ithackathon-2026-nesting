@@ -7,6 +7,7 @@ import { RatioTab } from "./components/RatioTab";
 import { CheckTab } from "./components/CheckTab";
 import { Report } from "./components/Report";
 import { AI_NOTE, AiNoteButton } from "./components/AiNote";
+import { Assistant } from "./components/Assistant";
 import { UxProvider } from "./ux";
 import { TeamButton } from "./components/Team";
 
@@ -27,6 +28,7 @@ function Shell() {
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-visible">
           <aside className={clsx("scroll-thin w-full shrink-0 border-b border-line bg-white lg:w-[340px] lg:overflow-y-auto lg:border-b-0 lg:border-r xl:w-[360px]", tab === "check" && "hidden")}>
+            <Assistant />
             <Sidebar />
             <div className="px-4 py-3 text-[11.5px] leading-snug text-muted"><b>Minh bạch AI.</b> {AI_NOTE}</div>
           </aside>

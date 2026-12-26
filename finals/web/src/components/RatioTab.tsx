@@ -20,6 +20,10 @@ export function RatioTab() {
   const [runs, setRuns] = useState<Run[]>([]); const [shown, setShown] = useState<string | null>(null);
   const nextAuto = useRef(true);
   const sizes = useMemo(() => (input ? sizesOf(input).filter((s) => (input.order[s] || 0) > 0) : []), [input]);
+  useEffect(() => {   // "2 bộ S, 3 bộ M" typed to the assistant: fill the boxes (the assistant asks first and only then sends this event)
+    const h = (e: Event) => { const d = (e as CustomEvent<Record<string, number>>).detail || {}; setVals(Object.fromEntries(sizes.map((s) => [s, String(d[s] ?? 0)]))); setAuto(false); };
+    window.addEventListener("assistant:sets", h); return () => window.removeEventListener("assistant:sets", h);
+  }, [sizes]);
   const nums = sizes.map((s) => { const t = (vals[s] ?? "").trim(); const n = t === "" ? 0 : Number(t); return { s, n, bad: t !== "" && (!Number.isInteger(n) || n < 0) }; });
   const total = sum(nums.map((x) => x.n)); const anyBad = nums.some((x) => x.bad);
   const maxSets = !settings.limits.max_sets.auto ? Number(settings.limits.max_sets.value) : null;
