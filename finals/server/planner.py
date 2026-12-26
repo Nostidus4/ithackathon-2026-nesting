@@ -221,7 +221,7 @@ class Planner:
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None; self.ptab = None
-        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.belief = {k: Gain(*CFG[k + "_gain"], GAIN_WEIGHT) for k in ("merge", "cont")}; self.law = {}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
+        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.belief = {k: Gain(*CFG[k + "_gain"], GAIN_WEIGHT) for k in ("merge", "cont")}; self.law = {}; self.expect = None; self.ending = False; self.trace = None; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
@@ -237,6 +237,12 @@ class Planner:
         if not len(ns): return math.inf, {}
         r = linprog(L, A_eq=np.array(ns, float).T, b_eq=self.q, method="highs")
         return (r.fun, {i: float(v) for i, v in enumerate(r.x) if v > 1e-6}) if r.status == 0 else (math.inf, {})
+
+    def duals(self, us):
+        """Value (mm of cloth) of one set of each size under the LP of the owned markers; only for the trace."""
+        if not us: return None
+        r = linprog([c.L for c in us.values()], A_eq=np.array(list(us), float).T, b_eq=self.q, method="highs")
+        return [round(float(v), 3) for v in r.eqlin.marginals] if r.status == 0 else None
 
     def ip(self, ns, L, limit=.4, gap=5e-4):
         """Like lp() but with whole layers; falls back to the LP when the time limit leaves no solution."""
@@ -379,6 +385,7 @@ class Planner:
                     ns.append(n); L.append(Lm_ * (.998 + .004 * c.runs)); kind.append(("cont", None))
         _, sol = (self.ip if f > .4 else self.lp)(ns, L)
         picks = [(i, y * L[i]) for i, y in sol.items() if kind[i][0] != "have"]
+        if self.trace is not None: self.trace.append(("plan", round(self.elapsed(), 2), [(ns[i], kind[i][0], round(y, 3), round(L[i], 1)) for i, y in sol.items()], [(ns[i], round(w, 1)) for i, w in picks], self.duals(us)))
         if not picks:
             n = min(self.cand, key=lambda n: (self.cols[n].runs if n in self.cols else 0) + 3 * busy.count(n) + self.r.random())
             return "fresh", n, self.rand_flips(n), None, self.job_time(n)
@@ -444,12 +451,14 @@ class Planner:
                 elif pw: run = pairs.PairRun(self, n, fl, T, jid * 7919 % 100003, self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]); self.stats["pair"] = self.stats.get("pair", 0) + 1
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
                 self.running[jid] = (run, n)
+                if self.trace is not None: self.trace.append(("start", round(self.elapsed(), 2), jid, kd, n, round(T, 2), self.cols[n].L if n in self.cols else None))
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
             try: res = run.run()
             finally: kill.cancel()
             if bw: fl = run.flips                            # the split was chosen from the free layout
             if pw and not run.used: self.stats["pair_plain"] = self.stats.get("pair_plain", 0) + 1       # no pair fitted, or the step failed: the plain job ran
             ok = bool(res) and self.accept(n, fl, res[1])
+            if self.trace is not None: self.trace.append(("end", round(self.elapsed(), 2), jid, kd, n, ok, self.cols[n].L if n in self.cols else None))
             if not res and run.err and not run.stopped: self.diagnose(n)
             g = self.realised(n, fl, res, ok, expect[0]) if CFG["learn_gain"] == 2 and expect and not self.stop_flag else None        # exact geometry, so outside the lock
             with self.lock:
