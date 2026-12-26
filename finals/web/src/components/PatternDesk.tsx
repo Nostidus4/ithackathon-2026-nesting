@@ -67,7 +67,7 @@ export function PatternDesk() {
           const b = bbox(piece.vertices);
           return <button key={i} aria-pressed={!grid && active === piece} onClick={() => { select(i); setGrid(false); }}>
             <svg viewBox={`${b.x0} ${-b.y1} ${b.x1-b.x0} ${b.y1-b.y0}`} aria-hidden>
-              <polygon transform="scale(1,-1)" points={piece.vertices.join(" ")} fill="currentColor" fillOpacity=".22" stroke="currentColor" vectorEffect="non-scaling-stroke"/>
+              <polygon transform="scale(1,-1)" points={piece.vertices.join(" ")} fill="currentColor" fillOpacity=".13" stroke="currentColor" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
             </svg>
             <b>{piece.id}</b><span>× {piece.quantity}</span>
           </button>;

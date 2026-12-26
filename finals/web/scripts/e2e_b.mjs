@@ -16,11 +16,11 @@ async function pickPiece(avoid = [], clickOpts = {}) {
 }
 const E = (k) => page.evaluate((k) => document.querySelector('[data-testid="editor"]').innerText, k);
 const MODE = process.env.MODE || "free"; const MODE_LABEL = { one_way: "Tất cả 1 chiều", per_set: "Mỗi bộ 1 chiều", free: "Tự do" }[MODE];
-const openEditor = async () => { await page.click('[data-testid="edit-marker"]'); await page.waitForSelector('[data-testid="editor"]'); await sleep(900); };
+const openEditor = async () => { if (!(await page.$('[data-testid="edit-marker"]'))) { await clickText("button,a", "Mở sơ đồ"); await sleep(800); } await page.click('[data-testid="edit-marker"]'); await page.waitForSelector('[data-testid="editor"]'); await sleep(900); };
 const renestDone = () => page.waitForFunction(() => document.querySelector('[data-testid="editor-msg"]') || (!document.body.innerText.includes("Giác lại phần chưa khóa") && !document.querySelector('[data-testid="renest"]')?.disabled), { timeout: 70000 });
 const saveClose = async () => { await page.click('[data-testid="save-edit"]'); await sleep(3000); };
 await boot(0.4);
-await T(`plan 228 ${MODE}`, async () => { await pickSample("228"); await clickText("label", MODE_LABEL); await page.click('[data-testid="run"]'); await finish(); await exportJson(`edit_base_${MODE}`); });
+await T(`plan 228 ${MODE}`, async () => { await pickSample("228"); await clickText("button", MODE_LABEL); await page.click('[data-testid="run"]'); await finish(); await exportJson(`edit_base_${MODE}`); });
 const wholeSet = async (on) => { await page.evaluate((on) => { const l = [...document.querySelectorAll("label")].find((x) => x.textContent.includes("Chọn cả bộ")); const i = l?.querySelector("input"); if (i && i.checked !== on) i.click(); }, on); await sleep(150); };
 const wholeOff = async () => { await page.evaluate(() => { const l = [...document.querySelectorAll("label")].find((x) => x.textContent.includes("Chọn cả bộ")); const i = l?.querySelector("input"); if (i && i.checked) i.click(); }); await sleep(150); };
 await T("delete piece shows missing warning, add back", async () => {

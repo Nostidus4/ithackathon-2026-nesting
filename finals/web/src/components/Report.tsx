@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Printer, X } from "lucide-react";
 import { planLabel } from "../planLabel";
 import { useApp } from "../store";
@@ -15,6 +16,7 @@ const STRIP = 4000;
 
 export function Report() {
   const { input, inputName, plans, selectedId, setReport, settings, edited } = useApp();
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setReport(false); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [setReport]);
   const plan = plans.find((p) => p.id === selectedId); if (!input || !plan) return null;
   const sizes = sizesOf(input).filter((s) => (input.order[s] || 0) > 0); const m = plan.metrics; const src = (s: string) => (s === "user" ? "người dùng nhập" : "phần mềm đề xuất");
   const now = new Date().toLocaleString("vi-VN");
@@ -27,7 +29,7 @@ export function Report() {
   ];
   return (
     <div className="report-overlay fixed inset-0 z-[60] overflow-auto bg-[#d5d9dd] p-4" data-testid="report">
-      <div className="report-toolbar mx-auto mb-3 flex max-w-[210mm] items-center justify-between rounded bg-white px-3 py-2 shadow">
+      <div className="report-toolbar mx-auto mb-3 flex max-w-[210mm] items-center justify-between rounded-lg bg-white px-3 py-2 shadow">
         <span className="text-[13px] text-muted">Bấm In rồi chọn "Lưu dạng PDF" để có file báo cáo.</span>
         <div className="flex gap-2"><button className="btn btn-primary" onClick={() => window.print()}><Printer size={14} />In / Lưu PDF</button><button className="btn" onClick={() => setReport(false)}><X size={14} />Đóng</button></div>
       </div>
