@@ -54,3 +54,15 @@ Plan = {
 Placement = {marker_id, set_id, size, piece_id, vertices: [[x,y],...], rotation: 0|180}   // `rotation` is extra; strip it from the exported file
 Validation = {ok: bool, errors: [{code, message (Vietnamese), marker_id?, set_id?, piece_index?}], max_overlap_mm, max_outside_mm}
 Exported result file (exam section 3.2/3.3) = {markers:[{marker_id, spreads}], placements:[{marker_id,set_id,size,piece_id,vertices}]}
+
+## kind = "table_curve" (table length advisor)
+Request = a plan request (`input`, `mode`, `piece_rot`, `limits`) with `kind: "table_curve"` and two optional fields: `lengths: number[]` (mm, up to 12; omitted = 5 to 7 lengths chosen automatically: where 1, 2, 3 sets of the largest size start to fit, the current table and a few around it, never below what one set needs) and `from_job_id` (a finished job; its table length is the current one). `limits.max_length` = the current table. `time_budget_s` defaults to 75 for this kind. One job in the normal queue; stoppable (`POST .../stop`), the points already computed stay.
+While running and when done, `state.curve` holds (points appear one by one, `pending_mm` are lengths still to compute, they have no value):
+```
+curve = {current_mm, current_source: "user"|"job"|"auto", min_single_set_mm, thresholds: [{sets, length_mm, measured}], noise_points: 0.3,
+         points: [{length_mm, status: "ok"|"infeasible", efficiency (%), fabric_m, longest_marker_mm, n_markers, n_spreads, valid (independent validator),
+                   source: "measured"|"floor"|"none", note?}],
+         pending_mm: number[], running_mm: number|null, reference_job: {job_id, efficiency, fabric_m, max_length_mm}|null, done: bool,
+         recommendation: {text (Vietnamese, rules), worth_changing, recommended_mm, best_mm, delta_points, delta_fabric_m, noise_points}}
+```
+`source: "measured"` = the planner ran with this length; `"floor"` = guaranteed value re-solved from markers of other runs (stopped early). A length below one set (`status: "infeasible"`) has no value. Efficiency never decreases with length (markers are carried over). A point is a real plan checked by the validator, but it can sit about 1 to 3 points below a dedicated run with the whole budget (measured, see issue #53): treat it as a lower bound. Differences under 0.3 points are noise. `plans` holds the plan at the current length when it was computed.

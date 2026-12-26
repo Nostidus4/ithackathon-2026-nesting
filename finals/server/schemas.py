@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 SizeName = Literal["S", "M", "L", "XL"]
 Mode = Literal["one_way", "per_set", "free"]
-JobKind = Literal["plan", "marker", "renest"]
+JobKind = Literal["plan", "marker", "renest", "table_curve"]
 
 # hard bounds, so a public endpoint cannot be asked for something absurd
 MAX_PIECE_TYPES = 400          # entries in `pieces` (all sizes together)
@@ -105,6 +105,8 @@ class JobRequest(BaseModel):
     counts: Optional[dict[SizeName, int]] = None
     placements: Optional[list[PlacementIn]] = Field(None, max_length=MAX_PLACEMENTS)
     locked: Optional[list[int]] = Field(None, max_length=MAX_PLACEMENTS)
+    lengths: Optional[list[float]] = Field(None, max_length=12, description="kind=table_curve: table lengths (mm) to compute; omitted = chosen automatically")
+    from_job_id: Optional[str] = Field(None, max_length=64, description="kind=table_curve: a finished job whose table length is the current one")
 
     @field_validator("counts")
     @classmethod
@@ -114,6 +116,9 @@ class JobRequest(BaseModel):
 
     @model_validator(mode="after")
     def _kind_specific(self):
+        if self.kind == "table_curve":
+            if "time_budget_s" not in self.model_fields_set: self.time_budget_s = 75.0
+            if any(not 0 < x <= 1_000_000 for x in self.lengths or []): raise ValueError("lengths phải là các chiều dài dương (mm)")
         if self.kind == "renest":
             if not self.placements: raise ValueError("sơ đồ trống, không có chi tiết để giác lại")
             if any(not 0 <= i < len(self.placements) for i in self.locked or []): raise ValueError("locked phải là danh sách chỉ số hợp lệ của placements")
@@ -157,6 +162,7 @@ class JobState(BaseModel):
     queue_length: Optional[int] = None
     wait_estimate_s: Optional[int] = Field(None, description="Rough wait until this job starts, from the budgets ahead")
     time_budget_s: Optional[float] = None
+    curve: Optional[dict[str, Any]] = Field(None, description="kind=table_curve: points, thresholds and recommendation, see API.md")
 
 
 class JobSummary(BaseModel):
