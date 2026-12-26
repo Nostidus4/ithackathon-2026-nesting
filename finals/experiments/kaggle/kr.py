@@ -94,8 +94,8 @@ def ensure_bin(ref, wait=True):
     print("building engine on Kaggle for tree", tree, flush=True)
     r = submit(ref, f"nst-build-{tree}", ["true"], None, bin_slug=None)
     out = HERE / ".cache" / f"bin-{tree}"; wait_done(r); fetch(r, out)
-    b = out / "marker"
-    if not b.exists(): sys.exit("build failed, see " + str(out))
+    b = next(out.rglob("marker"), None)
+    if not b: sys.exit("build failed, see " + str(out))
     d = Path(tempfile.mkdtemp()); shutil.copy(b, d / "marker"); make_dataset(slug, d, f"nst-bin-{tree}"); return slug
 
 
@@ -131,7 +131,11 @@ def wait_done(slug, every=20):
 
 
 def fetch(slug, out):
-    Path(out).mkdir(parents=True, exist_ok=True); print(kg("kernels", "output", slug, "-p", str(out), check=False)[-300:])
+    Path(out).mkdir(parents=True, exist_ok=True); kg("kernels", "output", slug, "-p", str(out), check=False)
+    if (Path(out) / "out").is_dir():                                            # flatten: files of $OUT land directly in --out
+        for f in (Path(out) / "out").iterdir(): shutil.move(str(f), str(Path(out) / f.name))
+        (Path(out) / "out").rmdir()
+    print("fetched to", out)
 
 
 def main():
