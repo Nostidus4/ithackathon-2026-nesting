@@ -145,7 +145,7 @@ def lp(lay, R, tr, jitter=None):
     return res.x[:2 * N].reshape(-1, 2), res.x[2 * N], res.x[2 * N + 1:].sum(), lam, trb
 
 
-def squeeze(lay, tr=4.0, iters=60, eps=1e-5, tmin=.02, deadline=None, stop_above=None):
+def squeeze(lay, tr=4.0, iters=60, eps=1e-5, tmin=.02, deadline=None, ref=None):
     """SLP with exact penalty merit L + MU * depth. Returns (layout, L, depth)."""
     cur = lay.copy(); R = contacts(cur, 3 * tr + 1); dep = depth_sum(R); L = cur.L(); f = L + MU * dep; weak = 0
     for it in range(iters):
@@ -160,7 +160,7 @@ def squeeze(lay, tr=4.0, iters=60, eps=1e-5, tmin=.02, deadline=None, stop_above
             R = R if good else contacts(cur, 3 * tr + 1)
         else: tr *= .35; R = contacts(cur, 3 * tr + 1)
         if tr < tmin or weak >= 3 or pred < eps * L * .1: break
-        if stop_above and it >= 8 and L > stop_above and dep < .05 and pred < (L - stop_above) * .2: break
+        if ref and (it == 3 and f > ref * 1.02 or it == 6 and f > ref * 1.004 or it == 12 and f > ref * 1.002): break         # hopeless candidate: 9 of 10 later improvers are below these (measured)
     return cur, L, dep
 
 
@@ -275,17 +275,17 @@ def engine(o, pp, P, width, secs, seed, ef, pinned=()):
     return [tuple(x) for x in sorted((int(k), float(round(d) % 360), x, y) for k, d, x, y in res[1])] if res else None
 
 
-def search(o, pp, P0, S, seed, arm="crit", batch=8, temp=.0012, patience=6, rep=3.0, engine_share=.35, log=None):
+def search(o, pp, P0, S, seed, arm="crit", batch=8, temp=.0012, patience=6, rep=3.0, engine_share=0.0, prune=0, log=None):
     """tabu search from P0 for S seconds of one core (wall time). arm: crit = pieces drawn by their load, rand = uniformly"""
     t0 = time.time(); rnd = random.Random(seed); g = Geo(pp, o.W, o.name); cur, L, dep = squeeze(Lay(g, pp, P0), 1.0); best, Lb = cur, L; L0 = L; tabu = {}; it = 0; fails = 0; te = 0.0; pend = []
     st = {m: [0, 0, 0] for m in (*MOVES, "engine")}; trace = [(0.0, L0)]; end = t0 + S - g.build_s / SHARE; ncand = 0; crit_n = []
     while time.time() < end - .05:
         it += 1; w = chain(cur)["load"]; crit_n.append(float((w > .02).mean())); w = np.where(w > .02, w, 0) if arm == "crit" else np.ones(len(w)); T = temp * (1 - (time.time() - t0) / S); C = []
-        for _ in range(batch):
+        for _ in range(int(batch)):
             if time.time() > end: break
             c = propose(cur, w, rnd, tabu, it)
             if c is None: continue
-            z, L1, d1 = squeeze(c[0], 12.0, 30, 5e-5, deadline=end, stop_above=L * (1 + 3 * temp)); st[c[1]][0] += 1; ncand += 1
+            z, L1, d1 = squeeze(c[0], 12.0, 30, 5e-5, deadline=end, ref=L if prune else None); st[c[1]][0] += 1; ncand += 1
             if L1 + MU * d1 < L * 1.02: pend.append((L1 + MU * d1, c, z))
             if d1 < 2e-3:
                 C.append((L1, c, z))
@@ -323,10 +323,14 @@ def finish(o, pp, P, P0):
     return min(c, key=lambda x: x[0])
 
 
-def run_arm(rec, arm, S, seed, **kw):
-    o, pp, P = load_layout(rec); t = time.time(); d = {"name": rec["name"], "k": rec["k"], "arm": arm, "S": S, "seed": seed, "L0": rec["L"]}; info = {}
-    if arm.startswith("eng"): Q = engine(o, pp, P, rec["L"] + .05, S, 9000 + seed, float(arm[3:] or .4))
-    else: Q, _, info = search(o, pp, P, S, seed, arm[:4], engine_share=.35 if arm.endswith("E") else 0, **kw)          # suffix E: with engine repairs
+def run_arm(rec, arm, S, seed):
+    """arm = name[;key=value...]: eng (engine continuation), crit / rand (search), mix (engine for `share` of S, then crit)"""
+    o, pp, P = load_layout(rec); name, *kv = arm.split(";"); kw = {k: float(v) for k, v in (x.split("=") for x in kv)}; t = time.time(); info = {}
+    d = {"name": rec["name"], "k": rec["k"], "arm": arm, "S": S, "seed": seed, "L0": rec["L"]}
+    if name == "eng": Q = engine(o, pp, P, rec["L"] + .05, S, 9000 + seed, kw.get("ef", .4))
+    elif name == "mix":
+        e = S * kw.pop("share", .5); Q = finish(o, pp, engine(o, pp, P, rec["L"] + .05, e, 9000 + seed, .4), P); d["L_mid"] = Q[0]; Q, _, info = search(o, pp, Q[1], S - (time.time() - t), seed, "crit", **kw)
+    else: Q, _, info = search(o, pp, P, S, seed, name, **kw)
     d["wall"] = time.time() - t; L, Q = finish(o, pp, Q, P); d.update(L=L, valid=valid(o, pp, Q, rec["n"]), **info); d["P"] = [list(x) for x in Q]; return d
 
 
