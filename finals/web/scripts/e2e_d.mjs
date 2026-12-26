@@ -17,6 +17,7 @@ await T("use proposal fills typed counts and compare", async () => {
   await page.click('[data-testid="run-ratio"]'); await waitRatio(); await sleep(500); await shot("D4-ratio-compare"); const t = await text('[data-testid="compare-table"]'); return `S=${v} M=${w}; ` + t.replace(/\s+/g, " ").slice(0, 300);
 });
 await T("reload during a plan run resumes", async () => {
+  await boot(0.4); await page.waitForFunction(() => document.querySelector('[data-testid="run"]') || [...document.querySelectorAll("button")].some((b) => b.innerText.trim().split("\n")[0].trim() === "228"), { timeout: 15000 }); if (!(await page.$('[data-testid="run"]'))) await pickSample("228"); // fresh page: the ratio test above leaves its own job and tab state behind
   await page.click('[data-testid="tab-plan"]'); await page.waitForSelector('[data-testid="run"]', { timeout: 8000 }); await page.click('[data-testid="run"]'); await page.waitForSelector('[data-testid="run-panel"]'); await sleep(5000);
   console.log("DBG session", await page.evaluate(() => sessionStorage.getItem("cutplan.session.v1")?.slice(-160))); await page.reload(); await sleep(1500); console.log("DBG after", await page.evaluate(() => sessionStorage.getItem("cutplan.session.v1")?.slice(-160))); await shot("D5-after-reload"); const running = await page.$('[data-testid="run-panel"]');
   if (!running) { const t = await page.evaluate(() => document.body.innerText.slice(0, 400)); throw new Error("run panel gone after reload: " + t.replace(/\s+/g, " ")); }
@@ -26,7 +27,7 @@ await T("two jobs at once: second one queues and says so", async () => {
   await page.click('[data-testid="run"]'); await page.waitForSelector('[data-testid="run-panel"]'); await sleep(2000);
   const p2 = await browser.newPage(); await p2.goto(URL_); await p2.evaluate(() => sessionStorage.removeItem("cutplan.session.v1")); await p2.reload(); await sleep(800);
   await p2.evaluate(() => sessionStorage.setItem("cutplan.session.v1", JSON.stringify({ input: null, inputName: "", settings: { mode: "free", pieceRot: {}, limits: { max_layers: { auto: true, value: "" }, max_sets: { auto: true, value: "" }, max_length: { auto: true, value: "" } }, timeBudget: 0.15 }, planJob: null, ratioJob: null })));
-  await p2.reload(); await sleep(600); await p2.evaluate(() => { const el = [...document.querySelectorAll("button")].find((b) => b.innerText.trim().split("\n")[0].trim() === "dev3-105-pcs"); el.click(); }); await p2.waitForSelector("#w-ro"); await sleep(400); await p2.click('[data-testid="run"]'); await sleep(2500);
+  await p2.reload(); await sleep(600); await p2.evaluate(() => { const el = [...document.querySelectorAll("button")].find((b) => b.innerText.trim().split("\n")[0].trim() === "dev3-105-pcs"); el.click(); }); await p2.waitForSelector("#w-ro"); await sleep(400); await p2.click('[data-testid="run"]'); await p2.waitForFunction(() => /xếp hàng|chờ/i.test(document.body.innerText), { timeout: 8000 }).catch(() => {});
   const t = await p2.evaluate(() => document.body.innerText); await p2.screenshot({ path: (process.env.SHOTS || "/tmp") + "/D6-queued.png" });
   if (!/xếp hàng|chờ/i.test(t)) throw new Error("UI does not say the job is queued");
   const m = /(xếp hàng|chờ)[^\n]{0,120}/i.exec(t); await p2.close(); return m[0];
