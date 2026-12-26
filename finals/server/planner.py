@@ -33,9 +33,9 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # share of the time for the endgame (endgame.py); learn_gain = 1: the expected gain of merging and of compressing further is learned from
        # the finished jobs instead of fixed (idea and first version: #69)
        "end_share": .38, "learn_gain": 0, "merge_gain": [.007, .006], "cont_gain": [.003, .003],
-       # interlocking pairs (pairs.py, issue #110): share of the fresh jobs that nest pairs of pieces as one item (0 = off), share of the pieces
+       # interlocking pairs (pairs.py, issue #110): share of the fresh jobs that nest pairs of pieces as one item (0 = off; A/B in #110: +0.51 points on orders with such pairs), share of the pieces
        # that go into pairs, lowest hull gain accepted, share of the job time for the nesting of pairs (the rest compresses the free pieces)
-       "pair_share": 0.0, "pair_frac": .6, "pair_gmin": .01, "pair_split": .6, "pair_secs": 20.0,
+       "pair_share": 1.0, "pair_frac": .6, "pair_gmin": .01, "pair_split": .6, "pair_secs": 20.0,
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
