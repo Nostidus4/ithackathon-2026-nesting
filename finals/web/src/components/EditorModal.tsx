@@ -15,8 +15,9 @@ interface Item { uid: number; p: Placement; locked: boolean }
 interface Snap { items: Item[]; removed: Item[] }
 
 export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerIdx: number; onClose: () => void }) {
-  const { input, settings, buildRequest, setEdit, revalidate } = useApp();
+  const { input, settings, buildRequest, setEdit, revalidate, originals } = useApp();
   const marker = plan.markers[markerIdx];
+  const algo = originals.find((p) => p.id === plan.id)?.markers.find((m) => m.marker_id === marker.marker_id) ?? marker;   // the algorithm's own result, before any manual edit
   const initial = useRef<Snap>({ items: marker.placements.map((p, i) => ({ uid: i, p, locked: false })), removed: [] });
   const [cur, setCur] = useState<Snap>(initial.current);
   const past = useRef<Snap[]>([]); const future = useRef<Snap[]>([]); const [, bump] = useState(0);
@@ -49,6 +50,8 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
   // live metrics
   const len = markerLength(pls); const areaSum = useMemo(() => pls.reduce((s, p) => s + area(p.vertices), 0), [pls]);
   const eff = len > 0 ? (areaSum / (len * W)) * 100 : 0;
+  const layers = marker.spreads.reduce((a, b) => a + b, 0); const dLen = len - algo.length_mm; const dEff = eff - algo.efficiency; const dFab = (dLen * layers) / 1000;
+  const sgn = (v: number, d: number) => (v > 0 ? "+" : "") + fmt(v, d);
 
   // --- drag ---
   const snapDelta = (dx: number, dy: number, scale: number): [number, number] => {
@@ -115,14 +118,13 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
     const back = cur.removed.filter((r) => uids.includes(r.uid)); if (!back.length) return;
     commit({ items: [...items, ...back], removed: cur.removed.filter((r) => !uids.includes(r.uid)) }); setSel(new Set(back.map((b) => b.uid)));
   };
-  const revert = () => { if (!confirm("Khôi phục sơ đồ về bản gốc của phần mềm? Các chỉnh sửa hiện tại vẫn hoàn tác được bằng Undo.")) return; commit({ items: initial.current.items, removed: [] }); setSel(new Set()); setMsg(null); };
+  const revert = () => { if (!confirm("Khôi phục sơ đồ về kết quả gốc của thuật toán? Các chỉnh sửa hiện tại vẫn hoàn tác được bằng nút Hoàn tác.")) return; commit({ items: algo.placements.map((p) => ({ uid: uidNext.current++, p, locked: false })), removed: [] }); setSel(new Set()); setMsg(null); };
   const nudge = useCallback((dx: number, dy: number) => {
     if (!sel.size) return; commit({ items: items.map((i) => (sel.has(i.uid) && !i.locked ? { ...i, p: { ...i.p, vertices: translate(i.p.vertices, dx, dy) } } : i)), removed: cur.removed });
   }, [sel, items, cur.removed, commit]);
 
   const doRenest = async () => {
-    if (missing.length) { setMsg("Hãy thêm lại các chi tiết còn thiếu trước khi giác lại phần còn lại."); return; }
-    const req = buildRequest("renest", { placements: pls.map((p) => ({ ...p, marker_id: marker.marker_id })), locked: [...lockedIdx], time_budget_s: 30 });
+    const req = buildRequest("renest", { placements: pls.map((p) => ({ ...p, marker_id: marker.marker_id })), locked: [...lockedIdx], time_budget_s: 15 });
     if (!req) { setMsg("Chưa có dữ liệu hoặc giới hạn nhập chưa hợp lệ."); return; }
     setMsg(null); const st = await renest.start(req);
     if (!st) return;
@@ -149,6 +151,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
+    else if (mod && e.key.toLowerCase() === "a") { e.preventDefault(); setSel(new Set(items.map((i) => i.uid))); }
     else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); doDelete(); }
     else if (e.key === "Escape") { if (sel.size) setSel(new Set()); else cancel(); }
     else if (e.key.toLowerCase() === "r" && !mod) doRotate();
@@ -174,8 +177,8 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white px-4 py-1.5">
         <div className="flex gap-1">
-          <button className="btn btn-sm" onClick={undo} disabled={past.current.length === 0} title="Hoàn tác (Ctrl+Z)"><Undo2 size={14} />Undo</button>
-          <button className="btn btn-sm" onClick={redo} disabled={future.current.length === 0} title="Làm lại (Ctrl+Shift+Z)"><Redo2 size={14} />Redo</button>
+          <button className="btn btn-sm" onClick={undo} disabled={past.current.length === 0} title="Hoàn tác (Ctrl+Z)"><Undo2 size={14} />Hoàn tác</button>
+          <button className="btn btn-sm" onClick={redo} disabled={future.current.length === 0} title="Làm lại (Ctrl+Shift+Z)"><Redo2 size={14} />Làm lại</button>
         </div>
         <div className="h-5 w-px bg-line" />
         <button className="btn btn-sm" onClick={doRotate} disabled={!canRotate} title={settings.mode === "one_way" ? "Chế độ Tất cả 1 chiều không cho xoay" : settings.mode === "per_set" ? "Xoay 180° cả bộ (R)" : "Xoay 180° (R)"} data-testid="rotate"><RotateCw size={14} />{settings.mode === "per_set" ? "Xoay 180° cả bộ" : "Xoay 180°"}</button>
@@ -188,13 +191,13 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
         <Seg size="sm" value={colorBy} options={[{ v: "size", label: "Màu theo cỡ" }, { v: "set", label: "Màu theo bộ" }]} onChange={setColorBy} />
         <button className={clsx("btn btn-sm", labels && "btn-on")} onClick={() => setLabels(!labels)}>Nhãn</button>
         <div className="ml-auto flex gap-1.5">
-          <button className="btn btn-sm" onClick={revert} data-testid="revert">Khôi phục bản gốc</button>
+          <button className="btn btn-sm" onClick={revert} data-testid="revert">Về kết quả thuật toán</button>
           <button className="btn btn-sm btn-primary" onClick={doRenest} disabled={renest.busy} data-testid="renest">{renest.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}Tự giác lại phần còn lại</button>
         </div>
       </div>
       {missing.length > 0 && (
         <div className="border-b border-bad/40 bg-bad-soft px-4 py-1.5 text-[13px] text-bad" role="alert">
-          <div className="flex items-center gap-1.5 font-semibold" data-testid="missing-banner"><AlertTriangle size={14} />Bộ còn thiếu chi tiết: {missing.length} bộ chưa đủ (xem danh sách bên phải).</div>
+          <div className="flex items-center gap-1.5 font-semibold" data-testid="missing-banner"><AlertTriangle size={14} />Bộ còn thiếu chi tiết: {missing.length} bộ chưa đủ. Bấm "Thêm lại" ở danh sách bên phải, hoặc bấm "Tự giác lại phần còn lại" để phần mềm tự đặt chi tiết thiếu.</div>
         </div>)}
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1 p-2">
@@ -204,7 +207,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
           <MarkerViewer className="h-full" placements={pls} W={W} length={Math.max(len, 1)} colorBy={colorBy} labels={labels} editable
             locked={lockedIdx} selected={dragSel.size && drag ? dragSel : selIdx} overlap={liveOverlap.overlap} outside={liveOverlap.outside}
             dragOffset={drag ? drag.off : null} onSelect={select} onDragMove={(dx, dy, s) => onDragMove(dx, dy, s)} onDragEnd={onDragEnd}
-            canDrag={(i) => !items[i].locked} limitLength={plan.suggested_source.max_length === "user" ? plan.suggested.max_length : null} fitKey={plan.id + marker.marker_id} />
+            canDrag={(i) => !items[i].locked} limitLength={plan.suggested.max_length} limitKind={plan.suggested_source.max_length} fitKey={plan.id + marker.marker_id} />
           {renest.busy && (
             <div className="absolute inset-2 flex items-center justify-center bg-white/60"><div className="card w-[360px] p-4 text-[13px] shadow-lg">
               <div className="mb-1 font-semibold">{rs?.phase || "Đang gửi yêu cầu..."}</div>
@@ -222,6 +225,17 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
               <dt className="text-muted">Ngoài vải</dt><dd className={clsx("text-right font-semibold", outsideCount ? "text-bad" : "text-good")}>{outsideCount ? `${outsideCount} chi tiết` : "Không"}</dd>
               <dt className="text-muted">Đã khóa</dt><dd className="text-right">{lockedIdx.size}</dd>
             </dl>
+          </div>
+          <div data-testid="delta">
+            <div className="h-sec mb-1">So với kết quả thuật toán</div>
+            {missing.length > 0 ? <div className="text-[12.5px] text-muted">Chưa so sánh được vì còn thiếu chi tiết (sơ đồ ngắn hơn chỉ do thiếu rập). Hãy thêm lại hoặc bấm giác lại.</div> : <>
+            <dl className="num grid grid-cols-2 gap-x-3 gap-y-0.5">
+              <dt className="text-muted">Dài thuật toán</dt><dd className="text-right">{fmt(algo.length_mm / 1000, 3)} m</dd>
+              <dt className="text-muted">Chênh chiều dài</dt><dd className={clsx("text-right font-semibold", dLen > 0.5 ? "text-bad" : dLen < -0.5 ? "text-good" : "")}>{sgn(dLen, 1)} mm</dd>
+              <dt className="text-muted">Chênh hiệu suất</dt><dd className={clsx("text-right font-semibold", dEff < -0.005 ? "text-bad" : dEff > 0.005 ? "text-good" : "")}>{sgn(dEff, 2)} điểm %</dd>
+              <dt className="text-muted">Vải toàn đơn ({layers} lớp)</dt><dd className={clsx("text-right font-semibold", dFab > 0.0005 ? "text-bad" : dFab < -0.0005 ? "text-good" : "")} data-testid="delta-fabric">{dFab > 0.0005 ? "+" : ""}{fmt(dFab, 3)} m</dd>
+            </dl>
+            <div className="mt-0.5 text-[11.5px] text-muted">{dFab > 0.0005 ? "Chỉnh tay đang tốn thêm vải." : dFab < -0.0005 ? "Chỉnh tay đang tiết kiệm vải." : "Bằng kết quả thuật toán."}</div></>}
           </div>
           <div data-testid="missing-list">
             <div className="h-sec mb-1">Kiểm tra đủ bộ</div>
@@ -249,7 +263,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
             ) : <div>{selItems.length} chi tiết</div>}
           </div>
           <div className="rounded border border-line bg-surface2 p-2 text-[12px] text-muted">
-            Phím tắt: R xoay 180°, L khóa/mở khóa, Delete xóa, mũi tên di chuyển 1 mm (Shift: 10 mm), Ctrl+Z hoàn tác, Alt + kéo hoặc chuột giữa để kéo hình. Chồng lấn/ngoài vải được tô đỏ ngay khi kéo.
+            Phím tắt: Ctrl+A chọn tất cả, R xoay 180°, L khóa/mở khóa, Delete xóa, mũi tên di chuyển 1 mm (Shift: 10 mm), Ctrl+Z hoàn tác, Alt + kéo hoặc chuột giữa để kéo hình. Chồng lấn/ngoài vải được tô đỏ ngay khi kéo.
           </div>
         </aside>
       </div>

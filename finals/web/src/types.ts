@@ -38,10 +38,13 @@ export interface JobRequest {
   kind: JobKind; input: Input; name: string; mode: Mode; piece_rot?: PieceRot[]; limits: Limits;
   time_budget_s: number; counts?: Record<SizeName, number> | null; placements?: Placement[]; locked?: number[];
 }
+export interface Mix { counts: Record<SizeName, number>; sets: number; length_mm: number; efficiency: number; mm_per_set: number; chosen: boolean }
 export interface JobState {
   job_id: string; kind: JobKind; status: "queued" | "running" | "done" | "error" | "infeasible";
   error?: string; phase: string; progress: number; elapsed_s: number;
   log: { t: number; msg: string }[]; trace: { t: number; efficiency: number }[]; plans: Plan[];
+  ahead?: number; mixes?: Mix[] | null;
+  preview?: { counts: Record<SizeName, number>; length_mm: number; efficiency: number; placements: Placement[] } | null;
 }
 export interface ResultFile {
   markers: { marker_id: number; spreads: number[] }[];
