@@ -97,7 +97,7 @@ def run(out, minutes, seed, names=None, turn_s=75.):
             j["more"][m] = j["more"].get(m, 0) + 1
             c = p.cols[m]; r = further(o, p, m, (), c.placed, turn_s / 2, 7 * k, .2)
             if r: p.accept(m, (), r[1])
-        us = p.usable(); y1 = duals(p, us); print("   nearest", [(m, round(100 * (float(y1 @ m) / us[m].L - 1), 2), j["more"][m]) for _, m in C[:2]], flush=True)
+        us = p.usable(); y1 = duals(p, us); print("   nearest", [(m, round(100 * (float(y1 @ m) / us[m].L - 1), 2), j["more"].get(m, 0)) for _, m in C[:2]], flush=True)
         y = p.ilp(p.usable()); F = sum(v * p.cols[n].L for n, v in y.items()); better = F < j["F"] - 1e-3
         print(time.strftime("%H:%M"), j["name"], "density of new mixes", [round(float(100 * A(m) / (p.cols[m].L * o.W)), 2) for _, m in sorted(new, reverse=True)[:4]], "priced in", sum(g > 0 for g, _ in new), "of", len(T), f"| plan {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (j['F0'] * o.W):.2f} -> {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (min(F, j['F']) * o.W):.3f}", "*" if better else "", flush=True)
         if better:
