@@ -198,7 +198,7 @@ class Borrow:
 
 
 class Planner:
-    def __init__(self, o: Order, mode="free", limits=None, piece_rot=None, budget=180.0, on_update=None, procs=PROCS, seed=0, k_cap=None, end_share=None):
+    def __init__(self, o: Order, mode="free", limits=None, piece_rot=None, budget=180.0, on_update=None, procs=PROCS, seed=0, on_layout=None, k_cap=None, end_share=None):
         self.o, self.mode, self.budget, self.procs = o, mode, budget, procs
         self.lim = {k: (limits or {}).get(k) for k in ("max_layers", "max_sets", "max_length")}
         self.prot = piece_rot or {}
@@ -208,7 +208,7 @@ class Planner:
         self.rng = np.random.default_rng(seed); self.r = random.Random(seed)
         self.cols: dict[tuple, Column] = {}; self.model = Model(len(self.S))
         self.running: dict[int, tuple] = {}; self.lock = threading.RLock(); self.cv = threading.Condition(self.lock)
-        self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.jobs = 0; self.best_u = 0.0
+        self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.on_layout = on_layout; self.followed = None; self.jobs = 0; self.best_u = 0.0
         self.merged: dict[tuple, int] = {}; self.last_err = ""; self.stats = {"fresh": 0, "merge": 0, "cont": 0}
         # size of the search space: fresh markers up to kf sets, merges up to km sets
         ms = self.lim["max_sets"] or 10**9
@@ -446,7 +446,7 @@ class Planner:
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
                 self.running[jid] = (run, n)
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
-            try: res = run.run()
+            try: res = run.run() if bw or not self.on_layout else run.run(self.follower(jid, n, fl))
             finally: kill.cancel()
             if bw: fl = run.flips                            # the split was chosen from the free layout
             if pw and not run.used: self.stats["pair_plain"] = self.stats.get("pair_plain", 0) + 1       # no pair fitted, or the step failed: the plain job ran
@@ -461,6 +461,17 @@ class Planner:
                 elif kd == "fresh": self.last_err = run.err or "no layout"
                 if bw and not res: self.stats["borrow_failed"] = self.stats.get("borrow_failed", 0) + 1
             if ok: self.improved(kd, n)
+
+    def follower(self, jid, n, fl):
+        """Live view: hands every improvement of one running job to on_layout, one job until it ends, so that the picture does not jump between markers."""
+        def improved(run):
+            with self.lock:
+                if self.stop_flag: return
+                if self.followed not in self.running: self.followed = jid
+                if self.followed != jid: return
+            try: self.on_layout(self, n, fl, run.best[1])
+            except Exception as e: self.last_err = "live view: " + repr(e)       # the picture must never stop the search
+        return improved
 
     def fit_time(self, n, T):
         """Seconds for the next job. The last job takes all the time that is left, but not while another size has no marker at all."""

@@ -13,12 +13,12 @@ export const retryDelay = (fails: number) => Math.min(1000 * 1.6 ** Math.max(0, 
 export const LOST_TEXT = "Mất kết nối, đang thử lại";
 export async function runJob(req: JobRequest | string, onState: (s: JobState) => void, cancelled: () => boolean, onId?: (id: string) => void, onLink?: (lost: boolean) => void): Promise<JobState> {
   const job_id = typeof req === "string" ? req : (await api.startJob(req)).job_id; onId?.(job_id);   // a string = attach to a job that is already running
-  let fails = 0; let since = 0; let delay = typeof req === "string" ? 0 : 350;
+  let fails = 0; let since = 0; let delay = typeof req === "string" ? 0 : 200; let moving = false;
   for (;;) {
-    await new Promise((r) => setTimeout(r, delay)); delay = 1000;
+    await new Promise((r) => setTimeout(r, delay)); delay = moving ? 1000 : 300;                // quick answers until the first marker is on the screen
     if (cancelled()) throw new Error("cancelled");
     try {
-      const s = await api.job(job_id, document.hidden); if (fails) onLink?.(false); fails = 0; onState(s); if (TERMINAL.has(s.status)) return s;
+      const s = await api.job(job_id, document.hidden); if (fails) onLink?.(false); fails = 0; moving = !!s.preview || s.elapsed_s > 20 || s.status === "queued"; onState(s); if (TERMINAL.has(s.status)) return s;
     } catch (e) {
       // an answer that will not change (the job was deleted, bad request) ends the wait; a lost connection or a busy server is retried, same job
       if (e instanceof ApiError && e.status === 404) throw new ApiError("Lượt tính này không còn trên máy chủ. Có thể nó đã bị xóa từ một tab khác, hoặc bạn đã bấm «Xóa dữ liệu của tôi».", 404);

@@ -36,7 +36,7 @@ def run(planner, seconds: float) -> int:
             job = MarkerRun(planner.o, planner.items(n, c.flips), T, key * 7919 % 100003, WORKERS, .2, {"strip_width": c.L + .05, "items": planner.shifted(c)})
             flips = c.flips; planner.running[key] = (job, n)
         kill = threading.Timer(max(.5, min(T + 2, end - time.time())), job.stop); kill.start()
-        try: found = job.run()
+        try: found = job.run(planner.follower(key, n, flips)) if planner.on_layout else job.run()
         finally: kill.cancel()
         shorter = bool(found) and planner.accept(n, flips, found[1])
         with planner.lock: planner.running.pop(key, None); done.add(n); planner.cols[n].seconds += T * WORKERS

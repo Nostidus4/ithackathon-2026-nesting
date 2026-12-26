@@ -1,0 +1,18 @@
+.xp-formats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.xp-formats button, .xp-list button { position: relative; text-align: left; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--surface); transition: border-color var(--dur-fast), background-color var(--dur-fast), opacity var(--dur-fast); }
+.xp-formats button { padding: 12px 40px 12px 14px; }
+.xp-formats b { display: block; font-size: 15px; font-weight: 600; } .xp-formats span { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.xp-formats button:hover, .xp-list button:hover { border-color: var(--accent); }
+.xp-formats [aria-pressed="true"], .xp-list [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.xp-formats i, .xp-list i { display: grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid var(--line-strong); border-radius: 6px; color: transparent; background: #fff; flex: none; }
+.xp-formats i { position: absolute; right: 12px; top: 12px; }
+[aria-pressed="true"] > i { background: var(--accent); border-color: var(--accent); color: #fff; }
+.xp-docs { display: flex; align-items: center; gap: 8px; margin: 14px 2px 0; font-size: 13.5px; cursor: pointer; } .xp-docs input { width: 16px; height: 16px; accent-color: var(--accent); }
+.xp-head { display: flex; justify-content: space-between; align-items: baseline; margin: 20px 2px 8px; } .xp-head h3 { font-size: 14px; font-weight: 600; } .xp-head button { font-size: 13px; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.xp-list { display: grid; gap: 8px; }
+.xp-list button { display: grid; grid-template-columns: 20px 168px minmax(0, 1fr); align-items: center; gap: 14px; width: 100%; padding: 10px 14px; }
+.xp-list [aria-pressed="false"] .xp-thumb { opacity: .35; }
+.xp-meta { display: grid; gap: 1px; font-size: 12.5px; color: var(--muted); } .xp-meta b { font-size: 14px; font-weight: 600; color: var(--text); }
+.xp-thumb { width: 100%; height: 76px; transition: opacity var(--dur-fast); }
+.xp-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; font-size: 13.5px; } .xp-foot p { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .xp-formats { grid-template-columns: 1fr; } .xp-list button { grid-template-columns: 20px minmax(0, 1fr); } .xp-thumb { grid-column: 1 / -1; } }

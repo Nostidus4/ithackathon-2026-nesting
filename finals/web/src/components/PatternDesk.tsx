@@ -44,7 +44,7 @@ export function PatternDesk() {
   const pieces = input.pieces.filter(p => p.size === size);
   const active = pieces[index] ?? pieces[0];
   return <section data-testid="ready" className="desk">
-    <div className="order-heading"><h1>{inputName}</h1>
+    <div className="order-heading"><h1 title={inputName}>{inputName}</h1>
       <p><Ruler size={17}/> Khổ {fmtInt(input.W)} mm <span>·</span> {fmtInt(sum(Object.values(input.order)))} sản phẩm</p>
     </div>
     <div className="desk-nav">

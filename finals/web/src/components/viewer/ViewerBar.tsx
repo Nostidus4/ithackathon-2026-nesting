@@ -9,7 +9,7 @@ export function ViewerBar(p: {
   onZoomIn: () => void; onZoomOut: () => void; onFit: () => void; onFull: () => void;
 }) {
   return (
-    <div className={p.sideTools ? "drawing-tools" : "canvas-tools absolute inset-x-0 bottom-0" + (p.live ? " hidden" : "")} style={!p.sideTools ? { height: TOOLBAR_HEIGHT } : undefined}>
+    <div className={p.sideTools ? "drawing-tools" : "canvas-tools absolute inset-x-0 bottom-0"} style={!p.sideTools ? { height: TOOLBAR_HEIGHT } : undefined}>
       {p.sideTools}
       {!p.sideTools && <span className="truncate">{fmtM(p.length)} × {fmtM(p.W)} m{p.compact && !p.presentation && <span className="ml-3 hidden text-[11.5px] sm:inline">Kéo để di chuyển, Ctrl + cuộn để phóng</span>}</span>}
       <button className="vbtn" title="Phóng to (+)" aria-label="Phóng to" onClick={p.onZoomIn}><Plus size={15} /></button>

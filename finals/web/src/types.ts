@@ -45,6 +45,7 @@ export interface JobState {
   log: { t: number; msg: string }[]; trace: { t: number; efficiency: number }[]; plans: Plan[];
   ahead?: number; mixes?: Mix[] | null;
   curve?: import("./components/TableAdvisor").TableCurve | null;
+  time_budget_s?: number;
   preview?: { counts: Record<SizeName, number>; length_mm: number; efficiency: number; placements: Placement[] } | null;
 }
 export interface ResultFile {

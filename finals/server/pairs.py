@@ -6,6 +6,7 @@ depends on the pieces only: it is computed once per order, in a thread of its ow
 """
 from __future__ import annotations
 import hashlib, json, random, threading, time
+from types import SimpleNamespace
 import numpy as np, shapely
 from shapely import affinity as af
 from shapely.geometry import Polygon
@@ -129,32 +130,34 @@ class PairRun:
         self.pl, self.n, self.fl, self.T, self.seed, self.tab, self.share, self.gmin, self.split = pl, n, fl, seconds, seed, tab, share, gmin, split
         self.cur = None; self.stopped = False; self.err = ""; self.used = 0; self.lock = threading.Lock()
 
-    def stage(self, items, seconds, explore, warm=None):
+    def stage(self, items, seconds, explore, warm=None, on_improve=None):
         run = MarkerRun(self.pl.o, items, max(.3, seconds), self.seed, 1, explore, warm)
         with self.lock:
             if self.stopped: return None
             self.cur = run
-        res = run.run(); self.err = run.err or self.err; return res
+        res = run.run(on_improve); self.err = run.err or self.err; return res
 
     def check(self, items, placed):
         pl = to_placements(items, placed); ov, out = max_overlap(pl, self.pl.o.W)
         return max(ov, out) <= .004
 
-    def run(self):
+    def run(self, on_improve=None):
+        """on_improve(run) as in MarkerRun; the layouts of the pair step are handed over with the pairs opened, in the original items."""
         t0 = time.time(); items = self.pl.items(self.n, self.fl)
         try:
             its, back, used = cluster(self.pl.o, items, self.tab, random.Random(self.seed), self.share, self.gmin); self.used = used
             if used:
-                a = self.stage(its, self.T * self.split, .6)
+                opened = on_improve and (lambda r: on_improve(SimpleNamespace(best=(r.best[0], open_up(r.best[1], back)))))
+                a = self.stage(its, self.T * self.split, .6, None, opened)
                 if a and not self.stopped:
                     first = open_up(a[1], back); best = (a[0], first) if self.check(items, first) else None
                     warm = {"strip_width": a[0] + .3, "items": self.pl.shifted(_Col(self.n, self.fl, first))}
-                    b = self.stage(items, self.T - (time.time() - t0), .2, warm)
+                    b = self.stage(items, self.T - (time.time() - t0), .2, warm, on_improve)
                     if b and (best is None or b[0] <= best[0]) and self.check(items, b[1]): best = b
                     if best: return best
         except Exception as e: self.err = "pair: " + repr(e)
         if self.stopped: return None
-        self.used = 0; return self.stage(items, self.T - (time.time() - t0), .5)       # the plain job, for what is left
+        self.used = 0; return self.stage(items, self.T - (time.time() - t0), .5, None, on_improve)       # the plain job, for what is left
 
     def stop(self):
         with self.lock:

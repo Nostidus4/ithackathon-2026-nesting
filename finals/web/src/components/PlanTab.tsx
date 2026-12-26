@@ -1,17 +1,17 @@
 import { PlanInsights } from "./PlanInsights";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Loader2, Square, X } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Download, Loader2, Square, X } from "lucide-react";
 import { LOST_TEXT } from "../jobs";
 import clsx from "clsx";
 import { useApp } from "../store";
 import type { JobState, Plan } from "../types";
-import { AnimatedNumber, Badge, Button, Disclosure, Progress, Skeleton, fmt, fmtInt } from "./ui";
+import { AnimatedNumber, Badge, Button, Disclosure, Progress, Skeleton, fmt } from "./ui";
 import { TraceChart } from "./TraceChart";
 import { PlanDetail } from "./PlanDetail";
 import { Answer, ScenarioTable } from "./Answer";
 import { MarkerViewer } from "./MarkerViewer";
 import { Hero } from "./Hero";
-import { bbox } from "../geometry";
+import { area, bbox } from "../geometry";
 import { AdvisorSlot } from "./AdvisorSlot";
 import { fitSummary, useUx } from "../ux";
 import { PatternDesk as OrderPreview } from "./PatternDesk";
@@ -19,12 +19,16 @@ import Present from "./Present";
 import { maxOf, minOf } from "../safe";
 import { planLabel } from "../planLabel";
 
+/** The server writes 84.31%; the page shows 84,31%. */
+const viNumbers = (s: string) => s.replace(/(\d)\.(\d+)(?=\s?(?:%|m\b|s\b|mm\b))/g, "$1,$2");
+const ExportDialog = lazy(() => import("./ExportDialog"));
+
 function LogList({ st, h = "h-[150px]" }: { st: JobState | null; h?: string }) {
   const ref = useRef<HTMLOListElement>(null); const n = st?.log.length ?? 0;
   useEffect(() => { const el = ref.current; if (el) el.scrollTop = el.scrollHeight; }, [n]);
   return (
     <ol ref={ref} className={clsx("scroll-thin overflow-auto rounded border border-line bg-surface2 p-2 font-mono text-[12px] leading-relaxed", h)} aria-label="Nhật ký" aria-live="polite">
-      {(st?.log ?? []).map((l, i, a) => <li key={i} className={i === a.length - 1 ? "font-semibold text-fg" : "text-muted"}><span>[{l.t.toFixed(1)}s]</span> {l.msg}</li>)}
+      {(st?.log ?? []).map((l, i, a) => <li key={i} className={i === a.length - 1 ? "font-semibold text-fg" : "text-muted"}><span>{fmt(l.t, 1)} s</span> {viNumbers(l.msg)}</li>)}
       {!st && <li className="text-muted">Chờ máy chủ...</li>}
     </ol>);
 }
@@ -47,15 +51,20 @@ function Spark({ trace }: { trace: JobState["trace"] }) {
   return <svg width="200" height="48" aria-hidden><polyline points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")} fill="none" stroke="var(--thread)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" /><circle cx={lx} cy={ly} r="3.5" fill="var(--thread)" /></svg>;
 }
 
-function RunPanel({ st, stopping, onStop, total, plans }: { st: JobState | null; stopping: boolean; onStop: () => void; total: number; plans: Plan[] }) {
+/** "8 phút 05 giây" */
+const clock = (s: number) => { const t = Math.max(0, Math.round(s)); return t < 60 ? `${t} giây` : `${Math.floor(t / 60)} phút ${String(t % 60).padStart(2, "0")} giây`; };
+
+function RunPanel({ st, stopping, onStop, total }: { st: JobState | null; stopping: boolean; onStop: () => void; total: number }) {
   const pct = st?.progress ?? 0; const elapsed = st?.elapsed_s ?? 0; const stages = useStages(st);
   const best = st?.trace.length ? st.trace[st.trace.length - 1].efficiency : null; const pv = st?.preview;
   const { input } = useApp();
-  const first = useRef<{ id: string; fab: number | null }>({ id: "", fab: null });
-  if (st && first.current.id !== st.job_id) first.current = { id: st.job_id, fab: null };
-  const fabNow = plans.length ? minOf(plans.map((p) => p.metrics.total_fabric_m)) : null;
-  if (fabNow != null && first.current.fab == null) first.current.fab = fabNow;
-  const saved = fabNow != null && first.current.fab != null ? Math.max(0, first.current.fab - fabNow) : null;
+  // fabric follows from the efficiency: area of all pieces / (cloth width x efficiency)
+  const pieceArea = useMemo(() => input ? input.pieces.reduce((a, q) => a + area(q.vertices) * q.quantity * (input.order[q.size] ?? 0), 0) : 0, [input]);
+  const fabric = (pct: number | null | undefined) => pct && input ? pieceArea / input.W / pct / 10 : null;      // mm2 / mm / (pct / 100) / 1000 = m
+  const fabNow = fabric(best); const fab0 = fabric(st?.trace[0]?.efficiency); const saved = fabNow != null && fab0 != null ? Math.max(0, fab0 - fabNow) : null;
+  const limit = st?.time_budget_s ?? total; const left = limit - elapsed;
+  useEffect(() => { const old = document.title; return () => { document.title = old; }; }, []);
+  useEffect(() => { if (st) document.title = `${best != null ? fmt(best) + "%" : "Đang giác"} · còn ${clock(left)} · Nếp`; }, [st, best, left]);
   const hasPv = !!(pv && input && pv.placements.length > 0);
   const lastLog = st?.log.length ? st.log[st.log.length - 1] : null; const last = lastLog?.msg ?? null;
   return (
@@ -68,25 +77,25 @@ function RunPanel({ st, stopping, onStop, total, plans }: { st: JobState | null;
               {i > 0 && <ChevronRight size={14} className="text-line-strong" aria-hidden />}
               {cur ? <Loader2 size={15} className="nep-spin text-accent" aria-hidden /> : <Check size={14} className="text-good" aria-hidden />}{g.name}</li>); })}
         </ol>
-        <div className="num text-[13px] text-muted">Đã chạy <b className="text-fg"><AnimatedNumber value={Math.round(elapsed)} duration={300} /> s</b> / tối đa {fmtInt(total)} s</div>
+        <div className="num text-[13px] text-muted">{stopping ? "Đang chốt kết quả tốt nhất" : left > 1 ? <>Còn tối đa <b className="text-fg" data-testid="time-left">{clock(left)}</b></> : "Đang hoàn tất"}</div>
         <Button variant="danger" onClick={onStop} disabled={!st} loading={stopping} data-testid="stop" icon={<Square size={13} fill="currentColor" />}>{stopping ? "Đang dừng..." : "Dừng, giữ kết quả tốt nhất"}</Button>
       </div>
       <Progress value={pct} label="Tiến độ tính" />
-      <Hero label="Hiệu suất tốt nhất hiện có" figure={best == null ? <Skeleton className="h-14 w-56 !bg-white/10" /> : <AnimatedNumber value={best} decimals={2} suffix="%" />}
+      <Hero label={best == null ? "Hiệu suất của sơ đồ đầu tiên" : "Hiệu suất tốt nhất của cả đơn"} figure={best == null ? (pv ? <AnimatedNumber value={pv.efficiency} decimals={2} suffix="%" /> : <Skeleton className="h-14 w-56 !bg-white/10" />) : <AnimatedNumber value={best} decimals={2} suffix="%" />}
         stats={[
-          { label: "Vải đã tiết kiệm", value: <><AnimatedNumber value={saved ?? 0} decimals={2} /><small>m</small></> },
-          { label: "Phương án đã có", value: <AnimatedNumber value={plans.length} /> },
+          { label: "Vải cần cho đơn này", value: fabNow == null ? <span className="opacity-60">đang tính</span> : <><AnimatedNumber value={fabNow} decimals={1} /><small>m</small></> },
+          { label: "Đã bớt so với lúc đầu", value: saved == null ? <span className="opacity-60">đang tính</span> : <><AnimatedNumber value={saved} decimals={1} /><small>m</small></> },
           { label: "Hiệu suất theo thời gian", value: <Spark trace={st?.trace ?? []} /> },
         ]}>
         <div className="hero-body-head"><h3>Sơ đồ đang giác</h3>
           {hasPv && <span>{Object.entries(pv!.counts).filter(([, n]) => n > 0).map(([sz, n]) => `${sz} x${n}`).join(" · ")} · dài <b>{fmt(pv!.length_mm / 1000)} m</b> · hiệu suất <b>{fmt(pv!.efficiency)}%</b></span>}</div>
-        {hasPv ? <div data-testid="preview" className="vt-marker-target"><MarkerViewer className="h-[clamp(280px,46vh,520px)]" placements={pv!.placements} W={input!.W} length={pv!.length_mm} colorBy="size" labels live compact presentation fitKey={Math.round(pv!.length_mm / 200)} /></div>
+        {hasPv ? <div data-testid="preview" className="vt-marker-target"><MarkerViewer className="h-[clamp(280px,46vh,520px)]" placements={pv!.placements} W={input!.W} length={pv!.length_mm} colorBy="size" labels live compact presentation animateChanges fitKey={Object.entries(pv!.counts).join()} /></div>
           : <div className="relative grid h-[clamp(280px,46vh,520px)] place-items-center overflow-hidden" data-testid="preview-wait">
               <PieceGhosts input={input!} />
               <div className="relative rounded-md bg-white/85 px-5 py-3 text-center"><div className="mx-auto mb-2 h-9 w-9 rounded-full border-2 border-line-strong border-t-accent nep-spin" /><div className="text-[14px] font-semibold">{stages[stages.length - 1]?.name || "Đang chuẩn bị"}...</div><div className="mt-0.5 max-w-sm text-[13px] text-muted">{last || "Sơ đồ đầu tiên sẽ hiện ở đây ngay khi máy chủ giác xong."}</div></div>
             </div>}
       </Hero>
-      <div className="last-event" aria-live="polite"><i aria-hidden />{lastLog ? <><b className="num">{lastLog.t.toFixed(1)} s</b><span className="min-w-0 truncate">{lastLog.msg}</span></> : <span>Chờ máy chủ...</span>}</div>
+      <div className="last-event" aria-live="polite"><i aria-hidden />{lastLog ? <><b className="num">{fmt(lastLog.t, 1)} s</b><span className="min-w-0 truncate">{viNumbers(lastLog.msg)}</span></> : <span>Chờ máy chủ...</span>}</div>
       <Disclosure title="Nhật ký và đường hiệu suất" summary={st ? `${st.log.length} dòng` : undefined}>
         <div className="grid gap-4 pb-2 pt-3 lg:grid-cols-2">
           <div><div className="h-sec mb-1">Hiệu suất theo thời gian</div><TraceChart trace={st?.trace ?? []} total={Math.min(total, Math.max(elapsed, 10))} /></div>
@@ -140,7 +149,7 @@ function Compare({ plans, selectedId, onSelect, edited }: { plans: Plan[]; selec
 
 export function PlanTab() {
   const { input, planJob, plans, selectedId, setSelectedId, edited, settings, limitErrors } = useApp(); const { rerunWithLimit } = useUx();
-  const st = planJob.state; const running = planJob.busy; const [showLog, setShowLog] = useState(false);
+  const st = planJob.state; const running = planJob.busy; const [showLog, setShowLog] = useState(false); const [exporting, setExporting] = useState(false);
   useEffect(() => { if (plans.length && !plans.some((p) => p.id === selectedId)) setSelectedId((plans.find((p) => p.recommended) ?? plans[0]).id); }, [plans, selectedId, setSelectedId]);
   const sel = useMemo(() => plans.find((p) => p.id === selectedId) ?? null, [plans, selectedId]);
   const done = st && !running; const failed = st && (st.status === "error" || st.status === "infeasible");
@@ -168,13 +177,14 @@ export function PlanTab() {
           {st.status === "infeasible" && !/lớn hơn khổ vải/.test(st.error ?? "") && <div className="mt-2 text-fg" data-testid="limits-hint">Gợi ý: nới giới hạn, hoặc đổi chế độ chiều hướng.{typed.length > 0 && <span className="no-print mt-2 flex flex-wrap gap-2">{typed.map((k) => <button key={k} className="btn btn-sm" onClick={() => rerunWithLimit(k, null)}>Để phần mềm đề xuất {LABEL[k]} rồi tính lại</button>)}</span>}</div>}
         </div>)}
       {running && st?.status === "queued" && <div className="card p-3 text-[14px]" role="status" data-testid="queued"><Loader2 size={15} className="mr-2 inline animate-spin text-accent" />Đang xếp hàng{st.ahead != null ? `, còn ${st.ahead} lượt tính trước` : ""}. Máy chủ tính lần lượt từng yêu cầu; bấm Dừng để hủy.<button className="btn btn-danger btn-sm ml-3" onClick={() => planJob.stop()}>Hủy</button></div>}
-      {running && st?.status !== "queued" && <RunPanel st={st} stopping={planJob.stopping} onStop={() => planJob.stop()} total={settings.timeBudget * 60} plans={plans} />}
+      {running && st?.status !== "queued" && <RunPanel st={st} stopping={planJob.stopping} onStop={() => planJob.stop()} total={settings.timeBudget * 60} />}
       {done && !failed && st && (
         <div className="-mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted" data-testid="run-panel">
           <Check size={15} className="text-good" /><span>{st.phase}: tính {fmt(st.elapsed_s, 1)} s, {plans.length} phương án.</span>
           <button className="inline-flex items-center gap-0.5 text-accent underline" onClick={() => setShowLog(!showLog)}>{showLog ? <ChevronDown size={14} /> : <ChevronRight size={14} />}Nhật ký</button>
-          {sel && <Present plan={sel} />}
+          {sel && <><button className="btn btn-sm btn-primary ml-auto" onClick={() => setExporting(true)} data-testid="export-open"><Download size={15} />Xuất sơ đồ</button><Present plan={sel} /></>}
         </div>)}
+      {exporting && sel && <Suspense fallback={null}><ExportDialog plan={sel} onClose={() => setExporting(false)} /></Suspense>}
       {done && showLog && st && <div className="card grid gap-3 p-3 md:grid-cols-2"><TraceChart trace={st.trace} /><LogList st={st} /></div>}
       {sel && !running && <Answer plan={sel} />}
       {sel && !running && <PlanInsights plan={sel} />}

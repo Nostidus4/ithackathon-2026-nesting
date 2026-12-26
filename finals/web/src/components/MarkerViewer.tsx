@@ -63,7 +63,7 @@ export function MarkerViewer(p: ViewerProps) {
     const c = cv.current!; const el = c.parentElement!;
     const ro = new ResizeObserver(() => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      size.current = { w: Math.max(100, el.clientWidth), h: Math.max(80, el.clientHeight - (!props.current.sideTools && !props.current.live ? TOOLBAR_HEIGHT : 0)), dpr };
+      size.current = { w: Math.max(100, el.clientWidth), h: Math.max(80, el.clientHeight - (!props.current.sideTools ? TOOLBAR_HEIGHT : 0)), dpr };
       c.width = Math.round(size.current.w * dpr); c.height = Math.round(size.current.h * dpr);
       c.style.width = size.current.w + "px"; c.style.height = size.current.h + "px";
       if (fitted.current === undefined || !userMoved.current) { fitted.current = props.current.fitKey ?? "init"; fit(); }

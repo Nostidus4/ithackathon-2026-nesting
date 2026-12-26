@@ -266,3 +266,8 @@
 @media(max-width:899px) {.runbar {border-radius:14px 14px 0 0;box-shadow:0 -8px 22px -10px rgba(18,36,83,.25)}}
 .view-nav {margin-bottom:4px}
 .desk-split,.desk-grid .pieces {border-radius:14px}
+
+[data-testid="run-panel"] > .btn.btn-sm { padding: 6px 12px; font-size: 13px; }
+.order-heading h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-heading h1 { max-width: 100%; }
+[data-testid="set-warning"] { overflow-wrap: anywhere; }

@@ -101,7 +101,7 @@ export function InputSection({landing = false, compact = false}: {landing?: bool
           <button type="button" className="thumb-row" onClick={() => window.dispatchEvent(new Event("view:desk"))} title="Xem từng chi tiết" aria-label="Xem từng chi tiết của bộ rập">
             {pieces.slice(0, 5).map((p, i) => <PieceThumb key={p.id + i} p={p} size={46} />)}{pieces.length > 5 && <span>+{pieces.length - 5}</span>}
           </button>
-          <Disclosure title="Số lượng và bộ rập" summary={`${sizes.length} cỡ · ${fmtInt(totalQty)} sp`}>
+          <Disclosure title="Số lượng và bộ rập" summary={`${sizes.filter((s) => (input.order[s] || 0) > 0).length} cỡ · ${fmtInt(totalQty)} sp`}>
             <div className="space-y-3 pb-1 pt-2">
               <Field label="Khổ vải W, cố định theo dữ liệu" unit="mm" id="w-ro" readOnly value={input.W} className="w-36" />
               <table className="tbl">

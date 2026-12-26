@@ -20,7 +20,7 @@ def finishing_time(budget: float) -> float:
 
 def run(job: Job):
     job.phase = PHASES[0][1]
-    planner = Planner(job.o, job.mode, job.lim, job.prot, max(3.0, job.budget - finishing_time(job.budget)), _progress_reporter(job))
+    planner = Planner(job.o, job.mode, job.lim, job.prot, max(3.0, job.budget - finishing_time(job.budget)), _progress_reporter(job), on_layout=_live_layout(job))
     job.add_stopper(planner.stop)
     job.say(f"{len(planner.cand)} tỷ lệ cỡ ứng viên, {planner.procs} luồng tính")
     if CFG["islands"] > 1:
@@ -37,6 +37,15 @@ def run(job: Job):
         job.plans.append(_plan_from_layers(job, planner, usable, i, objective, layers))
     if len(picks) < MAX_PLANS: _add_variants(job, planner, usable, picks)
     if len(job.plans) < MAX_PLANS: job.say("Đơn hàng và giới hạn này chỉ cho ít hơn 3 phương án khác nhau")
+
+
+def _live_layout(job: Job):
+    """Planner callback for the marker that is being nested right now, so the page moves from the first second to the last."""
+    def show(planner, mix, flips, placed):
+        if not job.preview_due(): return
+        pieces = to_placements(planner.items(mix, flips), placed); length = max(x for q in pieces for x, _ in q["vertices"])
+        job.set_preview(dict(zip(planner.S, mix)), length, 100 * planner.util(mix, length), pieces)
+    return show
 
 
 def _progress_reporter(job: Job):

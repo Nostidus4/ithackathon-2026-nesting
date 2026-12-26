@@ -11,8 +11,9 @@ export const stripBom = (t: string) => (t.charCodeAt(0) === 0xfeff ? t.slice(1) 
 export function parseInput(text: string): ParseResult {
   let raw: unknown;
   try { raw = JSON.parse(stripBom(text)); } catch (e) {
-    const m = String((e as Error).message || e);
-    return { errors: ["Không đọc được JSON: " + m.replace(/^JSON\.parse: /, "") + ". Hãy kiểm tra dấu ngoặc, dấu phẩy và dấu nháy."] };
+    if (!stripBom(text).trim()) return { errors: ["File rỗng, chưa có dữ liệu đơn hàng."] };
+    const m = String((e as Error).message || e); const at = /line (\d+) column (\d+)/.exec(m);
+    return { errors: [`File JSON bị lỗi${at ? ` ở dòng ${at[1]}, cột ${at[2]}` : /end of/i.test(m) ? ", nội dung bị cắt giữa chừng" : ""}. Hãy kiểm tra dấu ngoặc, dấu phẩy và dấu nháy.`] };
   }
   return checkInput(raw);
 }
@@ -60,7 +61,7 @@ export function checkInput(raw: unknown): ParseResult {
       }
       if (ok) {
         const v = vs as Pt[];
-        if (area(v) < 1e-6) { errors.push(`${w} (${String(q.id)} ${String(q.size)}): diện tích bằng 0, hình dạng suy biến.`); }
+        if (area(v) < 1e-6) { errors.push(`${w} (${String(q.id)} ${String(q.size)}): diện tích bằng 0. Các đỉnh thẳng hàng hoặc đường viền tự cắt chéo nhau.`); }
         else pcs.push({ id: q.id as string, size: q.size as string, quantity: q.quantity as number, vertices: v });
       }
     });
