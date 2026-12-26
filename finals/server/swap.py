@@ -5,7 +5,8 @@ from __future__ import annotations
 import random, threading, time
 from .core import MarkerRun
 
-SPREADS = (1.01, 1.04, 1.08, 1.15)        # start stretched along the length until the engine can separate the pieces
+SPREADS = (1.03, 1.06, 1.1, 1.15)          # start stretched along the length until the engine can separate the pieces; a failed try costs its whole
+SHORT = 10.                                # time, so jobs shorter than this many seconds start with the second value (46 of 48 starts work, against 37)
 
 
 def same_kit(o):
@@ -65,7 +66,7 @@ class SwapRun:
         t0 = time.time(); p = self.pl; k, fl, L, placed = self.src; items = p.items(self.n, ())
         try:
             w = exchange(p.o, p.items(k, fl), k, placed, items, self.n, random.Random(self.seed)); L *= max(1., float(p.A @ self.n) / float(p.A @ k))
-            for f in SPREADS if w else ():
+            for f in SPREADS[self.T < SHORT:] if w else ():
                 left = self.T - (time.time() - t0)
                 if left < .4 * self.T or self.stopped: break
                 x0 = min(_box(items[i].piece["vertices"], d, x * f, y)[0] for i, d, x, y in w); q = [(i, d, x * f - x0 + .01, y) for i, d, x, y in w]

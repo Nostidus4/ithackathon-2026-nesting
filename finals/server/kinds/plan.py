@@ -4,7 +4,7 @@ import time
 from ..core import to_placements
 from ..job import Job
 from ..plans import PLAN_TITLES, build_plan, mix_text, split_layers
-from ..planner import DEFAULT_LAYERS, Infeasible, Planner
+from ..planner import CFG, DEFAULT_LAYERS, Infeasible, Planner
 from ..polish import polish_columns
 
 PHASES = ((.2, "Khảo sát tỷ lệ cỡ"), (.65, "Giác và ghép các sơ đồ tốt"), (1.0, "Nén các sơ đồ được chọn"))
@@ -23,12 +23,15 @@ def run(job: Job):
     planner = Planner(job.o, job.mode, job.lim, job.prot, max(3.0, job.budget - finishing_time(job.budget)), _progress_reporter(job))
     job.add_stopper(planner.stop)
     job.say(f"{len(planner.cand)} tỷ lệ cỡ ứng viên, {planner.procs} luồng tính")
-    planner.run()
+    if CFG["islands"] > 1:
+        from ..pool import pooled_run
+        pooled_run(planner, CFG["islands"], job)
+    else: planner.run()
     job.phase = "Chọn số lớp và kiểm tra"
     usable = planner.usable()
     job.say(f"Đã giác {planner.jobs} lượt, có {len(usable)} sơ đồ hợp lệ. Giải quy hoạch nguyên để chọn số lớp")
-    t = time.time(); picks = _choose_layer_assignments(planner, usable); choosing = time.time() - t
-    if picks and _polish(job, planner, usable, picks, choosing): usable = planner.usable(); picks = _choose_layer_assignments(planner, usable)
+    t = time.time(); picks = _choose_layer_assignments(planner, usable, max(.5, min(3.0, .12 * (job.budget - job.elapsed())))); choosing = time.time() - t
+    if picks and _polish(job, planner, usable, picks, choosing): usable = planner.usable(); picks = _choose_again(job, planner, usable, picks)
     if not picks: raise Infeasible("Không ghép được các sơ đồ thành phương án đúng số lượng với giới hạn đã nhập.")
     for i, (objective, layers) in enumerate(picks):
         job.plans.append(_plan_from_layers(job, planner, usable, i, objective, layers))
@@ -52,14 +55,23 @@ def _progress_reporter(job: Job):
     return report
 
 
-def _choose_layer_assignments(planner: Planner, usable: dict) -> list:
-    """[(objective, {mix: layers})], cheapest fabric first: best fabric, fewest markers, fewest spreads, then alternatives."""
+def _choose_again(job: Job, planner: Planner, usable: dict, picks: list) -> list:
+    """The choice after the last shortening, with the time that is left. The earlier plans stay valid (their markers only became shorter), so
+    they are kept when the solver finds nothing cheaper in time."""
+    cost = lambda ps: min(sum(usable[mix].L * v for mix, v in layers.items()) for _, layers in ps)
+    new = _choose_layer_assignments(planner, usable, max(.5, min(3.0, (job.budget - job.elapsed() - 2) / 4)), retry=False)
+    if new and len(new) >= len(picks) and cost(new) <= cost(picks) + 1e-6: return new
+    return sorted(picks, key=lambda p: cost([p]))
+
+
+def _choose_layer_assignments(planner: Planner, usable: dict, limit: float = 3.0, retry: bool = True) -> list:
+    """[(objective, {mix: layers})], cheapest fabric first: best fabric, fewest markers, fewest spreads, then alternatives. `limit`: seconds per programme."""
     picks, seen = [], []
     for objective in ("fabric", "markers", "spreads"):
-        layers = planner.ilp(usable, objective)
+        layers = planner.ilp(usable, objective, limit=limit, retry=retry)
         if layers and set(layers) not in seen: seen.append(set(layers)); picks.append((objective, layers))
     while len(picks) < MAX_PLANS:
-        layers = planner.ilp(usable, "fabric", forbid=seen)
+        layers = planner.ilp(usable, "fabric", forbid=seen, limit=limit)
         if not layers or set(layers) in seen: break
         seen.append(set(layers)); picks.append(("alt", layers))
     picks.sort(key=lambda t: sum(usable[mix].L * v for mix, v in t[1].items()))
