@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #f1f3f5; --surface: #ffffff; --surface-2: #f7f8f9; --line: #dde1e5; --line-strong: #b9c0c7;
+  --text: #1b2329; --muted: #5a6672; --accent: #14507a; --accent-soft: #e4eef6; --ink: #0f1a22;
+  --good: #1b7a4a; --good-soft: #e3f2ea; --bad: #b3261e; --bad-soft: #fbe9e7; --warn: #8a5a00; --warn-soft: #fff3d6;
+}
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter Variable", system-ui, sans-serif; font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 1, "cv11" 1; }
+button { font-family: inherit; }
+.num { font-variant-numeric: tabular-nums; }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded border border-line-strong bg-white px-3 py-1.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface2 disabled:cursor-not-allowed disabled:opacity-45; }
+  .btn-primary { @apply border-accent bg-accent text-white hover:bg-[#0f4263]; }
+  .btn-danger { @apply border-bad text-bad hover:bg-bad-soft; }
+  .btn-sm { @apply px-2 py-1 text-[12px]; }
+  .btn-on { @apply border-accent bg-accent-soft text-accent; }
+  .field { @apply w-full rounded border border-line-strong bg-white px-2 py-1.5 text-[13px] outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:bg-surface2 disabled:text-muted; }
+  .card { @apply rounded-md border border-line bg-surface; }
+  .h-sec { @apply text-[11.5px] font-semibold uppercase tracking-wider text-muted; }
+  .badge { @apply inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11.5px] font-semibold; }
+  .vbtn { @apply flex h-6 w-6 items-center justify-center rounded border border-line-strong bg-white/90 text-fg hover:bg-white; }
+  .tbl { @apply w-full border-collapse text-[13px]; }
+  :where(.tbl) th { @apply border-b border-line-strong bg-surface2 px-2 py-1.5 text-left text-[12px] font-semibold text-muted; }
+  :where(.tbl) td { @apply border-b border-line px-2 py-1.5; }
+}
+::selection { background: #cfe3f3; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #c4cbd1; border-radius: 4px; }
+
+/* print: only the report is shown */
+.print-only { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  html, body, #root { height: auto; background: #fff; }
+  body > #root > .app-shell { display: none !important; }
+  .report-overlay { position: static !important; inset: auto !important; background: #fff !important; overflow: visible !important; padding: 0 !important; }
+  .report-toolbar, .no-print { display: none !important; }
+  .report-page { box-shadow: none !important; border: none !important; width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+  .report-page .avoid-break { break-inside: avoid; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

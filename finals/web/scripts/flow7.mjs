@@ -1,0 +1,15 @@
+import { page, browser, shot, sleep, clickText, T, logs, URL_ } from "./drive.mjs";
+const reqs = []; page.on("request", (r) => { if (r.url().includes("/api/")) reqs.push(r.method() + " " + new URL(r.url()).pathname + (r.postData() && r.url().includes("jobs") && !r.url().includes("stop") ? " kind=" + JSON.parse(r.postData()).kind + " mode=" + JSON.parse(r.postData()).mode + " piece_rot=" + (JSON.parse(r.postData()).piece_rot?.length ?? 0) + " locked=" + (JSON.parse(r.postData()).locked?.length ?? "-") : "")); });
+await page.goto(URL_); await sleep(600);
+await page.select("select", "228"); await page.waitForSelector("#w-ro");
+await clickText("label", "Tự do"); await clickText("button", "Góc xoay từng chi tiết"); await page.waitForSelector('[role="dialog"]');
+await page.select('select[aria-label="Áp BK cho mọi cỡ"]', "180"); await clickText("button", "Xong");
+await page.click('[data-testid="run"]'); await page.waitForSelector('[data-testid="plan-row"]', { timeout: 20000 }); await page.waitForFunction(() => !document.querySelector('[data-testid="stop"]'), { timeout: 20000 }); await sleep(400);
+await clickText("button", "Chỉnh tay"); await page.waitForSelector('[data-testid="editor"]'); await sleep(500);
+const side = () => page.evaluate(() => document.querySelector('[data-testid="editor"]').innerText.replace(/\n+/g, " | "));
+await T("fixed piece cannot rotate", async () => { await page.mouse.click(105, 500); await sleep(100); await page.click('[data-testid="rotate"]'); await sleep(200); const t = await side(); if (!/cố định 180°/.test(t)) throw new Error(t.slice(0, 300)); await shot("50-rot-fixed"); });
+await T("free piece rotates", async () => { await page.mouse.click(525, 472); await sleep(100); await page.mouse.move(526, 473); await sleep(150); await shot("51-hover-select"); await page.click('[data-testid="rotate"]'); await sleep(200); await shot("52-rotated-free"); const t = await side(); if (!/góc 180°/.test(t)) throw new Error(t.slice(0, 200)); });
+await T("save -> validate", async () => { await page.click('[data-testid="save-edit"]'); await sleep(1500); });
+await T("renest request", async () => { await clickText("button", "Chỉnh tay"); await page.waitForSelector('[data-testid="editor"]'); await sleep(400); await page.mouse.click(105, 500); await page.click('[data-testid="lock"]'); await page.click('[data-testid="renest"]'); await sleep(2500); await shot("53-renest-free"); });
+console.log(reqs.filter((r) => !r.includes("GET /api/jobs/job")).join("\n"));
+await browser.close(); console.log(logs.join("\n"));

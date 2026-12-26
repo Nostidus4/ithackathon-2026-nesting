@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Maximize2, Minus, Plus } from "lucide-react";
+import type { Placement } from "../types";
+import { bbox, centroid, pointInPoly, type BBox } from "../geometry";
+import { setColor, sizeColor } from "../colors";
+import { niceStep } from "../exporters";
+
+export interface ViewerProps {
+  placements: Placement[]; W: number; length: number;
+  colorBy: "size" | "set"; labels: boolean;
+  locked?: Set<number>; selected?: Set<number>; overlap?: Set<number>; outside?: Set<number>;
+  editable?: boolean; compact?: boolean; limitLength?: number | null;
+  dragOffset?: [number, number] | null;
+  onSelect?: (idx: number | null, additive: boolean) => void;
+  onDragMove?: (dx: number, dy: number, scale: number) => void;
+  onDragEnd?: (moved: boolean) => void;
+  canDrag?: (idx: number) => boolean;
+  className?: string; fitKey?: string | number;
+}
+interface View { s: number; tx: number; ty: number }
+const RULER_T = 22, RULER_L = 44;
+
+export function MarkerViewer(p: ViewerProps) {
+  const wrap = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
+  const view = useRef<View>({ s: 0.1, tx: 0, ty: 0 });
+  const size = useRef({ w: 300, h: 200, dpr: 1 });
+  const raf = useRef(0); const fitted = useRef<string | number | undefined>(undefined);
+  const props = useRef(p); props.current = p;
+  const [hover, setHover] = useState<{ idx: number; x: number; y: number } | null>(null);
+  const boxes = useMemo<BBox[]>(() => p.placements.map((q) => bbox(q.vertices)), [p.placements]);
+  const boxesRef = useRef(boxes); boxesRef.current = boxes;
+  const drag = useRef<null | { kind: "pan" | "piece"; x: number; y: number; vx: number; vy: number; idx: number; moved: boolean }>(null);
+  const hatch = useRef<CanvasPattern | null>(null); const userMoved = useRef(false);
+
+  const fit = useCallback(() => {
+    const { w, h } = size.current; const q = props.current;
+    const L = Math.max(q.length, 100);
+    const aw = w - RULER_L - 12, ah = h - RULER_T - 12;
+    const s = Math.max(1e-4, Math.min(aw / L, ah / q.W));
+    view.current = { s, tx: RULER_L + 4, ty: RULER_T + 4 + (ah - q.W * s) / 2 };
+  }, []);
+
+  const draw = useCallback(() => {
+    raf.current = 0;
+    const c = cv.current; if (!c) return; const ctx = c.getContext("2d"); if (!ctx) return;
+    const q = props.current; const { w, h, dpr } = size.current; const { s, tx, ty } = view.current;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#eef0f2"; ctx.fillRect(0, 0, w, h);
+    const sx = (x: number) => tx + x * s, sy = (y: number) => ty + (q.W - y) * s;
+    const L = Math.max(q.length, 1);
+    // cloth
+    ctx.fillStyle = "#fff"; ctx.fillRect(sx(0), sy(q.W), Math.max(L, 1) * s, q.W * s);
+    // pieces
+    const vx0 = (RULER_L - tx) / s, vx1 = (w - tx) / s, vy0 = q.W - (h - ty) / s, vy1 = q.W - (RULER_T - ty) / s;
+    if (!hatch.current) {
+      const pc = document.createElement("canvas"); pc.width = pc.height = 8; const g = pc.getContext("2d")!;
+      g.strokeStyle = "rgba(20,30,40,.55)"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-1, 9); g.lineTo(9, -1); g.moveTo(-1, 5); g.lineTo(5, -1); g.moveTo(3, 9); g.lineTo(9, 3); g.stroke();
+      hatch.current = ctx.createPattern(pc, "repeat");
+    }
+    const bxs = boxesRef.current; const off = q.dragOffset; const sel = q.selected;
+    const post: number[] = [];
+    ctx.lineJoin = "round";
+    for (let i = 0; i < q.placements.length; i++) {
+      const pl = q.placements[i]; const b = bxs[i]; const moving = !!(off && sel && sel.has(i));
+      const ox = moving ? off![0] : 0, oy = moving ? off![1] : 0;
+      if (b.x1 + ox < vx0 || b.x0 + ox > vx1 || b.y1 + oy < vy0 || b.y0 + oy > vy1) continue;
+      const bad = q.overlap?.has(i) || q.outside?.has(i);
+      const v = pl.vertices;
+      ctx.beginPath();
+      for (let k = 0; k < v.length; k++) { const X = sx(v[k][0] + ox), Y = sy(v[k][1] + oy); if (k) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); }
+      ctx.closePath();
+      const col = q.colorBy === "set" ? setColor(pl.set_id) : sizeColor(pl.size);
+      ctx.globalAlpha = bad ? 0.85 : 0.55; ctx.fillStyle = bad ? "#d64545" : col; ctx.fill(); ctx.globalAlpha = 1;
+      if (q.locked?.has(i) && hatch.current) { ctx.fillStyle = hatch.current; ctx.fill(); }
+      ctx.lineWidth = bad ? 1.8 : 1; ctx.strokeStyle = bad ? "#8b1111" : "#25303b"; ctx.stroke();
+      if (sel?.has(i)) post.push(i);
+    }
+    for (const i of post) { // selection outline on top
+      const v = q.placements[i].vertices; ctx.beginPath();
+      for (let k = 0; k < v.length; k++) { const X = sx(v[k][0] + (off?.[0] || 0)), Y = sy(v[k][1] + (off?.[1] || 0)); if (k) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); }
+      ctx.closePath(); ctx.lineWidth = 2.6; ctx.strokeStyle = "#0b5cad"; ctx.stroke();
+    }
+    // labels + direction arrows
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (let i = 0; i < q.placements.length; i++) {
+      const b = bxs[i]; const bw = (b.x1 - b.x0) * s, bh = (b.y1 - b.y0) * s;
+      if (bw < 26 || bh < 12) continue;
+      const moving = !!(off && sel && sel.has(i)); const ox = moving ? off![0] : 0, oy = moving ? off![1] : 0;
+      if (b.x1 + ox < vx0 || b.x0 + ox > vx1 || b.y1 + oy < vy0 || b.y0 + oy > vy1) continue;
+      const pl = q.placements[i]; const c = centroid(pl.vertices); const cx = sx(c[0] + ox), cy = sy(c[1] + oy);
+      const L2 = Math.min(bw * 0.4, 34); const dirR = (pl.rotation ?? 0) === 0;
+      ctx.strokeStyle = "#111"; ctx.fillStyle = "#111"; ctx.lineWidth = 1.2;
+      const ay = cy + (q.labels && bh > 30 ? 8 : 0);
+      ctx.beginPath(); ctx.moveTo(cx - L2 / 2, ay); ctx.lineTo(cx + L2 / 2, ay); ctx.stroke();
+      const hx = dirR ? cx + L2 / 2 : cx - L2 / 2, d = dirR ? -1 : 1;
+      ctx.beginPath(); ctx.moveTo(hx, ay); ctx.lineTo(hx + d * 5, ay - 3); ctx.lineTo(hx + d * 5, ay + 3); ctx.closePath(); ctx.fill();
+      if (q.labels && bh > 30 && bw > 36) {
+        ctx.font = "600 11px 'Inter Variable', system-ui, sans-serif";
+        ctx.fillStyle = "#0e151b"; ctx.fillText(bw > 70 ? `${pl.piece_id} · ${pl.size} #${pl.set_id}` : pl.piece_id, cx, cy - 4);
+      }
+    }
+    // cloth outline + limit
+    ctx.lineWidth = 1.5; ctx.strokeStyle = "#16202a"; ctx.strokeRect(sx(0), sy(q.W), L * s, q.W * s);
+    if (q.limitLength && q.limitLength > 0) { ctx.setLineDash([6, 4]); ctx.strokeStyle = "#b3261e"; ctx.beginPath(); ctx.moveTo(sx(q.limitLength), sy(q.W) - 6); ctx.lineTo(sx(q.limitLength), sy(0) + 6); ctx.stroke(); ctx.setLineDash([]); }
+    // rulers
+    ctx.fillStyle = "#f8f9fa"; ctx.fillRect(0, 0, w, RULER_T); ctx.fillRect(0, 0, RULER_L, h);
+    ctx.strokeStyle = "#b9c0c7"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, RULER_T + 0.5); ctx.lineTo(w, RULER_T + 0.5); ctx.moveTo(RULER_L + 0.5, 0); ctx.lineTo(RULER_L + 0.5, h); ctx.stroke();
+    ctx.fillStyle = "#3a4651"; ctx.font = "10.5px 'JetBrains Mono Variable', monospace"; ctx.textBaseline = "middle";
+    const stepX = niceStep(Math.max(1, 90 / s), 1); ctx.textAlign = "left";
+    for (let x = Math.ceil(Math.max(0, vx0) / stepX) * stepX; x <= vx1 && x <= L + stepX; x += stepX) {
+      const X = sx(x); if (X < RULER_L) continue;
+      ctx.beginPath(); ctx.moveTo(X + 0.5, RULER_T - 6); ctx.lineTo(X + 0.5, RULER_T); ctx.stroke(); ctx.fillText(String(Math.round(x)), X + 3, RULER_T / 2 - 1);
+    }
+    const stepY = niceStep(Math.max(1, 46 / s), 1); ctx.textAlign = "right";
+    for (let y = 0; y <= q.W + 1e-6; y += stepY) {
+      const Y = sy(y); if (Y < RULER_T || Y > h) continue;
+      ctx.beginPath(); ctx.moveTo(RULER_L - 6, Y + 0.5); ctx.lineTo(RULER_L, Y + 0.5); ctx.stroke(); ctx.fillText(String(Math.round(y)), RULER_L - 8, Y);
+    }
+    ctx.textAlign = "center"; ctx.fillStyle = "#5d6874"; ctx.fillText("mm", RULER_L / 2, RULER_T / 2);
+  }, []);
+
+  const schedule = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(draw); }, [draw]);
+
+  useEffect(() => {
+    const el = wrap.current!; const c = cv.current!;
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect(); const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      size.current = { w: Math.max(100, r.width), h: Math.max(80, r.height), dpr };
+      c.width = Math.round(size.current.w * dpr); c.height = Math.round(size.current.h * dpr);
+      c.style.width = size.current.w + "px"; c.style.height = size.current.h + "px";
+      if (fitted.current === undefined || !userMoved.current) { fitted.current = props.current.fitKey ?? "init"; fit(); }
+      schedule();
+    });
+    ro.observe(el);
+    const onWheel = (e: WheelEvent) => {
+      const q = props.current; if (q.compact && !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault(); const r = c.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)); zoomAt(mx, my, f);
+    };
+    c.addEventListener("wheel", onWheel, { passive: false });
+    return () => { ro.disconnect(); c.removeEventListener("wheel", onWheel); if (raf.current) cancelAnimationFrame(raf.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function zoomAt(mx: number, my: number, f: number) {
+    const v = view.current; const ns = Math.min(40, Math.max(0.005, v.s * f)); const k = ns / v.s;
+    view.current = { s: ns, tx: mx - (mx - v.tx) * k, ty: my - (my - v.ty) * k }; userMoved.current = true; schedule();
+  }
+  const lastLen = useRef(p.length);
+  useEffect(() => { if (!userMoved.current && lastLen.current !== p.length && Math.abs(lastLen.current - p.length) > 50) { lastLen.current = p.length; fit(); } if (fitted.current !== undefined && fitted.current !== (p.fitKey ?? "init")) { fitted.current = p.fitKey ?? "init"; userMoved.current = false; fit(); } schedule(); });
+
+  const worldAt = (mx: number, my: number): [number, number] => { const v = view.current; return [(mx - v.tx) / v.s, p.W - (my - v.ty) / v.s]; };
+  const hit = (mx: number, my: number): number => {
+    const [wx, wy] = worldAt(mx, my); const off = p.dragOffset; const sel = p.selected;
+    for (let i = p.placements.length - 1; i >= 0; i--) {
+      const o = off && sel?.has(i) ? off : null; const ox = o ? o[0] : 0, oy = o ? o[1] : 0; const b = boxes[i];
+      if (wx < b.x0 + ox || wx > b.x1 + ox || wy < b.y0 + oy || wy > b.y1 + oy) continue;
+      if (pointInPoly(wx - ox, wy - oy, p.placements[i].vertices)) return i;
+    }
+    return -1;
+  };
+  const pos = (e: React.PointerEvent) => { const r = cv.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const; };
+
+  const onDown = (e: React.PointerEvent) => {
+    const [mx, my] = pos(e); (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    if (e.button === 1 || e.button === 2 || e.altKey || !p.editable) {
+      drag.current = { kind: "pan", x: mx, y: my, vx: view.current.tx, vy: view.current.ty, idx: -1, moved: false }; return;
+    }
+    const i = hit(mx, my);
+    if (i < 0) { if (!(e.shiftKey || e.ctrlKey || e.metaKey)) p.onSelect?.(null, false); drag.current = { kind: "pan", x: mx, y: my, vx: view.current.tx, vy: view.current.ty, idx: -1, moved: false }; return; }
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (additive || !p.selected?.has(i)) p.onSelect?.(i, additive);
+    if (additive) { drag.current = null; return; }
+    if (p.canDrag && !p.canDrag(i)) { drag.current = null; return; }
+    drag.current = { kind: "piece", x: mx, y: my, vx: 0, vy: 0, idx: i, moved: false };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const [mx, my] = pos(e); const d = drag.current;
+    if (!d) { if (e.buttons === 0) { const i = hit(mx, my); setHover((h) => (i < 0 ? (h ? null : h) : h && h.idx === i ? { ...h, x: mx, y: my } : { idx: i, x: mx, y: my })); } return; }
+    if (d.kind === "pan") { view.current = { ...view.current, tx: d.vx + (mx - d.x), ty: d.vy + (my - d.y) }; d.moved = true; userMoved.current = true; schedule(); return; }
+    const dx = (mx - d.x) / view.current.s, dy = -(my - d.y) / view.current.s;
+    if (!d.moved && Math.hypot(mx - d.x, my - d.y) < 3) return;
+    d.moved = true; setHover(null); p.onDragMove?.(dx, dy, view.current.s);
+  };
+  const onUp = () => { const d = drag.current; drag.current = null; if (d?.kind === "piece") p.onDragEnd?.(d.moved); };
+
+  const hp = hover && p.placements[hover.idx];
+  return (
+    <div ref={wrap} className={"relative overflow-hidden bg-[#eef0f2] border border-line " + (p.className || "")}>
+      <canvas ref={cv} className={"block touch-none " + (p.editable ? "cursor-default" : "cursor-grab")} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onContextMenu={(e) => e.preventDefault()} onDoubleClick={() => { userMoved.current = false; fit(); schedule(); }} />
+      <div className="absolute right-2 bottom-2 flex gap-1">
+        <button className="vbtn" title="Phóng to" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1.5)}><Plus size={14} /></button>
+        <button className="vbtn" title="Thu nhỏ" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1 / 1.5)}><Minus size={14} /></button>
+        <button className="vbtn" title="Vừa khung (nhấp đúp vào hình cũng được)" onClick={() => { userMoved.current = false; fit(); schedule(); }}><Maximize2 size={13} /></button>
+      </div>
+      {p.compact && <div className="absolute left-[50px] bottom-1.5 text-[10.5px] text-muted bg-white/80 px-1.5 rounded">Kéo để di chuyển, Ctrl + cuộn để phóng</div>}
+      {hp && hover && (
+        <div className="pointer-events-none absolute z-10 rounded border border-line-strong bg-white px-2 py-1.5 text-[12px] shadow-md leading-snug" style={{ left: Math.min(hover.x + 14, size.current.w - 190), top: Math.min(hover.y + 14, size.current.h - 100) }}>
+          <div className="font-semibold">{hp.piece_id} <span className="font-normal text-muted">cỡ {hp.size}, bộ {hp.set_id}</span></div>
+          <div className="text-muted">Góc {(hp.rotation ?? 0)}° {p.locked?.has(hover.idx) ? "· đã khóa" : ""}</div>
+          <div className="font-mono text-[11px] text-muted">{Math.round(boxes[hover.idx].x1 - boxes[hover.idx].x0)} × {Math.round(boxes[hover.idx].y1 - boxes[hover.idx].y0)} mm · x {Math.round(boxes[hover.idx].x0)}, y {Math.round(boxes[hover.idx].y0)}</div>
+        </div>
+      )}
+    </div>
+  );
+}
