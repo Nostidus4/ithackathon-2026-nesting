@@ -73,6 +73,14 @@ export function RadioCard({ checked, onChange, title, desc, name, disabled, test
     </label>
   );
 }
+/* ---------- Switch ---------- */
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; disabled?: boolean }) {
+  return (
+    <label className="switch"><input type="checkbox" role="switch" className="sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span className="switch-track" aria-hidden /><span>{label}</span></label>
+  );
+}
+
 /* ---------- Disclosure (height animates through grid rows) ---------- */
 export function Disclosure({ title, summary, open, defaultOpen = false, onToggle, children, className, testid }: { title: ReactNode; summary?: ReactNode; open?: boolean; defaultOpen?: boolean; onToggle?: (o: boolean) => void; children: ReactNode; className?: string; testid?: string }) {
   const [inner, setInner] = useState(defaultOpen); const isOpen = open ?? inner; const id = useId();
