@@ -174,11 +174,14 @@ button { font-family: inherit; }
 
 /* pattern desk (PatternDesk.tsx) */
 @keyframes nep-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes nep-shape-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+/* the piece is drawn like on paper: frame, outline, wash, dimensions, numbers (2.6 s in all) */
 .draw-in { transform-box: fill-box; }
-.draw-shape { transform-box: fill-box; transform-origin: center; animation: nep-shape-in var(--dur-slow) var(--ease-out) both; }
-.draw-dim { stroke-dasharray: 1; animation: nep-draw 520ms var(--ease-out) 120ms both; }
-.draw-text { animation: nep-fade-in var(--dur) var(--ease-out) 380ms both; }
+.draw-frame { animation: nep-fade-half 500ms ease-out both; }
+@keyframes nep-fade-half { from { opacity: 0; } to { opacity: .5; } }
+.draw-shape { stroke-dasharray: 1; animation: nep-draw 1500ms cubic-bezier(.45, .05, .3, 1) 200ms both; }
+.draw-fill { animation: nep-fade-in 700ms ease-out 1300ms both; }
+.draw-dim { stroke-dasharray: 1; animation: nep-draw 700ms var(--ease-out) 1700ms both; }
+.draw-text { animation: nep-fade-in 400ms var(--ease-out) 2200ms both; }
 .pieces button { transition: background-color var(--dur-fast), box-shadow var(--dur-fast); }
 .pieces button:hover { background: var(--accent-soft); }
 .pieces button:focus-visible { outline-offset: -2px; }
@@ -244,8 +247,6 @@ select.field { appearance: none; -webkit-appearance: none; height: 34px; padding
 /* ---------- art direction: hero, plan picker, one elevation, one radius ---------- */
 :root { --shadow-card: 0 1px 2px rgba(16, 28, 55, .05), 0 12px 28px -16px rgba(16, 28, 55, .16); --hero-fg: #fff; --hero-mut: rgba(255, 255, 255, .68); --hero-line: rgba(255, 255, 255, .14); }
 .hero-ok { color: #7ee2a8; } .hero-bad { color: #ff9d94; }
-:root[data-style=atelier] .hero-ok { color: #17693f; } :root[data-style=atelier] .hero-bad { color: #a8281c; }
-:root[data-style=atelier] { --hero-fg: var(--ink); --hero-mut: var(--muted); --hero-line: rgba(56, 34, 29, .16); }
 .card { border-color: transparent; box-shadow: var(--shadow-card); border-radius: var(--r-3); }
 .hero { border-radius: var(--r-3); overflow: hidden; box-shadow: var(--shadow-card); background: var(--surface); }
 .hero-top { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 20px 40px; padding: 24px 24px 20px; background: var(--panel); color: var(--hero-fg); }

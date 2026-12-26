@@ -1,6 +1,6 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { StylePicker } from "./components/StylePicker";
+import "./components/showcase.css";
 import { Assistant, CheckTab, Lazy, PlanTab, RatioTab, Report, prefetch, prefetchIdle } from "./lazy";
 import { InputSection } from "./components/Sidebar";
 import clsx from "clsx";
@@ -53,7 +53,7 @@ function Shell() {
         <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-0 border-b border-line bg-ink px-4 text-white">
           <button className="brand" onClick={() => go("plan")} aria-label="Nếp · Kế hoạch cắt"><img src="/images/nep.svg" width="103" height="38" alt="Nếp" /></button>
           <nav className="flex self-stretch"><Tabs value={tab} onChange={go} onHover={(t) => prefetch(t as "ratio" | "check" | "plan")} label="Chức năng" className="items-center gap-1.5" tabs={TABS.map((t) => ({ id: t.id, label: t.label, testid: "tab-" + t.id }))} /></nav>
-          <div className="ml-auto flex items-center gap-2"><StylePicker /><HistoryButton /><TeamButton /><AiNoteButton open={ai} setOpen={setAi} /></div>
+          <div className="ml-auto flex items-center gap-2"><HistoryButton /><TeamButton /><AiNoteButton open={ai} setOpen={setAi} /></div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto min-[900px]:flex-row min-[900px]:overflow-visible">
           {!landing && <aside className={clsx("scroll-thin w-full shrink-0 border-b border-line bg-white min-[900px]:w-[340px] min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r xl:w-[360px]", tab === "check" && "hidden")}>

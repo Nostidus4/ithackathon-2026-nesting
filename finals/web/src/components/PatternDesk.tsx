@@ -16,9 +16,10 @@ function Drawing({piece}: {piece: InPiece}) {
   return <div className="drawing vt-thumb-target">
     <svg viewBox="0 0 640 370" role="img" aria-label={`${piece.id}, rộng ${fmt(w)} mm, cao ${fmt(h)} mm`}>
       <g key={piece.id + points.length + Math.round(w)} className="draw-in">
-      <path stroke="currentColor" strokeDasharray="4 5" opacity=".5" fill="none"
+      <path className="draw-frame" stroke="currentColor" strokeDasharray="4 5" opacity=".5" fill="none"
         d={`M${left} ${bottom+25}V${top}H${right+25}M${right+25} ${bottom}H${left}M${right} ${top}V${bottom+25}`}/>
-      <polygon className="draw-shape" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill="var(--accent)" fillOpacity=".13" points={points}/>
+      <polygon className="draw-fill" fill="var(--accent)" fillOpacity=".13" points={points}/>
+      <polygon className="draw-shape" pathLength={1} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill="none" points={points}/>
       <path className="draw-dim" pathLength={1} stroke="currentColor" fill="none"
         d={`M${left} ${bottom+20}H${right} M${left} ${bottom+15}v10 M${right} ${bottom+15}v10
           M${right+20} ${top}V${bottom} M${right+15} ${top}h10 M${right+15} ${bottom}h10`}/>
