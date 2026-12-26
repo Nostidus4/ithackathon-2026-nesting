@@ -88,9 +88,9 @@ export function Disclosure({ title, summary, open, defaultOpen = false, onToggle
   return (
     <div className={clsx("disc", className)} data-open={isOpen} data-testid={testid}>
       <button type="button" className="flex w-full items-center gap-2 py-1 text-left" aria-expanded={isOpen} aria-controls={id} onClick={toggle}>
+        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</span>
+        {summary != null && <span className={clsx("min-w-0 shrink truncate text-[12.5px] text-muted transition-opacity", isOpen && "opacity-0")} aria-hidden={isOpen}>{summary}</span>}
         <ChevronRight size={15} className="disc-chev shrink-0 text-muted" aria-hidden />
-        <span className="flex-1 text-[14px] font-semibold">{title}</span>
-        {summary != null && <span className={clsx("min-w-0 truncate text-[12.5px] text-muted transition-opacity", isOpen && "opacity-0")} aria-hidden={isOpen}>{summary}</span>}
       </button>
       <div className="disc-body" id={id} role="region" aria-hidden={!isOpen} {...(!isOpen ? { inert: "" as unknown as boolean } : {})}><div className="disc-inner">{children}</div></div>
     </div>
@@ -185,8 +185,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function Section({ title, children, aside, id, attrs }: { title: string; children: ReactNode; aside?: ReactNode; id?: string; attrs?: Record<string, string> }) {
   return (
-    <section id={id} {...attrs} className="border-b border-line px-4 py-3">
-      <div className="mb-2 flex items-center justify-between"><h3 className="h-sec">{title}</h3>{aside}</div>
+    <section id={id} {...attrs} className="border-b border-line px-4 py-4">
+      <div className="mb-2 flex min-h-[20px] items-center justify-between"><h3 className="h-sec">{title}</h3>{aside}</div>
       {children}
     </section>
   );

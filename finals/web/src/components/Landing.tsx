@@ -34,11 +34,12 @@ function Swatch({ name, thumbs }: { name: string; thumbs?: SampleInfo["thumbs"] 
 }
 
 interface Props {
+  compact?: boolean;
   samples: SampleInfo[]; loading: boolean; over: boolean; error: string;
   onFile: () => void; onPaste: () => void; onPick: (name: string) => void;
   onDrop: (file: File) => void; setOver: (over: boolean) => void;
 }
-export function Landing({ samples, loading, over, error, onFile, onPaste, onPick, onDrop, setOver }: Props) {
+export function Landing({ compact, samples, loading, over, error, onFile, onPaste, onPick, onDrop, setOver }: Props) {
   const [query, setQuery] = useState("");
   const filtered = samples.filter(s => s.name.toLowerCase().includes(query.trim().toLowerCase()));
   // the whole page accepts a dropped file, not only the cover
@@ -51,8 +52,13 @@ export function Landing({ samples, loading, over, error, onFile, onPaste, onPick
     window.addEventListener("dragenter", enter); window.addEventListener("dragleave", leave); window.addEventListener("dragover", overE); window.addEventListener("drop", drop);
     return () => { window.removeEventListener("dragenter", enter); window.removeEventListener("dragleave", leave); window.removeEventListener("dragover", overE); window.removeEventListener("drop", drop); };
   }, [onDrop, setOver]);
-  return <div data-testid="empty" className="landing">
+  return <div data-testid="empty" className={"landing" + (compact ? " compact" : "")}>
     <div className={"drop-veil" + (over ? " on" : "")} aria-hidden={!over}><div><Upload size={30}/><b>Thả file đơn hàng vào đây</b><span>File JSON gồm khổ vải, số lượng và bộ rập</span></div></div>
+    {compact && <header className="compact-head">
+      <h2>Chọn đơn hàng để giác theo cỡ</h2>
+      <p>Mở một đơn hàng mẫu bên dưới hoặc nạp file JSON của bạn. Sau đó bạn nhập số bộ từng cỡ và giác một sơ đồ.</p>
+      <div className="actions"><button onClick={onFile} disabled={loading}><Upload size={18}/>Mở đơn hàng</button><button onClick={onPaste}><ClipboardPaste size={17}/>Dán JSON</button></div>
+    </header>}
     <div className={'cover' + (over ? ' dropping' : '')}>
       <div className="cover-copy nep-rise">
       <h1>{over ? "Thả file tại đây" : <>Lập kế hoạch<br/><em>cắt vải.</em></>}</h1>
