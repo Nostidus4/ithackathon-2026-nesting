@@ -14,6 +14,7 @@ import itertools, json, math, os, random, threading, time
 from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
+from . import race as RC
 from .core import MarkerRun, Order, build_items, max_overlap, rot, to_placements
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
@@ -22,8 +23,10 @@ DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not chang
 
 
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
-CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16}
+CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16,
+       "race": 0}          # 1 = stop a repeated fresh job at 40 % of its time when it is clearly behind its expectation (issue #86)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
+if os.environ.get("CUTPLAN_RACE"): CFG["race"] = int(float(os.environ["CUTPLAN_RACE"]))
 
 
 class Infeasible(Exception): pass
@@ -53,6 +56,9 @@ class Model:
 
     def add(self, n, spp, u):
         x = self.x(n, spp); self.P += np.outer(x, x) / self.noise**2; self.b += x * u / self.noise**2
+
+    def mean(self, n, spp):
+        return float(self.x(n, spp) @ np.linalg.solve(self.P, self.b))
 
     def sample(self, ns, spp, rng, noise):
         C = np.linalg.inv(self.P); th = rng.multivariate_normal(C @ self.b, C)
@@ -88,6 +94,8 @@ class Planner:
         self.running: dict[int, tuple] = {}; self.lock = threading.RLock(); self.cv = threading.Condition(self.lock)
         self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.jobs = 0; self.best_u = 0.0
         self.merged: dict[tuple, int] = {}; self.last_err = ""; self.stats = {"fresh": 0, "merge": 0, "cont": 0}
+        self.racer = RC.Racer(); self.rrng = np.random.default_rng([seed, 86]); self.hist: dict[tuple, list] = {}    # hist: finished (or projected) lengths of fresh runs per mix
+        if CFG["race"]: self.stats.update({"race_checked": 0, "race_stopped": 0, "race_gain": RC.GAIN_PRIOR})
         # size of the search space: fresh markers up to kf sets, merges up to km sets
         ms = self.lim["max_sets"] or 10**9
         self.kf = min(ms, k_cap or CFG["kf"]); self.km = min(ms, CFG["km"])
@@ -202,6 +210,19 @@ class Planner:
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
         c = us.get(n) or self.cols[n]; return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
 
+    def race_check(self, run, n, T, eligible):
+        """Called by a timer at 40 % of a fresh job. Never stops: the first run of a mix, single-set markers, audit jobs, the last 20 % of the budget."""
+        with self.lock:
+            cur = run.best[0] if run.best else None
+            if cur is None or run.stopped or self.stop_flag: return
+            run.at_check = cur
+            if not eligible or self.elapsed() > .8 * self.budget or not self.hist.get(n): return
+            if self.rrng.random() < self.racer.audit: run.audited = True; return
+            spp = T / float(self.pc @ n); mu = float(np.clip(self.model.mean(n, spp), .3, .97))
+            self.stats["race_checked"] += 1; run.checked = True
+            if self.racer.should_stop(cur, float(self.A @ n) / (self.o.W * mu), self.hist[n]):
+                run.raced = True; self.stats["race_stopped"] += 1; run.stop()
+
     def shifted(self, c, dx=0.01):
         """placed list translated so that the layout starts at x = dx."""
         it = self.items(c.n, c.flips); x0 = min(x for q in to_placements(it, c.placed, shift=False) for x, _ in q["vertices"])
@@ -246,13 +267,25 @@ class Planner:
                 if self.left() - T < 4: T = max(1.0, self.left() - .3)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1
                 run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm); self.running[jid] = (run, n)
+                racing = bool(CFG["race"]) and kd == "fresh" and T >= 4 and not (sum(n) == 1 and n in self.singles) and bool(self.hist.get(n))
+                run.raced = run.audited = run.checked = False; run.at_check = None
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
+            rt = threading.Timer(RC.FRAC * T, self.race_check, (run, n, T, racing)) if CFG["race"] and kd == "fresh" else None
+            if rt: rt.start()
             try: res = run.run()
-            finally: kill.cancel()
+            finally:
+                kill.cancel()
+                if rt: rt.cancel()
             ok = bool(res) and self.accept(n, fl, res[1])
             with self.lock:
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
-                if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))
+                if res and kd == "fresh":
+                    L = self.racer.projected(res[0]) if run.raced else res[0]      # a stopped run enters with its projected final length, not as a short run
+                    self.model.add(n, T / float(self.pc @ n), self.util(n, L))
+                    if CFG["race"]:
+                        self.hist.setdefault(n, []).append(L)
+                        if not run.raced and not run.checked and run.at_check: self.racer.observe(run.at_check, res[0])     # runs the rule did not judge: first runs, audits, singles
+                        self.stats["race_gain"] = round(self.racer.gain, 5)
                 elif kd == "fresh": self.last_err = run.err or "no layout"
             if ok: self.improved(kd, n)
 
