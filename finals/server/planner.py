@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
-from . import endgame, pairs
+from . import endgame, fill, pairs
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
@@ -52,6 +52,7 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # a step runs look_beam * (look_width + 1) branches of look_secs engine time; a moved layout is followed for look_depth runs before it is judged
        "rollout": 0, "roll_cands": 6, "roll_secs": 1.0, "look": 0.0, "look_width": 6, "look_beam": 2, "look_depth": 4, "look_secs": 4.0,
        "gap_cont": 0.0,     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
+       "fill": float(os.environ.get("CUTPLAN_FILL", 0)), "fill_end": float(os.environ.get("CUTPLAN_FILL_END", 0)),     # issue F54 (#126): share of the continuation jobs that fill the holes at once (fill.py); 0 = off
        "end_fill": 0}       # 1: the last marker of the endgame takes all the time left, and lanes that finish early go on with another round (issue F37, F53)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -211,7 +212,7 @@ class Planner:
         self.S = o.sizes; self.q = np.array([o.order[s] for s in self.S], float)
         self.A = np.array([o.kit_area[s] for s in self.S]); self.pc = np.array([sum(int(p["quantity"]) for p in o.by_size[s]) for s in self.S])
         self.total_area = float(self.A @ self.q)
-        self.rng = np.random.default_rng(seed); self.r = random.Random(seed)
+        self.rng = np.random.default_rng(seed); self.r = random.Random(seed); self.frng = random.Random(seed * 7 + 54); self.filled: set = set()     # frng: only drawn from when fill is on
         self.cols: dict[tuple, Column] = {}; self.model = Model(len(self.S))
         self.running: dict[int, tuple] = {}; self.lock = threading.RLock(); self.cv = threading.Condition(self.lock)
         self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.jobs = 0; self.best_u = 0.0
@@ -397,6 +398,19 @@ class Planner:
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
         c = us.get(n) or self.cols[n]; self.expect = (c.L, 60 / (60 + c.seconds)); return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
 
+    def fill_pick(self):
+        """(mix, column) for a fill job, or None. Usable markers of two or more sets with small pieces, not the same layout twice; the chance of one is
+        its fabric in the current plan (layers x length) times how far its density is below the densest marker. Own random generator: with fill off,
+        no draw of the planner changes."""
+        us = {n: c for n, c in self.usable().items() if sum(n) > 1 and (n, round(c.L, 1)) not in self.filled and n not in [j[1] for j in self.running.values()]}
+        if not us: return None
+        ns = list(us); _, y = self.lp(ns, [us[n].L for n in ns]); dens = {n: float(self.A @ n) / (self.o.W * us[n].L) for n in ns}; top = max(dens.values()); W, cand = [], []
+        for i, n in y.items():
+            n = ns[i]
+            if n not in us or not fill.supported(self.items(n, us[n].flips)): continue
+            cand.append(n); W.append(max(1e-9, y[i] * us[n].L * (top - dens[n] + .02)))
+        return None if not cand else (lambda n: (n, us[n]))(self.frng.choices(cand, W)[0])
+
     def shifted(self, c, dx=0.01):
         """placed list translated so that the layout starts at x = dx."""
         it = self.items(c.n, c.flips); x0 = min(x for q in to_placements(it, c.placed, shift=False) for x, _ in q["vertices"])
@@ -447,11 +461,20 @@ class Planner:
                 except Exception as e:                       # a failed choice must not kill the worker: repeat the least tried mix instead
                     self.expect = None; self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
                     n = min(self.cand, key=lambda n: self.cols[n].runs if n in self.cols else 0); kd, fl, warm, T = "fresh", self.rand_flips(n), None, self.job_time(n)
-                T = self.fit_time(n, T)
+                isfill = False; base_L = math.inf
+                if kd == "cont" and CFG["fill"] > 0 and warm is not None and self.frng.random() < CFG["fill"]:          # issue F54: fill the holes instead of compressing further
+                    pick = self.fill_pick()
+                    if pick is not None:
+                        c2 = pick[1]; T2 = self.fit_time(pick[0], self.job_time(pick[0]) * 1.5)
+                        if T2 >= fill.MIN_SECONDS:
+                            n, fl, warm, T = pick[0], c2.flips, {"strip_width": c2.L + .05, "items": self.shifted(c2)}, T2; self.expect = (c2.L, 60 / (60 + c2.seconds)); isfill = True; base_L = c2.L
+                            self.filled.add((n, round(c2.L, 1))); self.stats["fill"] = self.stats.get("fill", 0) + 1
+                if not isfill: T = self.fit_time(n, T)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; expect = self.expect
                 bw = kd == "fresh" and self.mode == "per_set" and CFG["ps_borrow"] > 0 and self.r.random() < CFG["ps_borrow"]
                 pw = kd == "fresh" and not bw and bool(self.ptab) and self.r.random() < CFG["pair_share"]
                 if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
+                elif isfill: run = fill.FillRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, warm, .4)
                 elif pw: run = pairs.PairRun(self, n, fl, T, jid * 7919 % 100003, self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]); self.stats["pair"] = self.stats.get("pair", 0) + 1
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
                 self.running[jid] = (run, n)
@@ -461,6 +484,11 @@ class Planner:
             if bw: fl = run.flips                            # the split was chosen from the free layout
             if pw and not run.used: self.stats["pair_plain"] = self.stats.get("pair_plain", 0) + 1       # no pair fitted, or the step failed: the plain job ran
             ok = bool(res) and self.accept(n, fl, res[1])
+            if isfill:
+                with self.lock:
+                    if res: self.stats["fill_res"] = self.stats.get("fill_res", 0) + 1
+                    if ok: self.stats["fill_acc"] = self.stats.get("fill_acc", 0) + 1; self.stats["fill_mm"] = round(self.stats.get("fill_mm", 0.0) + base_L - self.cols[n].L, 2)
+                    if run.err: self.stats["fill_err"] = run.err
             if not res and run.err and not run.stopped: self.diagnose(n)
             g = self.realised(n, fl, res, ok, expect[0]) if CFG["learn_gain"] == 2 and expect and not self.stop_flag else None        # exact geometry, so outside the lock
             with self.lock:

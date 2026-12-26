@@ -6,6 +6,7 @@ from __future__ import annotations
 import threading, time
 from concurrent.futures import ThreadPoolExecutor
 from .core import MarkerRun
+from . import fill as fillmod
 
 WORKERS = 4               # engine threads per marker; 8 on one marker at a time was no better (+0.09)
 MIN_ROUND = 10.0          # end_fill: no further round with less time than this
@@ -35,12 +36,19 @@ def run(planner, seconds: float) -> int:
             if fill and started.issuperset(m for m in weight if m != n): T = left     # the last one to start takes what is left: a lane that ends early would idle
             started.add(n)
             planner.jobs += 1; key = planner.jobs; planner.stats["end"] = planner.stats.get("end", 0) + 1
-            job = MarkerRun(planner.o, planner.items(n, c.flips), T, key * 7919 % 100003, WORKERS, .2, {"strip_width": c.L + .05, "items": planner.shifted(c)})
-            flips = c.flips; planner.running[key] = (job, n)
+            warm = {"strip_width": c.L + .05, "items": planner.shifted(c)}; flips = c.flips; base_L = c.L; isfill = False
+            if CFG["fill_end"] > 0 and sum(n) > 1 and T >= fillmod.MIN_SECONDS and (n, round(c.L, 1)) not in planner.filled and planner.frng.random() < CFG["fill_end"] and fillmod.supported(planner.items(n, flips)):
+                isfill = True; planner.filled.add((n, round(c.L, 1))); planner.stats["fill_end"] = planner.stats.get("fill_end", 0) + 1       # issue F54: holes filled at once
+            job = (fillmod.FillRun if isfill else MarkerRun)(planner.o, planner.items(n, c.flips), T, key * 7919 % 100003, WORKERS, *([warm, .2] if isfill else [.2, warm]))
+            planner.running[key] = (job, n)
         kill = threading.Timer(max(.5, min(T + 2, end - time.time())), job.stop); kill.start()
         try: found = job.run()
         finally: kill.cancel()
         shorter = bool(found) and planner.accept(n, flips, found[1])
+        if isfill:
+            with planner.lock:
+                if shorter: planner.stats["fill_acc"] = planner.stats.get("fill_acc", 0) + 1; planner.stats["fill_mm"] = round(planner.stats.get("fill_mm", 0.0) + base_L - planner.cols[n].L, 2)
+                if job.err: planner.stats["fill_err"] = job.err
         with planner.lock: planner.running.pop(key, None); done.add(n); planner.cols[n].seconds += T * WORKERS
         if shorter: better.append(n); planner.improved("end", n)
 
