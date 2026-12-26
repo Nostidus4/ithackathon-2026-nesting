@@ -67,7 +67,7 @@ export function LimitsPanel({ plan }: { plan: Plan }) {
             <div className="flex items-center justify-between gap-2"><span className="text-[12.5px] text-muted">{label}</span>{user ? <Badge kind="info">bạn nhập</Badge> : <Badge kind="good">phần mềm đề xuất</Badge>}</div>
             {edit === k ? (
               <form className="mt-1 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (!bad(k)) { rerunWithLimit(k, Number(draft.replace(",", "."))); setEdit(null); } }}>
-                <input autoFocus className={clsx("field num w-24 font-mono", draft && bad(k) && "border-bad")} inputMode="numeric" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={label} />
+                <input autoFocus onFocus={(e) => e.currentTarget.select()} className={clsx("field num w-24 font-mono", draft && bad(k) && "border-bad")} inputMode="numeric" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={label} />
                 <span className="text-[12px] text-muted">{unit}</span>
                 <button className="btn btn-primary btn-sm" type="submit" disabled={bad(k) || planJob.busy}>Tính lại</button>
                 <button className="btn btn-sm" type="button" onClick={() => setEdit(null)}>Hủy</button>
@@ -153,7 +153,7 @@ export function ScenarioTable() {
               <td className={clsx("num text-right", m.total_fabric_m === minFab && "font-semibold text-good")}>{fmt(m.total_fabric_m)}</td>
               <td className="num text-right">{d === 0 ? "ít nhất" : `+${fmt(d)} m`}</td>
               <td className="num text-right">{m.n_markers}</td><td className="num text-right">{m.n_spreads}</td><td className="num text-right">{fmt(longest / 1000)}</td>
-              <td className="text-right"><button className="btn btn-sm" disabled={s.id === cur || planJob.busy} onClick={() => openScenario(s)}>Mở lại</button></td>
+              <td className="text-right"><button className="btn btn-sm whitespace-nowrap" disabled={s.id === cur || planJob.busy} onClick={() => openScenario(s)}>Mở lại</button></td>
             </tr>); })}</tbody>
         </table>
       </div>

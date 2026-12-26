@@ -72,8 +72,8 @@ function Compare({ plans, selectedId, onSelect, edited }: { plans: Plan[]; selec
               <td className="num text-right">{fmt(p.metrics.total_fabric_m)}</td>
               <td className="num text-right">{d === 0 ? <span className="text-good">ít nhất</span> : <>+{fmt(d)}</>}</td>
               <td className="num text-right">{p.metrics.n_markers}</td><td className="num text-right">{p.metrics.n_spreads}</td><td className="num text-right">{fmt(p.metrics.consumption_avg_m, 4)}</td><td className="num text-right">{fmt(p.metrics.waste_m)}</td>
-              <td>{f.table == null ? "–" : f.ok ? <span className="inline-flex items-center gap-1 text-good"><Check size={14} />Vừa</span> : <span className="inline-flex items-center gap-1 text-bad"><X size={14} />{f.bad.length} sơ đồ vượt</span>}</td>
-              <td>{p.validation.ok ? <span className="inline-flex items-center gap-1 text-good"><Check size={14} />Hợp lệ</span> : <span className="inline-flex items-center gap-1 text-bad"><X size={14} />{p.validation.errors.length} lỗi</span>}</td>
+              <td className="whitespace-nowrap">{f.table == null ? "–" : f.ok ? <span className="inline-flex items-center gap-1 text-good"><Check size={14} />Vừa</span> : <span className="inline-flex items-center gap-1 text-bad"><X size={14} />{f.bad.length} sơ đồ vượt</span>}</td>
+              <td className="whitespace-nowrap">{p.validation.ok ? <span className="inline-flex items-center gap-1 text-good"><Check size={14} />Hợp lệ</span> : <span className="inline-flex items-center gap-1 text-bad"><X size={14} />{p.validation.errors.length} lỗi</span>}</td>
             </tr>); })}
         </tbody>
       </table>
@@ -121,7 +121,8 @@ export function PlanTab() {
           <div className="mt-1 text-bad">{st.error || "Không rõ nguyên nhân."}</div>
           {st.status === "infeasible" && <div className="mt-2 text-fg">Gợi ý: nới giới hạn, hoặc đổi chế độ chiều hướng.{typed.length > 0 && <span className="no-print mt-2 flex flex-wrap gap-2">{typed.map((k) => <button key={k} className="btn btn-sm" onClick={() => rerunWithLimit(k, null)}>Để phần mềm đề xuất {LABEL[k]} rồi tính lại</button>)}</span>}</div>}
         </div>)}
-      {running && <RunPanel st={st} stopping={planJob.stopping} onStop={() => planJob.stop()} total={settings.timeBudget * 60} plansSoFar={plans.length} />}
+      {running && st?.status === "queued" && <div className="card p-3 text-[14px]" role="status" data-testid="queued"><Loader2 size={15} className="mr-2 inline animate-spin text-accent" />Đang xếp hàng{st.ahead != null ? `, còn ${st.ahead} lượt tính trước` : ""}. Máy chủ tính lần lượt từng yêu cầu; bấm Dừng để hủy.<button className="btn btn-danger btn-sm ml-3" onClick={() => planJob.stop()}>Hủy</button></div>}
+      {running && st?.status !== "queued" && <RunPanel st={st} stopping={planJob.stopping} onStop={() => planJob.stop()} total={settings.timeBudget * 60} plansSoFar={plans.length} />}
       {done && !failed && st && (
         <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted" data-testid="run-panel">
           <Check size={15} className="text-good" /><span>{st.phase}: tính {fmt(st.elapsed_s, 1)} s, {plans.length} phương án.</span>

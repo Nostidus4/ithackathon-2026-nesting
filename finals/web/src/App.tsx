@@ -8,6 +8,7 @@ import { CheckTab } from "./components/CheckTab";
 import { Report } from "./components/Report";
 import { AI_NOTE, AiNoteButton } from "./components/AiNote";
 import { UxProvider } from "./ux";
+import { TeamButton } from "./components/Team";
 
 const TABS = [{ id: "plan", label: "Lập kế hoạch cắt" }, { id: "ratio", label: "Giác theo tỷ lệ cỡ" }, { id: "check", label: "Kiểm tra file" }] as const;
 
@@ -22,7 +23,7 @@ function Shell() {
             {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} data-testid={"tab-" + t.id}
               className={clsx("px-4 text-[13.5px] font-medium transition-colors", tab === t.id ? "bg-bg text-ink" : "text-white/75 hover:bg-white/10 hover:text-white")}>{t.label}</button>)}
           </nav>
-          <div className="ml-auto"><AiNoteButton open={ai} setOpen={setAi} /></div>
+          <div className="ml-auto flex items-center gap-2"><TeamButton /><AiNoteButton open={ai} setOpen={setAi} /></div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-visible">
           <aside className={clsx("scroll-thin w-full shrink-0 border-b border-line bg-white lg:w-[340px] lg:overflow-y-auto lg:border-b-0 lg:border-r xl:w-[360px]", tab === "check" && "hidden")}>
