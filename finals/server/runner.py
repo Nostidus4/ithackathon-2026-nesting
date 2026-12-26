@@ -35,3 +35,10 @@ def _finish(job: Job, status: str, phase: str, error: str | None = None):
     job.error, job.phase = error, phase
     job.outcome = "stopped" if job.stop_flag else "completed"
     job.status = status
+
+
+def run_job(request: dict) -> Job:
+    """Validate a JobRequest-shaped dict, run it to the end on this thread and return the finished Job (for scripts and benchmarks)."""
+    from .schemas import JobRequest
+    job = Job(JobRequest(**request).model_dump()); execute(job)
+    return job

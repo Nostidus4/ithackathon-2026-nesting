@@ -4,6 +4,7 @@ import math, threading
 from concurrent.futures import ThreadPoolExecutor
 from ..core import Item, MarkerRun, Order, max_overlap, rot, to_placements
 from ..job import Job
+from ..plans import marker_length
 from ..planner import PROCS, SAFE_OVERLAP, Infeasible
 
 ROUNDS_PER_WORKER = 6
@@ -30,12 +31,10 @@ def run(job: Job):
     job.plans = [job.make_plan(order, [(counts, 1, best_placements)], "R1", "Sơ đồ giác lại", "Giữ nguyên các chi tiết đã khóa", True, whole_order=False)]
 
 
-def placed_angle(placed_vertices: list, piece_vertices: list) -> int:
-    """Which of 0 / 180 degrees turns the library shape into the shape on the marker (compared by edge offsets from vertex 0)."""
-    def error(deg):
-        turned = rot(piece_vertices, deg); (x0, y0), (u0, w0) = placed_vertices[0], turned[0]
-        return sum(abs((x - x0) - (u - u0)) + abs((y - y0) - (w - w0)) for (x, y), (u, w) in zip(placed_vertices, turned))
-    return min((0, 180), key=error)
+def angle_error(placed_vertices: list, piece_vertices: list, deg: int) -> float:
+    """How badly the library shape turned by `deg` matches the shape on the marker (edge offsets from vertex 0)."""
+    turned = rot(piece_vertices, deg); (x0, y0), (u0, w0) = placed_vertices[0], turned[0]
+    return sum(abs((x - x0) - (u - u0)) + abs((y - y0) - (w - w0)) for (x, y), (u, w) in zip(placed_vertices, turned))
 
 
 class _Layout:
@@ -44,7 +43,7 @@ class _Layout:
     def __init__(self, job: Job, placements: list, locked: set, library: dict):
         self.job, self.placements, self.locked, self.library = job, placements, locked, library
         self.items: list[Item] = []; self.warm: list = []; self.pinned: list = []
-        self.set_sizes: dict = {}; self.set_angle: dict = {}; self.added = 0
+        self.set_sizes: dict = {}; self.set_angle: dict = {}; self.added = 0; self.home: dict = {}      # home: pinned engine item -> its index in placements
         self.right_edge = max(x for q in placements for x, _ in q["vertices"]); self._item_index: dict = {}
 
     def _item_for(self, key, size, piece, angles) -> int:
@@ -58,18 +57,32 @@ class _Layout:
         if self.job.mode == "per_set": return [float(current)]
         return [float(fixed)] if fixed is not None else [0.0, 180.0]
 
+    def _error(self, q: dict, deg: int) -> float:
+        piece = self.library[(q["size"], q["piece_id"])]
+        if len(piece["vertices"]) != len(q["vertices"]): raise ValueError(f"Chi tiết {q['piece_id']} cỡ {q['size']} không khớp với rập")
+        return angle_error(q["vertices"], piece["vertices"], deg)
+
+    def _placed_angle(self, q: dict) -> int:
+        """0 or 180 for one piece, from the mode: nearly symmetric pieces are ambiguous alone, so per_set uses the whole set."""
+        if self.job.mode == "one_way": return 0
+        if self.job.mode == "per_set": return self.set_angle[q["set_id"]]
+        return min((0, 180), key=lambda deg: self._error(q, deg))
+
     def read_placements(self):
+        for set_id in {q["set_id"] for q in self.placements}:
+            members = [q for q in self.placements if q["set_id"] == set_id]
+            self.set_angle[set_id] = min((0, 180), key=lambda deg: sum(self._error(q, deg) for q in members))
         for i, q in enumerate(self.placements):
             piece = self.library[(q["size"], q["piece_id"])]; V = q["vertices"]
-            deg = placed_angle(V, piece["vertices"]); first = rot(piece["vertices"], deg)[0]
+            deg = self._placed_angle(q); q["rotation"] = deg; first = rot(piece["vertices"], deg)[0]
             tx, ty = V[0][0] - first[0], V[0][1] - first[1]
-            self.set_sizes.setdefault(q["set_id"], q["size"]); self.set_angle.setdefault(q["set_id"], deg)
+            self.set_sizes.setdefault(q["set_id"], q["size"])
             angles = self._allowed_angles(q["size"], q["piece_id"], deg)
             if i in self.locked: key, angles = ("pin", i), [float(deg)]
             else: key = (q["size"], q["piece_id"], angles[0] if len(angles) == 1 else -1)
             new = key not in self._item_index
             idx = self._item_for(key, q["size"], piece, angles)
-            if new and i in self.locked: self.pinned.append(idx)
+            if new and i in self.locked: self.pinned.append(idx); self.home[idx] = i
             self.items[idx].slots.append(q["set_id"])
             self.warm.append((idx, float(deg) if float(deg) in angles else angles[0], tx, ty))
 
@@ -99,6 +112,14 @@ class _NestAround:
     def __init__(self, job: Job, order: Order, layout: _Layout, counts: dict, width: float):
         self.job, self.order, self.layout, self.counts = job, order, layout, counts
         self.width = width; self.best_length = math.inf; self.best_placements = None; self.lock = threading.Lock()
+        self._start_from_valid_layout()
+
+    def _start_from_valid_layout(self):
+        """Never return something longer than the layout the user already has, when that one is valid and complete."""
+        placements = self.job.req["placements"]
+        if self.layout.added: return
+        overlap, outside = max_overlap(placements, self.order.W)
+        if overlap <= SAFE_OVERLAP and outside <= SAFE_OVERLAP: self.best_length, self.best_placements = marker_length(placements), placements
 
     def run(self):
         with ThreadPoolExecutor(PROCS) as pool: list(pool.map(self._worker, range(PROCS)))
@@ -119,6 +140,8 @@ class _NestAround:
     def _offer(self, placed: list) -> float | None:
         """Keep the layout if it is shorter and has no overlap beyond tolerance; returns its length when kept."""
         job = self.job; layout = to_placements(self.layout.items, placed, shift=False)
+        for out, (item, *_) in zip(layout, placed):            # locked pieces keep their exact input coordinates (the engine works in f32)
+            if int(item) in self.layout.home: out["vertices"] = self.job.req["placements"][self.layout.home[int(item)]]["vertices"]
         length = max(x for q in layout for x, _ in q["vertices"]); overlap, outside = max_overlap(layout, self.order.W)
         with self.lock:
             if not (length < self.best_length - 1e-6 and overlap <= SAFE_OVERLAP and outside <= SAFE_OVERLAP): return None

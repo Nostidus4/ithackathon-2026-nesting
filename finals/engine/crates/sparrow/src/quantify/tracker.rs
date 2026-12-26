@@ -49,6 +49,10 @@ impl CollisionTracker {
         let idx = self.pk_idx_map[pk];
         let pi = &l.placed_items()[pk];
         let shape = pi.shape();
+        // Finals: two locked pieces that merely touch can overlap by ~1e-6 mm in f32. Nothing can (or should) move them,
+        // so such pairs, and locked pieces lying on the cloth edge, must not count as collisions. The caller has already
+        // checked the locked pieces against the 0.01 mm tolerance.
+        let pinned = crate::is_pinned(pi.item().idx());
 
         // Reset all current loss values for the item
         for i in 0..self.size {
@@ -66,6 +70,7 @@ impl CollisionTracker {
         for (_, haz) in collector.iter() {
             match haz {
                 BasicHazardEntity::PlacedItem { pk: other_pk, .. } => {
+                    if pinned && crate::is_pinned(l.placed_items()[*other_pk].item().idx()) { continue; }
                     let shape_other = l.placed_items()[*other_pk].shape();
                     let idx_other = self.pk_idx_map[*other_pk];
 
@@ -74,6 +79,11 @@ impl CollisionTracker {
                     self.pair_collisions[(idx, idx_other)].loss = loss;
                 }
                 BasicHazardEntity::Exterior => {
+                    if pinned {
+                        let (b, c) = (shape.bbox(), l.container().outer_cd().bbox());
+                        let out = (c.x_min - b.x_min).max(b.x_max - c.x_max).max(c.y_min - b.y_min).max(b.y_max - c.y_max);
+                        if out < 0.01 { continue; }
+                    }
                     let loss = quantify_collision_poly_container(shape, l.container().outer_cd().bbox());
                     assert!(loss > 0.0, "loss for a collision should be > 0.0");
                     self.container_collisions[idx].loss = loss;
