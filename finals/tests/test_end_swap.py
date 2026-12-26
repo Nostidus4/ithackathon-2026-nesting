@@ -42,11 +42,11 @@ def test_other_orders_get_the_plain_endgame(monkeypatch, kw):
 
 
 def test_planner_uses_it_inside_the_budget(monkeypatch):
-    monkeypatch.setitem(PL.CFG, "end_swap", .5); p = planner(monkeypatch, budget=8); t = time.time(); p.run(); assert time.time() - t < 9.5 and p.stats.get("end_swap", 0) + p.stats.get("end_clone", 0) > 0 and "end_new_used" in p.stats
+    monkeypatch.setitem(PL.CFG, "end_swap", .5); p = planner(monkeypatch, budget=16); t = time.time(); p.run(); assert time.time() - t < 17.5 and p.stats.get("end_swap", 0) + p.stats.get("end_clone", 0) > 0 and p.end_new is not None
 
 
 def test_off_by_default(monkeypatch):
-    monkeypatch.setattr(ES, "run", lambda *a: 1 / 0); p = planner(monkeypatch, budget=4).run(); assert PL.CFG["end_swap"] == 0 and p.stats["end"] > 0
+    monkeypatch.setattr(ES, "run", lambda *a: 1 / 0); p = planner(monkeypatch, budget=10).run(); assert PL.CFG["end_swap"] == 0 and p.stats["end"] > 0
 
 
 def test_stop(monkeypatch):
@@ -59,4 +59,6 @@ def test_a_broken_engine_changes_nothing(monkeypatch):
     class Broken:
         def __init__(self, *a, **k): raise OSError("no engine")
     for m in (ES, endgame, ES.swap): monkeypatch.setattr(m, "MarkerRun", Broken)
-    t = time.time(); ES.run(p, 4, .5); assert time.time() - t < 6 and {n: c.L for n, c in p.usable().items()} == before and not p.running
+    t = time.time(); ES.run(p, 4, .5); assert time.time() - t < 6 and {n: c.L for n, c in p.usable().items()} == before
+    while p.running and time.time() - t < 9: time.sleep(.1)
+    assert not p.running

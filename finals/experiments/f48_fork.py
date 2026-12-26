@@ -27,11 +27,11 @@ def one(name, seed, a):
     def fork(p, seconds):
         endgame.run = real; start = result(p); cols = p.cols; keep = {k: getattr(p, k) for k in ("jobs", "best_u")}; stats = dict(p.stats); names = list(a.arms); k = (seed + a.orders.index(name)) % len(names)
         for arm in names[k:] + names[:k]:
-            p.cols = {n: copy.copy(c) for n, c in cols.items()}; p.stats = dict(stats); p.last_err = ""; [setattr(p, *kv) for kv in keep.items()]
+            p.cols = {n: copy.copy(c) for n, c in cols.items()}; p.stats = dict(stats); p.last_err = ""; p.end_new = set(); [setattr(p, *kv) for kv in keep.items()]
             t = time.time(); p.t0 = t - (p.budget - seconds); share = a.arms[arm]
             if share: end_swap.run(p, seconds, share)
             else: real(p, seconds)
-            wall = time.time() - t; rows[arm] = {**result(p), "wall": round(wall, 2), "err": p.last_err, "stats": {k: v for k, v in p.stats.items() if k.startswith("end")}}
+            wall = time.time() - t; res = result(p); p.stats["end_new_used"] = sum(tuple(n) in p.end_new for n, *_ in res["plan"]); rows[arm] = {**res, "wall": round(wall, 2), "err": p.last_err, "stats": {k: v for k, v in p.stats.items() if k.startswith("end")}}
         rows["start"] = start; rows["seconds"] = round(seconds, 2)
     endgame.run = fork
     try: p.run()
