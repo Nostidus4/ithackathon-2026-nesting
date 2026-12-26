@@ -60,23 +60,26 @@ function tipPos(x: number, y: number, W: number, H: number): React.CSSProperties
   const w = 240, h = 132; const left = x + 14 + w <= W ? x + 14 : Math.max(4, x - 14 - w);
   const top = y < H / 2 ? Math.min(y + 18, H - h - 4) : Math.max(y - h - 18, 2); return { left, top };
 }
-function useWidth() {
+function useWidth(active: boolean) {
   const ref = useRef<HTMLDivElement>(null); const [w, setW] = useState(640);
-  useEffect(() => { const el = ref.current; if (!el || typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(() => setW(Math.max(280, Math.round(el.clientWidth)))); ro.observe(el); setW(Math.max(280, Math.round(el.clientWidth))); return () => ro.disconnect(); }, []);
+  useEffect(() => {
+    const el = ref.current; if (!el) return; const set = () => setW(Math.max(280, Math.round(el.clientWidth))); set();
+    if (typeof ResizeObserver === "undefined") return; const ro = new ResizeObserver(set); ro.observe(el); return () => ro.disconnect();
+  }, [active]);
   return [ref, w] as const;
 }
 
 export default function TableAdvisor({ curve, running = false, onUseLength, onStop, className }: Props) {
   const [view, setView] = useState<"chart" | "table">("chart"); const [active, setActive] = useState<number | null>(null);
-  const [box, W] = useWidth();
-  const pts = useMemo(() => (curve?.points ?? []).filter((p) => p.efficiency != null && p.status === "ok").sort((a, b) => a.length_mm - b.length_mm), [curve]);
+    const pts = useMemo(() => (curve?.points ?? []).filter((p) => p.efficiency != null && p.status === "ok").sort((a, b) => a.length_mm - b.length_mm), [curve]);
+  const [box, W] = useWidth(pts.length > 0 && view === "chart");
   const rec = curve?.recommendation; const cur = curve?.current_mm ?? null;
 
   const H = W < 480 ? 250 : 300; const L = W < 480 ? 44 : 52, R = 14, T = 16, B = 40;
   const g = useMemo(() => {
     if (!pts.length) return null;
     const xs = [...pts.map((p) => p.length_mm), cur ?? 0, ...(curve?.thresholds ?? []).map((t) => t.length_mm)]; const x1 = Math.max(...xs) * 1.04;
-    const ys = pts.map((p) => p.efficiency as number); let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = Math.max((y1 - y0) * .15, 1.2); y0 = Math.max(0, y0 - pad); y1 = Math.min(100, y1 + pad);
+    const ys = pts.map((p) => p.efficiency as number); let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = Math.max((y1 - y0) * .15, 1.2); y0 = Math.max(0, y0 - pad); y1 = Math.min(100, y1 + pad); if (y1 - y0 < 4) { const m = (y0 + y1) / 2; y0 = Math.max(0, m - 2); y1 = Math.min(100, m + 2); }
     const ys_ = niceStep(y1 - y0, 4); y0 = Math.floor(y0 / ys_) * ys_; y1 = Math.ceil(y1 / ys_) * ys_;
     const yt: number[] = []; for (let v = y0; v <= y1 + 1e-9; v += ys_) yt.push(+v.toFixed(6));
     const xs_ = niceStep(x1, W < 480 ? 3 : 6); const xt: number[] = []; for (let v = 0; v <= x1; v += xs_) xt.push(v);

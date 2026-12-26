@@ -52,15 +52,14 @@ def recommend(points: list[dict], current_mm: float | None, min_single_mm: float
     cur = next((p for p in ok if current_mm is not None and abs(p["length_mm"] - current_mm) < 0.5), None)
     caveat = " (giá trị chắc chắn đạt, chưa giác riêng cho chiều dài này)" if any(p["source"] == "floor" for p in (rec, cur) if p) else ""
     if cur is None:
-        out["text"] = (f"Chưa có số liệu ở bàn hiện tại nên chưa so sánh được. Trong các mức đã tính, bàn {_mm(rec['length_mm'])} là mức ngắn nhất "
-                       f"còn trong {_n(noise, 0)} điểm của mức tốt nhất ({_n(best, 2)}%).{caveat}")
+        out["text"] = "Chưa có số liệu ở bàn hiện tại nên chưa so sánh được; các điểm sẽ hiện dần khi tính xong."
         return out
     gap = best - cur["efficiency"]
     out["delta_points"] = round(rec["efficiency"] - cur["efficiency"], 3)
     out["delta_fabric_m"] = round(cur["fabric_m"] - rec["fabric_m"], 2)           # > 0: the recommended table saves fabric
     if gap <= noise or out["delta_points"] <= noise:
-        out["text"] = (f"Không đáng đổi: bàn hiện tại {_mm(cur['length_mm'])} cho {_n(cur['efficiency'], 2)}%, {'gần bằng' if gap < .05 else 'chỉ kém'} mức tốt nhất {_n(best, 2)}% "
-                       f"{'' if gap < .05 else 'khoảng ' + _n(gap, 1) + ' điểm, '}chênh lệch chưa vượt mức sai số {_n(noise, 1)} điểm.{caveat}")
+        out["text"] = (f"Không đáng đổi: bàn hiện tại {_mm(cur['length_mm'])} cho {_n(cur['efficiency'], 2)}%, {'gần bằng' if gap < .05 else 'chỉ kém'} mức tốt nhất {_n(best, 2)}%"
+                       f"{', ' if gap < .05 else ' khoảng ' + _n(gap, 1) + ' điểm, '}chênh lệch chưa vượt mức sai số {_n(noise, 1)} điểm.{caveat}")
         if rec["length_mm"] < 0.9 * cur["length_mm"]:
             out["text"] += (f" Nếu cần bàn ngắn hơn thì {_mm(rec['length_mm'])} vẫn đạt {_n(rec['efficiency'], 2)}%, trong mức sai số.")
         out["recommended_mm"] = cur["length_mm"] if rec["length_mm"] >= 0.9 * cur["length_mm"] else rec["length_mm"]
