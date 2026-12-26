@@ -8,10 +8,10 @@ POST /api/validate  {input, result, mode, limits, piece_rot?} -> Validation
 POST /api/jobs      JobRequest    -> {job_id}
 GET  /api/jobs/{id}               -> JobState (poll every ~1 s)
 POST /api/jobs/{id}/stop          -> JobState   (stop early, keep the best result so far; status goes to "done")
-GET  /api/jobs?limit=20           -> JobSummary[]  (history of everybody, newest first, no geometry; 403 unless CUTPLAN_PUBLIC_HISTORY=1; the server keeps the last 100 jobs)
+GET  /api/jobs?limit=20&offset=0&order_id=&kind= -> JobSummary[]  (history of THIS browser's workspace, newest first, no geometry; total in header X-Total-Count)
 GET  /api/jobs/{id}/export?plan=P1 -> result file (exam 3.2: {markers, placements}); plan defaults to the recommended one
 GET  /api/health                  -> {status: "ok"|"degraded", version, engine_present, cores, queue_length, running, max_queued, stored_jobs, uptime_s}
-JobSummary = {job_id, name, kind, status, outcome, settings: {mode, limits, time_budget_s}, efficiency (%) | null, total_fabric_m | null, n_markers | null, elapsed_s, created_at, finished_at}   // times: unix seconds
+JobSummary = {job_id, name, kind, status, outcome, settings: {mode, limits, time_budget_s}, efficiency (%) | null, total_fabric_m | null, n_markers | null, elapsed_s, created_at, finished_at, order_id, order_name, parent_job_id}   // times: unix seconds
 
 JobRequest = {
   kind: "plan" | "marker" | "renest",
@@ -38,9 +38,9 @@ Stop on a queued job cancels it at once (status "error", error "Đã hủy trư�
 kind=renest: `placements` may lack pieces the user deleted; for every set_id present the software places the missing pieces itself (appended past the right end, then packed by the engine). Pieces in `locked` keep their exact coordinates. Sets whose pieces were all deleted are dropped.
 Errors (all `detail` strings are Vietnamese):
 - 400 malformed body or value out of bounds, e.g. "Dữ liệu không hợp lệ. input.W: phải lớn hơn 0"; an extra `errors: [{loc, type}]` lists the fields. 422 when the body is not JSON. 413 body over 8 MB.
-- 404 unknown job id (never created, or older than the last 100 jobs). 429 queue full or too many active jobs for one client (default 3 queued/running per client, 12 waiting in total): show `detail` and retry later.
+- 404 unknown job id, or an id that belongs to another browser (never distinguishable), or older than the retention (30 days / 50 jobs). 429 queue full or too many active jobs for one client (default 3 queued/running per client, 12 waiting in total): show `detail` and retry later.
 - Bounds: W <= 20000 mm; sizes S/M/L/XL only; order <= 1,000,000 per size; <= 400 piece entries, <= 2000 vertices each, quantity 1..200; max_layers <= 10000, max_sets <= 1000; counts <= 1000 per size; time_budget_s 5..900 (server setting); <= 6000 placements for renest.
-Jobs are saved in SQLite (`finals/var/jobs.db`): after a restart GET /api/jobs/{id} still returns finished jobs. A job that was queued or running during the restart is reported with `interrupted: true`, `outcome: "interrupted"`: status "done" with the last best marker as the plan (kinds marker and renest, when one was saved), otherwise status "error" with a message.
+Jobs are saved in SQLite (`finals/var/jobs.db`, design and limits in DATABASE.md): after a restart GET /api/jobs/{id} still returns finished jobs of the same browser. A job that was queued or running during the restart is reported with `interrupted: true`, `outcome: "interrupted"`: status "done" with the last best marker as the plan (kinds marker and renest, when one was saved), otherwise status "error" with a message.
 Queue: one optimisation runs at a time on the whole machine, the others wait in arrival order. While queued, `ahead` (running job counts), `queue_position` (1 = next), `queue_length` and `wait_estimate_s` are filled. A running job saved every ~5 s; engine processes are killed on stop and on server shutdown.
 Optional fields added to JobState (existing clients can ignore them): `outcome` ("completed"|"stopped"|"cancelled"|"interrupted"), `interrupted`, `queue_position`, `queue_length`, `wait_estimate_s`, `time_budget_s`.
 Plan = {
@@ -54,3 +54,27 @@ Plan = {
 Placement = {marker_id, set_id, size, piece_id, vertices: [[x,y],...], rotation: 0|180}   // `rotation` is extra; strip it from the exported file
 Validation = {ok: bool, errors: [{code, message (Vietnamese), marker_id?, set_id?, piece_index?}], max_overlap_mm, max_outside_mm}
 Exported result file (exam section 3.2/3.3) = {markers:[{marker_id, spreads}], placements:[{marker_id,set_id,size,piece_id,vertices}]}
+
+## Workspaces (privacy) and saved data
+No accounts. `POST /api/jobs` answers with `Set-Cookie: cp_workspace=<random>; HttpOnly; SameSite=Lax` when the browser has none; every later request of that browser (`fetch` same-origin sends it by itself) sees only its own jobs, orders and plans. Without a cookie: lists are empty and ids answer 404. A client that does not keep cookies (curl without a jar) cannot poll its job: use a cookie jar. Repeating an order always computes again; stored results are history only (dates in `created_at`, never served instead of a run).
+`JobRequest.parent_job_id` (optional) links a job to the one it continues (for example the re-nest of a plan). `JobState.saved` is false when the disk refused the write (the job still computes and is readable from memory).
+
+    GET    /api/orders?limit&offset            -> [{order_id, name, W, order:{S,M,L,XL}, created_at, last_used, n_jobs, best_efficiency}]   (X-Total-Count)
+    GET    /api/orders/{id}                    -> same + jobs: JobSummary[]   (the order history drawer)
+    GET    /api/orders/{id}/input              -> Input (reload the order into the app)
+    GET    /api/orders/{id}/compare?limit&all  -> {order, plans: [{job_id, job_name, job_kind, job_created_at, settings, code, name, source, recommended, valid, parent_code, note, shared, n_markers, n_spreads, total_fabric_m, efficiency, consumption_avg_m, consumption_by_size, waste_m, time_min}]}   best plan per job + saved versions; valid first, least fabric first
+    PATCH  /api/orders/{id} {name} ; DELETE /api/orders/{id} (409 while a job of it runs)
+    PATCH  /api/jobs/{id} {name} ; DELETE /api/jobs/{id} (204; 409 while queued/running)
+    GET    /api/jobs/{id}/plans                -> plan rows without geometry, algorithm plans and saved versions
+    GET    /api/jobs/{id}/plans/{code}         -> Plan + {job_id, source: "algorithm"|"edited", valid, parent_code, note, shared, created_at}
+    POST   /api/jobs/{id}/plans/{code}/versions {markers: [{marker_id, placements: Placement[]}], name?, note?}   -> 201 Plan (code "V1", "V2"...)
+    PATCH  /api/jobs/{id}/plans/{code} {name?, note?} ; DELETE (only saved versions; 409 for algorithm plans)
+    POST   /api/jobs/{id}/plans/{code}/share   -> 201 {token, path: "/api/shared/<token>", plan}   (new link replaces the old)   ;   DELETE .../share -> 204 (revoke)
+    GET    /api/shared/{token}                 -> {plan, order: {name, W, order}, job: {kind, mode, limits, created_at}}   no cookie needed, read-only, one plan
+    GET    /api/me                             -> {has_workspace, stored: {orders, jobs, plans, bytes}, saving, limits: {retention_days, max_jobs, max_bytes, max_active_jobs}}
+    DELETE /api/me                             -> {deleted: {...}}  everything of this browser, running jobs stopped; the cookie is cleared
+    GET    /api/jobs/{id}/export?plan=V1       also works for saved versions
+
+Saving a version: send only the geometry of the markers you changed (others are kept from the parent plan). The server validates independently and recomputes length, efficiency and all metrics (numbers from the client are ignored). An invalid layout is saved too, with `validation.ok = false` and the error list, so work in progress is not lost; the edited versions never appear in `JobState.plans`.
+Example: `POST /api/jobs/a1b2c3d4e5f6/plans/P1/versions` with `{"markers":[{"marker_id":2,"placements":[{"set_id":1,"size":"S","piece_id":"R1","vertices":[[0,0],[60,0],[60,80],[0,80]]}]}],"note":"dời tay"}` answers 201 `{"id":"V1","name":"Bản chỉnh tay từ P1","source":"edited","valid":true,"parent_code":"P1","note":"dời tay","markers":[...],"metrics":{"efficiency":86.12,"total_fabric_m":41.3,...},"validation":{"ok":true,"errors":[],...},...}`.
+Limits: 429 for too many active jobs per browser (3) or per address (8), more than 10 submissions a minute, more than 100 new browsers an hour from one address, or stored data over 20 MB (delete old jobs).

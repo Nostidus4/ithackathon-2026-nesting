@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from .settings import ROOT, SETTINGS, Settings          # first: settings.py exports SOLVER_PROCS before the planner is imported
 from .assistant import router as assistant_router
 from .http_utils import BodyLimitMiddleware, request_log_middleware, validation_error_handler
+from .db import SchemaTooNew
 from .jobs import JOBS, JobService
 from .routes import router
 from .workspace import WorkspaceMiddleware
@@ -42,7 +43,8 @@ def create_app(settings: Settings = SETTINGS) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app):
-        state.service()                      # open the history and report jobs a previous run left unfinished
+        try: state.service()                 # open the database, report jobs a previous run left unfinished
+        except SchemaTooNew as e: logging.getLogger("cutplan").critical("%s", e); raise
         yield
         state.close()                        # stop the running job (its best result is saved) and kill engine processes
 
