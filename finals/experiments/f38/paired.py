@@ -6,7 +6,7 @@ Analyse: experiments/f38/stats.py OUT.jsonl BASE_ARM."""
 import json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
-from server.core import Order, MarkerRun, build_items, to_placements, solid
+from server.core import Order, MarkerRun, build_items, to_placements, solid, _move
 from server.polish import _check
 D = os.path.join(os.path.dirname(__file__), "../../data")
 MARKERS = [("228", (2, 2, 1, 1)), ("228", (1, 1, 1, 0)), ("9968", (3, 3, 3, 3)), ("9968", (2, 2, 1, 1)), ("44720", (2, 2, 2, 2)), ("44720", (1, 2, 1, 0)),
@@ -23,7 +23,7 @@ def run(a):
     e = dict(os.environ, MARKER_STATS="1", **env)
     t = time.time(); r = subprocess.run(["nice", "-n", "5", binp], input=json.dumps(m.job), capture_output=True, text=True, env=e); wall = time.time() - t
     last = json.loads([l for l in r.stdout.splitlines() if l.strip()][-1]); placed = [tuple(x) for x in last["items"]]
-    st = json.loads(r.stderr.strip().splitlines()[-1]); pl = to_placements(it, m.best[1] if m.best else placed) if False else to_placements(it, __import__("server.core", fromlist=["_move"])._move(m.shapes, placed, o.W, back=True))
+    st = json.loads(r.stderr.strip().splitlines()[-1]); pl = to_placements(it, _move(m.shapes, placed, o.W, back=True))
     L = max(x for q in pl for x, _ in q["vertices"]); worst, outside = _check([solid(q["vertices"]) for q in pl], o.W)
     return dict(arm=name, marker=mi, seed=seed, secs=secs, len_raw=L, overlap=worst, outside=outside, evals=st["evals"], moves=st["moves"], cpu_s=st["cpu_s"], wall=wall,
                 util=sum(o.kit_area[s] * n[s] for s in n) / (L * o.W))
