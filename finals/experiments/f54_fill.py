@@ -113,7 +113,7 @@ def fill_places(o, it, small, Lc, large_pl, seed, per=4, tlim=None, d=None):
                 if best is None or O[gy, gx] < best[0]: best = (O[gy, gx], deg, gx * R - M[t, deg][1], gy * R - M[t, deg][2])
             if best is None: best = (0, 0, 0., 0.)
             out.append((t, best[1], best[2], best[3])); B2 = np.maximum(B2, blocked([poly(it[t].piece["vertices"], best[1], best[2], best[3])], Nx, Ny))
-    return [(t, float(dd), x, y) for t, dd, x, y in out], info
+    return [(int(i), float(dd), x, y) for i, dd, x, y in large_pl] + [(t, float(dd), x, y) for t, dd, x, y in out], info
 
 
 def one_step0(a):
@@ -136,8 +136,9 @@ def fill_arm(o, n, it, small, start, d, T, seed, per=4):
 
 def one_run(a):
     name, o, n, rec, ds, T, seed, per = a; it = build_items(o, dict(zip(o.sizes, n)), "free"); small = split(it); t0 = time.time(); s60 = usual(o, n, 60, seed); out = []
-    s240 = usual(o, n, 180, seed + 1, s60, .2) or s60
+    deps = os.environ.get("F54_DEPTHS", "60,240").split(","); s240 = (usual(o, n, 180, seed + 1, s60, .2) or s60) if "240" in deps else None
     for depth, st in (("60", s60), ("240", s240)):
+        if depth not in deps: continue
         arms = {}; tm = {}; info = {}
         t0 = time.time(); r = usual(o, n, T, seed + 7, st, .2) or st; tm["cont"] = time.time() - t0; arms["cont"] = r
         for d in ds:
