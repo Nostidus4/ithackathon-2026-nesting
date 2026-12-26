@@ -247,7 +247,7 @@ function computeRenest(req) {
 function startJob(req) {
   const id = "job" + ++jobSeq; const t0 = Date.now();
   const job = { id, req, t0, stopped: false, plans: null, error: null, infeasible: false, dur: req.kind === "plan" ? Math.max(2, Math.min(req.time_budget_s, SPEED)) : req.kind === "table_curve" ? 12 : 1.2 };
-  jobs.set(id, job);
+  jobs.set(id, job); registerJob(job);
   setTimeout(() => {
     try { job.plans = req.kind === "table_curve" ? [] : req.kind === "plan" ? computePlans(req) : req.kind === "marker" ? computeMarker(req) : computeRenest(req); }
     catch (e) { if (e.infeasible) job.infeasible = true; job.error = e.message; }
@@ -285,6 +285,61 @@ function state(job) {
   return { job_id: job.id, kind: job.req.kind, curve, status, error: job.error || undefined, phase, progress: prog, ahead: 0, preview, mixes: null, elapsed_s: Math.round(el * 100) / 100, log, trace, plans: status === "done" || status === "running" ? plans : [] };
 }
 
+
+// ---------- in-memory history (orders, jobs, plans, share links) shaped like finals/API.md; enough to exercise the history drawer and share links ----------
+const orders = new Map(); let orderSeq = 0; const jobMeta = new Map(); const shareTokens = new Map(); const versions = new Map();
+function registerJob(job) {
+  const { input, name } = job.req; if (!input) return;
+  let o = [...orders.values()].find((x) => x.name === name && x.W === input.W && JSON.stringify(x.order) === JSON.stringify(input.order));
+  if (!o) { o = { order_id: ++orderSeq, name, W: input.W, order: input.order, input, created_at: Date.now() / 1000, last_used: 0, jobIds: [] }; orders.set(o.order_id, o); }
+  o.last_used = Date.now() / 1000; o.jobIds.unshift(job.id); jobMeta.set(job.id, { order_id: o.order_id, name: `${KIND_VN[job.req.kind] || job.req.kind} ${o.jobIds.length}`, created_at: Date.now() / 1000, finished_at: null });
+}
+const KIND_VN = { plan: "Kế hoạch", marker: "Giác theo cỡ", renest: "Giác lại" };
+const planOf = (job, code) => (job.plans || []).find((x) => x.id === code) || versions.get(job.id + "|" + code);
+function planRow(job, pl) { const mt = pl.metrics || {}; return { job_id: job.id, code: pl.id, name: pl.name || pl.id, source: pl.source || "algorithm", recommended: !!pl.recommended, valid: pl.validation ? pl.validation.ok !== false : true, parent_code: pl.parent_code || null, note: pl.note || null, shared: [...shareTokens.values()].some((v) => v.job === job.id && v.code === pl.id), created_at: jobMeta.get(job.id)?.created_at ?? 0, n_markers: pl.markers?.length ?? 0, n_spreads: mt.n_spreads ?? 0, total_fabric_m: mt.total_fabric_m ?? 0, efficiency: mt.efficiency ?? 0, consumption_avg_m: mt.consumption_avg_m ?? 0, waste_m: mt.waste_m ?? 0, time_min: mt.time_min ?? 0 }; }
+function jobRow(job) {
+  const meta = jobMeta.get(job.id), st = state(job), o = orders.get(meta.order_id), best = st.plans?.[0]?.metrics; const L = job.req.limits || {};
+  return { job_id: job.id, name: meta.name, kind: job.req.kind, status: st.status, outcome: st.status === "done" ? (job.stopped ? "stopped" : "completed") : null, settings: { mode: job.req.mode, limits: { max_layers: L.max_layers ?? null, max_sets: L.max_sets ?? null, max_length: L.max_length ?? null }, time_budget_s: job.req.time_budget_s }, efficiency: best?.efficiency ?? null, total_fabric_m: best?.total_fabric_m ?? null, n_markers: st.plans?.[0]?.markers?.length ?? null, elapsed_s: st.elapsed_s, created_at: meta.created_at, finished_at: st.status === "done" ? meta.created_at + st.elapsed_s : null, order_id: o.order_id, order_name: o.name, parent_job_id: null };
+}
+function orderRow(o) { const js = o.jobIds.map((id) => jobs.get(id)).filter(Boolean).map(jobRow); const effs = js.map((j) => j.efficiency).filter((v) => v != null); return { order_id: o.order_id, name: o.name, W: o.W, order: o.order, created_at: o.created_at, last_used: o.last_used, n_jobs: js.length, best_efficiency: effs.length ? Math.max(...effs) : null, jobs: js }; }
+const strip = ({ jobs: _j, ...r }) => r;
+// returns true when the request was handled
+async function dbRoutes(req, res, p, url) {
+  let m; const M = req.method; const noCookie = (c) => send(res, c, { detail: "Không tìm thấy." });
+  if (M === "GET" && p === "/api/orders") { const rows = [...orders.values()].sort((a, b) => b.last_used - a.last_used).map(orderRow).map(strip); res.setHeader("X-Total-Count", rows.length); send(res, 200, rows); return true; }
+  if ((m = p.match(/^\/api\/orders\/(\d+)(\/input|\/compare)?$/))) {
+    const o = orders.get(+m[1]); if (!o) { noCookie(404); return true; }
+    if (M === "GET" && !m[2]) { send(res, 200, orderRow(o)); return true; }
+    if (M === "GET" && m[2] === "/input") { send(res, 200, o.input); return true; }
+    if (M === "GET" && m[2] === "/compare") { const plans = []; for (const id of o.jobIds) { const j = jobs.get(id); if (!j?.plans) continue; for (const pl of j.plans) plans.push({ ...planRow(j, pl), job_name: jobMeta.get(id).name, job_kind: j.req.kind, job_created_at: jobMeta.get(id).created_at, settings: jobRow(j).settings }); } plans.sort((a, b) => a.total_fabric_m - b.total_fabric_m); send(res, 200, { order: strip(orderRow(o)), plans }); return true; }
+    if (M === "PATCH") { const b = await readBody(req); if (b.name) o.name = String(b.name).slice(0, 80); send(res, 200, strip(orderRow(o))); return true; }
+    if (M === "DELETE") { if (o.jobIds.some((id) => { const j = jobs.get(id); return j && state(j).status === "running"; })) { send(res, 409, { detail: "Đơn này đang có lượt tính chạy." }); return true; } for (const id of o.jobIds) jobs.delete(id); orders.delete(o.order_id); res.writeHead(204); res.end(); return true; }
+  }
+  if ((m = p.match(/^\/api\/jobs\/([^/]+)$/)) && (M === "PATCH" || M === "DELETE")) {
+    const j = jobs.get(m[1]), meta = jobMeta.get(m[1]); if (!j || !meta) { noCookie(404); return true; }
+    if (M === "PATCH") { const b = await readBody(req); if (b.name) meta.name = String(b.name).slice(0, 80); send(res, 200, jobRow(j)); return true; }
+    if (state(j).status === "running") { send(res, 409, { detail: "Lượt tính đang chạy." }); return true; }
+    const o = orders.get(meta.order_id); if (o) o.jobIds = o.jobIds.filter((x) => x !== m[1]); jobs.delete(m[1]); res.writeHead(204); res.end(); return true;
+  }
+  if ((m = p.match(/^\/api\/jobs\/([^/]+)\/plans(?:\/([^/]+))?(\/share)?$/))) {
+    const j = jobs.get(m[1]); if (!j?.plans) { noCookie(404); return true; }
+    if (!m[2] && M === "GET") { send(res, 200, j.plans.map((pl) => planRow(j, pl))); return true; }
+    const pl = planOf(j, m[2]); if (!pl) { noCookie(404); return true; }
+    if (m[3] && M === "POST") { const token = "t" + Math.random().toString(36).slice(2, 12); for (const [k, v] of shareTokens) if (v.job === j.id && v.code === pl.id) shareTokens.delete(k); shareTokens.set(token, { job: j.id, code: pl.id }); send(res, 201, { token, path: "/api/shared/" + token, plan: planRow(j, pl) }); return true; }
+    if (m[3] && M === "DELETE") { for (const [k, v] of shareTokens) if (v.job === j.id && v.code === pl.id) shareTokens.delete(k); res.writeHead(204); res.end(); return true; }
+    if (M === "GET") { send(res, 200, { ...pl, ...planRow(j, pl), id: pl.id }); return true; }
+  }
+  if (M === "GET" && (m = p.match(/^\/api\/shared\/([\w-]+)$/))) {
+    const sh = shareTokens.get(m[1]); const j = sh && jobs.get(sh.job); const pl = j && planOf(j, sh.code); if (!pl) { noCookie(404); return true; }
+    const o = orders.get(jobMeta.get(j.id).order_id); send(res, 200, { plan: pl, order: { name: o.name, W: o.W, order: o.order }, job: { kind: j.req.kind, mode: j.req.mode, limits: jobRow(j).settings.limits, created_at: jobMeta.get(j.id).created_at } }); return true;
+  }
+  if (p === "/api/me") {
+    if (M === "GET") { const js = [...orders.values()].reduce((a, o) => a + o.jobIds.length, 0); send(res, 200, { has_workspace: orders.size > 0, stored: { orders: orders.size, jobs: js, plans: js * 5, bytes: js * 120000 }, saving: true, limits: { retention_days: 30, max_jobs: 200, max_bytes: 200000000, max_active_jobs: 2 } }); return true; }
+    if (M === "DELETE") { const d = { orders: orders.size }; orders.clear(); jobMeta.clear(); shareTokens.clear(); send(res, 200, { deleted: d }); return true; }
+  }
+  return false;
+}
+
 // ---------- http ----------
 const send = (res, code, body) => { const s = JSON.stringify(body); res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Content-Length": Buffer.byteLength(s) }); res.end(s); };
 const readBody = (req) => new Promise((ok, no) => { const c = []; req.on("data", (d) => c.push(d)); req.on("end", () => { try { ok(c.length ? JSON.parse(Buffer.concat(c).toString("utf8")) : {}); } catch (e) { no(e); } }); });
@@ -294,6 +349,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET" && p === "/api/assistant/status") return send(res, 200, process.env.MOCK_AI ? { ai_available: true, provider: "gemini", model: "gemini", max_text: 400, max_question: 300 } : { ai_available: false });
     if (req.method === "GET" && p === "/api/samples") return send(res, 200, sampleInfos());
+    if (await dbRoutes(req, res, p, url)) return;
     let m;
     if (req.method === "GET" && (m = p.match(/^\/api\/samples\/(.+)$/))) { const n = decodeURIComponent(m[1]); if (!files.includes(n + ".json")) return send(res, 404, { detail: "Không có bộ dữ liệu mẫu này." }); return send(res, 200, load(n)); }
     if (req.method === "POST" && p === "/api/validate") return send(res, 200, validate(await readBody(req)));
