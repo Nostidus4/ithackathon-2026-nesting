@@ -23,7 +23,7 @@ class Stub:
     fail = staticmethod(lambda seed: False); speed = 1.0
 
     def __init__(self, o, items, seconds, seed=0, workers=1, explore_frac=.5, warm=None, pinned=()):
-        self.items, self.T, self.seed, self.warm, self.err = items, seconds, seed, warm, "stub"; self.event = threading.Event(); self.late = False
+        self.items, self.T, self.seed, self.warm, self.err = items, seconds, seed, warm, "stub"; self.event = threading.Event(); self.late = self.stopped = False
 
     def run(self):
         t = time.time(); self.event.wait(self.T * self.speed)
@@ -146,7 +146,7 @@ def test_too_few_jobs_fall_back_to_fewer_searches(monkeypatch):
     monkeypatch.undo(); got = []; monkeypatch.setattr(Planner, "run", lambda self: got.append("worker" in self.__dict__) or self); qty = {"S": 20, "M": 20, "L": 20, "XL": 20}
     job = FakeJob(); p = planner(budget=10, procs=4, qty=qty); assert pool.pooled_run(p, 4, job) is p and got == [False] and "một lượt tìm chung" in job.said[0]
     p = planner(budget=280, procs=1, qty=qty); pool.pooled_run(p, 4); assert got == [False, False]
-    for budget in (60, 280): assert pool.jobs_per_search(planner(budget=budget, procs=8, qty=qty), 2) == pytest.approx(pool.jobs_per_search(planner(budget=280, procs=8, qty=qty), 2))
+    for budget in (100, 280): assert pool.jobs_per_search(planner(budget=budget, procs=8, qty=qty), 2) == pytest.approx(pool.jobs_per_search(planner(budget=280, procs=8, qty=qty), 2))
 
 
 def test_gather_adds_observations_and_keeps_the_history_of_the_winner():

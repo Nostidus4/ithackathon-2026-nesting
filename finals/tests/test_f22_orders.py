@@ -87,7 +87,7 @@ def test_held_out_failure_only_of_the_new_configuration_fails(status):
 
 
 # ---- several arms: choice, corrections, time limit (F30)
-ARMS = ("base", "end", "learn", "both", "all")
+ARMS = ("base", "end", "learn", "both", "all", "short")
 
 
 def arm_rows(gains, seeds=(10, 11), stage=1, **kw):

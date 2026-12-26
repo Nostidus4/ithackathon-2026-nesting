@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent; FIN = HERE.parent; sys.path.insert(0, st
 NAMES10 = "228,Z80252,44720,232161,282626,54304,9968,IN51,PPJ-QJM-002-100CT,V3207-BLUE"    # the 10 multi-size orders, as in modal_final.py
 ONE_SIZE = "dev3-105-pcs"; NAMES = f"{NAMES10},{ONE_SIZE}"
 _end, _learn = {"endgame": .35}, {"learn": 2}
-CFGS = {"base": {}, "end": _end, "learn": _learn, "both": {**_end, **_learn}, "all": {**_end, **_learn, "islands": 2}}
+CFGS = {"base": {}, "end": _end, "learn": _learn, "both": {**_end, **_learn}, "all": {**_end, **_learn, "islands": 2}, "short": {"base": .04}}
 STAGES = {1: dict(seeds="10,11", out="runs/f30-s1.jsonl", max_core_hours=90), 2: dict(seeds="12,13,14", out="runs/f30-s2.jsonl", max_core_hours=60)}   # no seed was used before
 CPU_USD, MEM_USD = .0000131, .00000222                     # per physical core and per GiB, per second; modal.com/pricing, read on 26/12/2026
 LIMITS = ("max_layers", "max_sets", "max_length")

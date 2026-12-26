@@ -8,7 +8,7 @@ from __future__ import annotations
 import itertools, threading, time
 from .planner import CFG, Column, Model, Planner
 
-SHARE = .6                # part of the budget for the independent searches
+SHARE = .4                # part of the budget for the independent searches
 SEEDS = 100003            # engine seeds are jid * 7919 modulo this prime (Planner.worker): different job numbers give different seeds
 
 
@@ -35,6 +35,13 @@ class Search(Planner):
         self.running = _Running(pool); self.jobs = self.first = first; self.t0 = pool.t0
 
     stop_flag = property(lambda self: self.pool.stop_flag, lambda self, v: None)      # one Stop for all searches
+    fatal = property(lambda self: self.pool.fatal, lambda self, v: setattr(self.pool, "fatal", v or self.pool.fatal))       # a piece the engine refuses ends them all
+    layouts = property(lambda self: self.pool.layouts, lambda self, v: None)          # alternative layouts of single sets: one list, so its first one is the pool's marker
+
+    def stop(self): self.pool.stop()
+
+    def remember(self, *a):
+        with self.pool.lock: super().remember(*a)
 
     def improved(self, kd, n):
         """Called after every accepted layout: hand it to the pool, which also reports the progress of the union."""
@@ -101,6 +108,7 @@ def jobs_needed(planner):
 def pooled_run(planner, islands, job=None, share=SHARE):
     """Like planner.run(), with the first part of the budget split over independent searches. Fewer searches, down to the plain run, when they would starve."""
     asked = islands = max(1, min(int(islands), planner.procs))
+    if not planner.cand: islands = 1                         # no mix fits the limits: run() explains why
     while islands > 1 and jobs_per_search(planner, islands, share) < jobs_needed(planner): islands -= 1
     if islands < 2:
         if asked > 1 and job: job.say("Thời gian hoặc số nhân không đủ để tách thành nhiều lượt tìm độc lập, dùng một lượt tìm chung")

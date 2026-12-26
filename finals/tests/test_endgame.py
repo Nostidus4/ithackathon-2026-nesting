@@ -156,7 +156,7 @@ def test_plan_job_keeps_its_budget_and_runs_the_endgame_only_when_worthwhile(mon
     monkeypatch.setattr(plan_kind, "endgame", lambda p, s, w, j: (seen.append((p.budget, s)), eg.endgame(p, s, w, j)))
     job = run_job(job_body("plan", budget=budget, input=tiny_input({"S": 20, "M": 12}))); assert job.status == "done" and job.plans[0]["validation"]["ok"], job.error
     assert bool(seen) == used and job.elapsed() <= budget + 1
-    if used: assert seen[0][0] == pytest.approx(.65 * .92 * budget) and seen[0][1] <= .35 * .92 * budget + 1.1 and any("Dồn sức nén" in m["msg"] for m in job.log)
+    if used: assert seen[0][0] == pytest.approx(.65 * .87 * budget) and seen[0][1] <= .35 * .87 * budget + 1.1 and any("Dồn sức nén" in m["msg"] for m in job.log)
 
 
 @pytest.mark.skipif(not REAL or REAL == FAKE_ENGINE, reason="set ENGINE_BIN to the real engine")

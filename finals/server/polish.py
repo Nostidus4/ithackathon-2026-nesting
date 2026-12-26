@@ -15,7 +15,7 @@ import shapely
 from shapely.geometry import Polygon
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
-from .core import rot
+from .core import outline, rot
 
 SAFE = 0.004          # accepted overlap depth (mm); planner.accept allows 0.006, the exam 0.01
 
@@ -23,7 +23,7 @@ SAFE = 0.004          # accepted overlap depth (mm); planner.accept allows 0.006
 def _polys(items, placed):
     out = []
     for i, deg, tx, ty in placed:
-        v = rot(items[int(i)].piece["vertices"], int(round(deg)) % 360)
+        v = rot(outline(items[int(i)].piece["vertices"]), int(round(deg)) % 360)         # one simple polygon, also for outlines that touch or cross themselves
         out.append(Polygon([(x + tx, y + ty) for x, y in v]))
     return out
 
@@ -79,8 +79,8 @@ def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None, min_gain=5e-
     """Sequential LP. Returns (placed', length) with length <= input length."""
     t0 = time.time(); P = [list(p) for p in placed]; polys = _polys(items, placed); N = len(polys)
     best_len = _length(polys); hist = [best_len]
-    tr0 = tr; stall = 0
-    while time.time() - t0 < seconds:
+    tr0 = tr; stall = 0; slowest = 0.0; t1 = t0
+    while time.time() - t0 + slowest < seconds:              # no round that would end after the deadline (very detailed outlines: seconds per round)
         thr = 3.0 * tr + 1.0
         rows = _constraints(polys, thr)
         B = np.array([p.bounds for p in polys]); xmin = B[:, 0].min()
@@ -94,6 +94,7 @@ def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None, min_gain=5e-
         for k in range(N):
             lo[2 * k], hi[2 * k] = max(-tr, -(B[k, 0] - xmin)), tr
             lo[2 * k + 1] = max(-tr, -B[k, 1]); hi[2 * k + 1] = min(tr, W - B[k, 3])
+            if lo[2 * k + 1] > hi[2 * k + 1]: lo[2 * k + 1] = hi[2 * k + 1] = 0.0          # a piece as high as the cloth stays at its height
         lo[2 * N] = 0; hi[2 * N] = best_len + 1
         c = np.zeros(nv); c[2 * N] = 1
         res = linprog(c, A_ub=A, b_ub=np.array(rhs), bounds=list(zip(lo, hi)), method="highs")
@@ -112,6 +113,7 @@ def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None, min_gain=5e-
             if stall >= 2: break
             if log: log(f"  slp len {best_len:.3f} lp {res.x[2*N]:.3f} lam {lam if ok else 0} tr {tr:.2f} rows {len(rows)}")
             tr = min(tr0 * 4, tr * 1.5) if ok else tr * .5
+        now = time.time(); slowest = max(slowest, now - t1); t1 = now
         if tr < 0.02: break
     return [tuple(p) for p in P], best_len, hist
 

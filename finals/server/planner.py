@@ -14,11 +14,13 @@ import itertools, json, math, os, random, threading, time
 from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
-from .core import MarkerRun, Order, build_items, max_overlap, rot, to_placements
+from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
 DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not change fabric utilisation
+KEEP_LAYOUTS = 4          # different layouts remembered per single-set marker: the best, two for alternative plans, one spare
+SAME_PLACE = .02          # a piece that moved less than this share of the cloth width is where it was
 
 
 GAINS = {"merge": (.007, .006), "cont": (.003, .003)}   # relative gain of a job, mean and spread: constants with learn = 0, else the prior
@@ -47,6 +49,21 @@ class Column:
     placed: list = None      # engine frame: [(item, deg, tx, ty)] for build_items(n, flips)
     runs: int = 0
     seconds: float = 0.0
+
+
+@dataclass
+class Layout(Column):
+    """A remembered layout of a single-set marker; `at` = [(piece index, centre x, centre y, area)] tells whether two layouts really differ."""
+    at: tuple = ()
+
+    def differs(self, other, tol):
+        """At least half of the piece area lies somewhere else (same piece or an identical copy; a piece turned on the spot has not moved)."""
+        rest = list(other.at); moved = total = 0.0
+        for i, x, y, a in self.at:
+            total += a; near = [q for q in rest if q[0] == i and abs(q[1] - x) < tol and abs(q[2] - y) < tol]
+            if near: rest.remove(min(near, key=lambda q: abs(q[1] - x) + abs(q[2] - y)))
+            else: moved += a
+        return moved >= .5 * total
 
 
 class Model:
@@ -127,6 +144,7 @@ class Planner:
                      if sum(n) == k and all(v <= q for v, q in zip(n, self.q)) and self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand)
+        self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
@@ -156,12 +174,30 @@ class Planner:
         it = self.items(n, flips); pl = to_placements(it, placed); L = max(x for q in pl for x, _ in q["vertices"])
         with self.lock:
             c = self.cols.setdefault(n, Column(n))
-            if L >= c.L - 1e-6: return False
+            if L >= c.L - 1e-6 and sum(n) > 1: return False
         ov, out = max_overlap(pl, self.o.W)
         if ov > SAFE_OVERLAP or out > SAFE_OVERLAP: self.last_err = f"overlap {ov:.4f} out {out:.4f}"; return False
         with self.lock:
-            if L < c.L - 1e-6: c.L, c.flips, c.placed = L, flips, placed
-        return True
+            if sum(n) == 1: self.remember(n, L, flips, placed, pl)
+            better = L < c.L - 1e-6
+            if better: c.L, c.flips, c.placed = L, flips, placed
+        return better
+
+    def remember(self, n, L, flips, placed, pl):
+        """Keep the shortest few layouts of a single-set marker that really differ. They make the alternative plans when the limits
+        leave only one set per marker (then there is one possible choice of mixes). Larger markers offer other mixes instead."""
+        at = []; y0 = min(y for q in pl for _, y in q["vertices"])
+        for (i, *_), q in zip(placed, pl):
+            xs, ys = zip(*q["vertices"]); at.append((int(i), (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2 - y0, area(q["vertices"])))
+        new = Layout(n, L, flips, placed, at=tuple(at)); keep = self.layouts.setdefault(n, [])
+        same = [k for k in keep if not new.differs(k, SAME_PLACE * self.o.W)]
+        if any(k.L <= L for k in same): return
+        keep[:] = sorted([k for k in keep if k not in same] + [new], key=lambda k: k.L)[:KEEP_LAYOUTS]
+
+    def other_layouts(self, n):
+        """Remembered layouts of n, shortest first, that differ from the marker in use and fit the table."""
+        Lm = self.lim["max_length"] or math.inf
+        return [k for k in self.layouts.get(n, [])[1:] if k.L <= Lm + 1e-9]          # the first one is the marker in use
 
     # ---- choosing the next job
     def rand_flips(self, n):
@@ -201,10 +237,13 @@ class Planner:
         if todo and (len(self.cols) + len(busy) < len(self.S) or f < .15):
             n = todo[0]; return "fresh", n, self.rand_flips(n), None, self.job_time(n) * (.6 if sum(n) > 1 else .5)
         us = self.usable(); ns, L, kind = [], [], []
-        need = [e for e in self.singles if e in self.cand_set and e not in us and e not in busy and self.forced.get(e, 0) < 8]
-        if need and f > .1 and f < .92:                    # a size without any usable single-set marker may be impossible to cut exactly: make sure it exists
+        long = {e for e in self.singles if e in self.cols and self.cols[e].placed and e not in us}      # nested, but longer than the table
+        need = [e for e in self.singles if e in self.cand_set and e not in us and (e in long or e not in busy and self.forced.get(e, 0) < 8)]
+        if need and f > .1 and (f < .92 or long):          # a size without any usable single-set marker may be impossible to cut exactly: make sure it exists
+            # A single set too long for the table: every marker with that size is at least as long, so nothing else can help this order.
+            # All workers try, by turns compressing the best layout and starting afresh (compression alone stays in one local optimum).
             e = min(need, key=lambda e: self.forced.get(e, 0)); self.forced[e] = self.forced.get(e, 0) + 1; c = self.cols.get(e)
-            if c and c.placed: self.bet = (c.L, 60 / (60 + c.seconds)); return "cont", e, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(e) * 1.5
+            if e in long and self.forced[e] % 2: self.bet = (c.L, 60 / (60 + c.seconds)); return "cont", e, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(e) * 1.5
             return "fresh", e, self.rand_flips(e), None, self.job_time(e)
         for n, c in us.items(): ns.append(n); L.append(c.L); kind.append(("have", None))
         law = self.gain_law()
@@ -277,8 +316,14 @@ class Planner:
             tf = lambda c, t: [v - f if t else f for v, f in zip(c.n, c.flips)]
             flips = tuple(x + y for x, y in zip(tf(p[0], p[1]), tf(q[0], q[1])))
         new = self.items(n, flips); fixed = self.mode == "per_set"
-        key = {(it.size, it.piece["id"], it.angles[0] if fixed else 0): i for i, it in enumerate(new)}
-        out = [(key[(it[i].size, it[i].piece["id"], float(round(r) % 360) if fixed else 0)], r, x + dx + .01, y)
+        def names(items):
+            """(size, how many-th piece of that size) of every item: two pieces of one size may carry the same id."""
+            out, seen = [], {}
+            for t in items: k = (t.size, t.angles[0] if fixed else 0); out.append((t.size, seen.get(k, 0))); seen[k] = seen.get(k, 0) + 1
+            return out
+        key = {(nm, it.angles[0] if fixed else 0): i for i, (nm, it) in enumerate(zip(names(new), new))}
+        old = {id(it): names(it) for it, *_ in (p[2], q[2])}
+        out = [(key[(old[id(it)][i], float(round(r) % 360) if fixed else 0)], r, x + dx + .01, y)
                for (it, P, *_), dx in ((p[2], 0.0), (q[2], off)) for i, r, x, y in P]
         return flips, {"strip_width": tot + .06, "items": out}
 
@@ -291,14 +336,14 @@ class Planner:
                 except Exception as e:                       # a failed choice must not kill the worker: repeat the least tried mix instead
                     self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
                     n = min(self.cand, key=lambda n: self.cols[n].runs if n in self.cols else 0); kd, fl, warm, T = "fresh", self.rand_flips(n), None, self.job_time(n)
-                T = min(T, max(1.0, self.left() - .3))
-                if self.left() - T < 4: T = max(1.0, self.left() - .3)
+                T = self.fit_time(n, T)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; bet = self.bet
                 run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm); self.running[jid] = (run, n)
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
             try: res = run.run()
             finally: kill.cancel()
             ok = bool(res) and self.accept(n, fl, res[1])
+            if not res and run.err and not run.stopped: self.diagnose(n)
             g = self.realised(n, fl, res, ok, bet[0]) if CFG["learn"] and kd != "fresh" and not self.stop_flag else None      # a job cut by stop() says nothing
             with self.lock:
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
@@ -306,6 +351,61 @@ class Planner:
                 if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))
                 elif kd == "fresh": self.last_err = run.err or "no layout"
             if ok: self.improved(kd, n)
+
+    def fit_time(self, n, T):
+        """Seconds for the next job. The last job takes all the time that is left, but not while another size has no marker at all."""
+        left = self.left(); busy = [j[1] for j in self.running.values()]
+        waiting = [e for e in self.singles if e != n and e in self.cand_set and e not in busy and not (e in self.cols and self.cols[e].placed)]
+        T = min(T, max(1.0, left - .3))
+        if waiting: return min(T, max(.5, (left - .3) / math.ceil((len(waiting) + 1) / self.procs)))
+        return max(1.0, left - .3) if left - T < 4 else T
+
+    # ---- pieces the engine cannot handle
+    def refused(self, items):
+        """The engine's error message for these items alone, or None when it accepts them."""
+        run = MarkerRun(self.o, items, .05); kill = threading.Timer(5, run.stop); kill.start()
+        try: res = run.run()
+        finally: kill.cancel()
+        return None if res or run.stopped else run.err.strip() or None
+
+    def diagnose(self, n):
+        """The engine gave an error for mix n. A piece it refuses even alone makes the order impossible, whatever the limits and the
+        time: find it, end the search and name it. Each size is examined once, and only while it has no marker."""
+        with self.lock:
+            sizes = [i for i, v in enumerate(n) if v and i not in self.probed and not any(c.placed and m[i] for m, c in self.cols.items())]
+            self.probed.update(sizes)
+        if not sizes: return
+        square = Item("", {"id": "", "vertices": [[0, 0], [1, 0], [1, 1], [0, 1]]}, [0.0], [1])
+        side = self.o.W / 10; square.piece["vertices"] = [[x * side, y * side] for x, y in square.piece["vertices"]]
+        err = self.refused([square])
+        if err: self.fatal = self.fatal or RuntimeError("Bộ giác sơ đồ không chạy được: " + err.splitlines()[0][:160]); self.stop(); return
+        alone = lambda i: [Item(t.size, t.piece, t.angles, t.slots[:1]) for t in self.items(self.singles[i], ())]
+        bad = {}
+        for i in sizes:
+            for t in alone(i):
+                if self.stop_flag: return
+                err = self.refused([t])
+                if err: bad.setdefault(t.piece["id"], (err, [t.size]))
+        for pid, (_, where) in bad.items():                  # the same piece is usually wrong in every size: say so at once
+            for i, s in enumerate(self.S):
+                if s not in where and any(t.piece["id"] == pid and self.refused([t]) for t in alone(i)): where.append(s)
+        if not bad: return
+        def why(err):
+            for key, text in (("intersecting edges", "đường viền tự cắt"), ("duplicate points", "đường viền chạm vào chính nó (có đỉnh lặp lại)"),
+                              ("initial placement", f"không đặt vừa khổ vải {self.o.W:g} mm")):
+                if key in err: return text
+            return "bộ giác báo lỗi \"" + err.splitlines()[0][:160] + "\""
+        parts = [f"chi tiết {pid} cỡ {', '.join(sorted(where, key=self.S.index))}: {why(err)}" for pid, (err, where) in list(bad.items())[:5]]
+        self.fatal = self.fatal or Infeasible("Bộ giác sơ đồ không xử lý được hình dạng rập (" + "; ".join(parts) + "). Nới giới hạn hoặc tăng thời gian không giúp được; hãy kiểm tra lại rập này.")
+        self.stop()
+
+    def shorten_missing(self):
+        """Last chance for sizes whose only marker is a little too long for the table: the exact shortening of polish.py."""
+        from .polish import slp                              # numpy/scipy only; imported here because no other path of the planner needs it
+        Lm = self.lim["max_length"]; near = [c for e, c in self.cols.items() if sum(e) == 1 and c.placed and Lm and Lm < c.L <= 1.04 * Lm]
+        for c in near:
+            try: self.accept(c.n, c.flips, slp(self.items(c.n, c.flips), c.placed, self.o.W, min(3.0, .05 * self.budget) / len(near))[0])
+            except Exception as e: self.last_err = f"polish {e!r}"
 
     def improved(self, kd, n):
         with self.lock:
@@ -319,6 +419,8 @@ class Planner:
         self.precheck(); self.t0 = time.time(); th = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.procs)]
         for t in th: t.start()
         for t in th: t.join()
+        if self.fatal: raise self.fatal
+        self.shorten_missing()
         us = self.usable(); miss = [s for i, s in enumerate(self.S) if not any(n[i] for n in us)]
         if miss or not math.isfinite(self.lp(list(us), [c.L for c in us.values()])[0]) or (self.single_plan(us) is None and self.ilp(us, limit=8.0) is None):   # single-set markers for every size always reach the order
             raise Infeasible(self.why_infeasible(miss))
