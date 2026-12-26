@@ -15,7 +15,7 @@ export function AiNoteButton({ open, setOpen }: { open: boolean; setOpen: (b: bo
   const ai = useAiAvailable(open);
   return (
     <>
-      <button title="Minh bạch AI" aria-label="Minh bạch AI" className="btn btn-sm" onClick={() => setOpen(true)} data-testid="ai-note"><Info size={18} /></button>
+      <button title="Minh bạch AI" aria-label="Minh bạch AI" className="btn btn-sm hdr-lbl" onClick={() => setOpen(true)} data-testid="ai-note"><Info size={18} /><span className="hidden whitespace-nowrap lg:inline">Minh bạch AI</span></button>
       {open && (
         <Modal title="Minh bạch AI" onClose={() => setOpen(false)} footer={<button className="btn btn-primary" onClick={() => setOpen(false)}>Đã hiểu</button>}>
           <div className="space-y-3 text-[13.5px] leading-relaxed">

@@ -348,6 +348,17 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x"); const p = url.pathname;
   try {
     if (req.method === "GET" && p === "/api/assistant/status") return send(res, 200, process.env.MOCK_AI ? { ai_available: true, provider: "gemini", model: "gemini", max_text: 400, max_question: 300 } : { ai_available: false });
+    if (req.method === "POST" && p === "/api/assistant/settings") {   // tiny rule reader: enough to exercise the proposal UI
+      const b = await readBody(req); const t = String(b.text || "").toLowerCase(); const cur = b.current || {}; const changes = []; let m;
+      const ch = (key, label, oldv, newv, value) => changes.push({ key, label, old_text: String(oldv ?? "Tự đề xuất"), new_text: String(newv), value });
+      if ((m = t.match(/(\d+(?:[.,]\d+)?)\s*m[eé]t/))) ch("max_length", "Chiều dài bàn cắt", cur.max_length, m[1] + " m", Math.round(parseFloat(m[1].replace(",", ".")) * 1000));
+      if ((m = t.match(/(\d+)\s*lớp/))) ch("max_layers", "Số lớp tối đa", cur.max_layers, m[1], +m[1]);
+      if ((m = t.match(/không quá\s*(\d+)\s*bộ|(\d+)\s*bộ/))) ch("max_sets", "Số bộ tối đa", cur.max_sets, m[1] || m[2], +(m[1] || m[2]));
+      if ((m = t.match(/(\d+)\s*phút/))) ch("time_budget", "Thời gian tối đa", cur.time_budget, m[1] + " phút", +m[1]);
+      if (/mỗi bộ 1 chiều/.test(t)) ch("mode", "Chiều hướng giác", cur.mode, "Mỗi bộ 1 chiều", "per_set"); else if (/tất cả 1 chiều/.test(t)) ch("mode", "Chiều hướng giác", cur.mode, "Tất cả 1 chiều", "one_way"); else if (/xoay tự do|tự do/.test(t)) ch("mode", "Chiều hướng giác", cur.mode, "Tự do", "free");
+      return send(res, 200, { source: b.use_ai === false ? "basic" : "ai", ai_note: null, question: null, changes, notes: [], found: changes.length > 0 });
+    }
+    if (req.method === "POST" && p === "/api/assistant/ask") { const b = await readBody(req); return send(res, 200, { source: "basic", text: "(mock) Phương án này ít vải nhất trong các phương án đã tính. Câu hỏi: " + String(b.question || ""), ai_note: null }); }
     if (req.method === "GET" && p === "/api/samples") return send(res, 200, sampleInfos());
     if (await dbRoutes(req, res, p, url)) return;
     let m;
