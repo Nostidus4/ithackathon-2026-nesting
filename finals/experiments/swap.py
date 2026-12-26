@@ -77,7 +77,7 @@ def targets(o, p, us, k, rng, most=3):
 
 
 def run(out, minutes, seed, names=None, turn_s=75.):
-    os.environ["KAS_SIMPL_TOL"] = EXACT; end = time.time() + 60 * minutes; rng = random.Random(seed); cores = os.cpu_count() or 8; J = []
+    os.environ["KAS_SIMPL_TOL"] = EXACT; end = time.time() + 60 * minutes; rng = random.Random(seed); cores = int(os.environ.get("CORES") or os.cpu_count() or 8); J = []
     for g in sorted(glob.glob(os.path.join(OUT, "*.json.gz"))):
         name = os.path.basename(g)[:-8]; raw, o = load(name)
         if (names and name not in names) or len(o.sizes) < 2: continue
