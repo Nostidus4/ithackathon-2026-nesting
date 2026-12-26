@@ -1,4 +1,5 @@
 # API contract (server FastAPI, port 8700; web app served from finals/web/dist at "/")
+Interactive docs (OpenAPI): `/api/docs`, schema `/api/openapi.json`. Configuration: environment variables, see `server/settings.py` and README.
 All lengths mm unless the name says otherwise. `Input` = exam JSON {W, order, pieces}. Sizes: S,M,L,XL. Coordinates: x along the cloth, y across (0..W), origin bottom-left.
 
 GET  /api/samples                 -> [{name, W, order}]
@@ -7,6 +8,10 @@ POST /api/validate  {input, result, mode, limits, piece_rot?} -> Validation
 POST /api/jobs      JobRequest    -> {job_id}
 GET  /api/jobs/{id}               -> JobState (poll every ~1 s)
 POST /api/jobs/{id}/stop          -> JobState   (stop early, keep the best result so far; status goes to "done")
+GET  /api/jobs?limit=20           -> JobSummary[]  (history, newest first, no geometry; the server keeps the last 100 jobs)
+GET  /api/jobs/{id}/export?plan=P1 -> result file (exam 3.2: {markers, placements}); plan defaults to the recommended one
+GET  /api/health                  -> {status: "ok"|"degraded", version, engine_present, cores, queue_length, running, max_queued, stored_jobs, uptime_s}
+JobSummary = {job_id, name, kind, status, outcome, settings: {mode, limits, time_budget_s}, efficiency (%) | null, total_fabric_m | null, n_markers | null, elapsed_s, created_at, finished_at}   // times: unix seconds
 
 JobRequest = {
   kind: "plan" | "marker" | "renest",
@@ -31,7 +36,13 @@ JobState = {
 }
 Stop on a queued job cancels it at once (status "error", error "Đã hủy trước khi bắt đầu tính."). Stop on a running job keeps the best result so far (status "done"), or "infeasible" when nothing valid exists yet.
 kind=renest: `placements` may lack pieces the user deleted; for every set_id present the software places the missing pieces itself (appended past the right end, then packed by the engine). Pieces in `locked` keep their exact coordinates. Sets whose pieces were all deleted are dropped.
-Errors: POST /api/jobs and /api/validate answer 400 with a Vietnamese `detail` for malformed bodies (HTTP 422 for non-JSON); GET/stop on an unknown id answers 404 (the server may have restarted: jobs are kept in memory only).
+Errors (all `detail` strings are Vietnamese):
+- 400 malformed body or value out of bounds, e.g. "Dữ liệu không hợp lệ. input.W: phải lớn hơn 0"; an extra `errors: [{loc, type}]` lists the fields. 422 when the body is not JSON. 413 body over 8 MB.
+- 404 unknown job id (never created, or older than the last 100 jobs). 429 queue full or too many active jobs for one client (default 3 queued/running per client, 12 waiting in total): show `detail` and retry later.
+- Bounds: W <= 20000 mm; sizes S/M/L/XL only; order <= 1,000,000 per size; <= 400 piece entries, <= 2000 vertices each, quantity 1..200; max_layers <= 10000, max_sets <= 1000; counts <= 1000 per size; time_budget_s 5..900 (server setting); <= 6000 placements for renest.
+Jobs are saved in SQLite (`finals/var/jobs.db`): after a restart GET /api/jobs/{id} still returns finished jobs. A job that was queued or running during the restart is reported with `interrupted: true`, `outcome: "interrupted"`: status "done" with the last best marker as the plan (kinds marker and renest, when one was saved), otherwise status "error" with a message.
+Queue: one optimisation runs at a time on the whole machine, the others wait in arrival order. While queued, `ahead` (running job counts), `queue_position` (1 = next), `queue_length` and `wait_estimate_s` are filled. A running job saved every ~5 s; engine processes are killed on stop and on server shutdown.
+Optional fields added to JobState (existing clients can ignore them): `outcome` ("completed"|"stopped"|"cancelled"|"interrupted"), `interrupted`, `queue_position`, `queue_length`, `wait_estimate_s`, `time_budget_s`.
 Plan = {
   id, name, description, recommended: bool,
   markers: [{marker_id, counts: {S,M,L,XL}, spreads: int[], layers: int, length_mm, efficiency (%), placements: Placement[]}],
