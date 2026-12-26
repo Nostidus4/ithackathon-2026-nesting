@@ -34,7 +34,7 @@ def main():
     data = {d: Order.parse(json.load(open(f"data/{d}.json")), d) for d in spec["datasets"]}
     tasks = []
     for d in spec["datasets"]:
-        for *n, T in spec["mixes"]:
+        for *n, T in spec.get("mixes", []):
             for s in spec["seeds"]:
                 for k in spec["kinds"]: tasks.append((d, tuple(n), T, s, k))
     if "KR_CPUS" not in os.environ:
