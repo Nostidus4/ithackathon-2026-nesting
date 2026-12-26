@@ -18,9 +18,9 @@ def share(planner, wanted: float) -> float:
 
 def run(planner, seconds: float) -> int:
     """Compress the markers of the current best plan until `seconds` have passed. Returns how many became shorter."""
-    layers = planner.ilp(planner.usable())
+    end = time.time() + seconds; layers = planner.ilp(planner.usable())        # the solver counts as endgame time
     if not layers or planner.stop_flag: return 0
-    end = time.time() + seconds; lanes = max(1, planner.procs // WORKERS); done = set(); better = []
+    lanes = max(1, planner.procs // WORKERS); done = set(); better = []
     weight = {n: (planner.cols[n].L * v) ** .7 for n, v in layers.items()}
 
     def squeeze(n):

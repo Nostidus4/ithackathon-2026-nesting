@@ -25,6 +25,12 @@ KEEP_LAYOUTS = 4          # different layouts remembered per single-set marker: 
 SAME_PLACE = .02          # a piece that moved less than this share of the cloth width is where it was
 
 
+GAIN_WEIGHT = 3.0         # learn_gain = 2: the prior weighs three jobs; a 300 s run on 8 cores ends about 20 merges, so the run itself decides
+# learn_gain = 2: share of the scatter between jobs that enters the draw of each candidate. That scatter is luck of the job, not something known about
+# the pair, so it only has to break ties; the best of 105 normal draws lies 2.5 deviations up, which makes the winner's bonus a quarter of the scatter.
+GAIN_JITTER = .1
+
+
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
 CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16,
        # per_set only: probability that a fresh marker borrows the free solution (0 = off), share of the job time spent on the free
@@ -33,6 +39,9 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # share of the time for the endgame (endgame.py); learn_gain = 1: the expected gain of merging and of compressing further is learned from
        # the finished jobs instead of fixed (idea and first version: #69)
        "end_share": .38, "learn_gain": 0, "merge_gain": [.007, .006], "cont_gain": [.003, .003],
+       # issue #99, off: learn_gain = 2 (one draw of the mean gain per decision, almost no luck per pair); end_replan = 1: endgame that solves the
+       # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
+       "end_replan": 0, "islands": 1,
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -63,6 +72,23 @@ class Layout(Column):
             if near: rest.remove(min(near, key=lambda q: abs(q[1] - x) + abs(q[2] - y)))
             else: moved += a
         return moved >= .5 * total
+
+
+class Gain:
+    """Belief about the relative gain of one kind of job (merge, cont) during this run: normal-inverse-gamma, i.e. unknown mean and unknown
+    scatter between jobs. The prior is centred on the constants used before and weighs GAIN_WEIGHT jobs."""
+    def __init__(self, m, s, w): self.m, self.k, self.a, self.b, self.count = m, w, 1 + w / 2, s * s * w / 2, 0      # E[variance] = b / (a - 1) = s^2
+
+    def add(self, g, w=1.0):
+        """w: weight of the observation; its variance is taken as variance / w."""
+        self.b += .5 * self.k * w / (self.k + w) * (g - self.m) ** 2; self.a += .5
+        self.m = (self.k * self.m + w * g) / (self.k + w); self.k += w; self.count += 1
+
+    def scatter(self): return math.sqrt(self.b / (self.a - 1))
+
+    def draw(self, rng):
+        """One plausible (mean, scatter)."""
+        v = self.b / rng.gamma(self.a); return rng.normal(self.m, math.sqrt(v / self.k)), math.sqrt(v)
 
 
 class Model:
@@ -192,7 +218,7 @@ class Planner:
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None
-        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
+        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.belief = {k: Gain(*CFG[k + "_gain"], GAIN_WEIGHT) for k in ("merge", "cont")}; self.law = {}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
@@ -262,12 +288,31 @@ class Planner:
         """(mean, sd) for the next draw; the starting mean counts as one observation."""
         mean, sd = CFG[kind + "_gain"]
         if not CFG["learn_gain"]: return mean, sd
+        if CFG["learn_gain"] == 2: return self.law[kind]
         total, count = self.gains[kind]; return (mean + total) / (1 + count), sd
 
     def learn(self, kind, expect, L):
         """L: strip width reached, None when the job found nothing. A failed or longer result counts as no gain for "cont", at most -2 % for "merge"."""
         gain = 0.0 if L is None else 1 - L / expect[0]
         self.gains[kind][0] += max(-.02, gain) if kind == "merge" else min(.03, max(0.0, gain) / expect[1]); self.gains[kind][1] += 1
+
+    def draw_law(self):
+        """learn_gain = 2: (mean, spread) of the gain for this decision, per job kind. The mean is one Thompson draw shared by all candidates: not knowing
+        the mean is no reason to believe in one pair more than in another."""
+        self.law = {k: (m, s * GAIN_JITTER) for k, (m, s) in ((k, g.draw(self.rng)) for k, g in self.belief.items())}
+
+    def believe(self, kd, g, w):
+        """g: realised gain of a finished job. A cont job is expected to gain w = 60 / (60 + seconds already spent) times the common mean, so g / w is
+        observed, with weight w: a nearly exhausted marker says little about the mean (the estimate becomes sum of gains / sum of w).
+        A result longer than its base counts as 0: the old markers stay available, so the job is worth nothing, not less than nothing."""
+        self.belief[kd].add(max(0.0, g) / w, w); G = self.belief[kd]
+        self.stats.update({f"gain_{kd}": round(G.m, 5), f"gain_{kd}_sd": round(G.scatter(), 5), f"gain_{kd}_n": G.count})
+
+    def realised(self, n, flips, res, ok, base):
+        """Gain of a finished merge or cont job over the base length used by choose(), from exact lengths; no layout or an invalid one: 0."""
+        if not res: return 0.0
+        pl = to_placements(self.items(n, flips), res[1]); g = 1 - max(x for q in pl for x, _ in q["vertices"]) / base
+        return g if g > 0 and (ok or max(max_overlap(pl, self.o.W)) <= SAFE_OVERLAP) else 0.0
 
     # ---- choosing the next job
     def rand_flips(self, n):
@@ -296,6 +341,7 @@ class Planner:
             if e in long and self.forced[e] % 2: return "cont", e, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(e) * 1.5
             return "fresh", e, self.rand_flips(e), None, self.job_time(e)
         for n, c in us.items(): ns.append(n); L.append(c.L); kind.append(("have", None))
+        if CFG["learn_gain"] == 2: self.draw_law()
         if f < CFG["merge_end"]:
             spp = self.job_time((1,) + (0,) * (len(self.S) - 1)) / self.pc[0]; Lm_ = self.lim["max_length"]
             if f < CFG["fresh_end"] or not us:                                   # new or repeated mixes, drawn from the model
@@ -385,7 +431,7 @@ class Planner:
                 if self.stop_flag or self.left() < 1: return
                 try: kd, n, fl, warm, T = self.choose()
                 except Exception as e:                       # a failed choice must not kill the worker: repeat the least tried mix instead
-                    self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
+                    self.expect = None; self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
                     n = min(self.cand, key=lambda n: self.cols[n].runs if n in self.cols else 0); kd, fl, warm, T = "fresh", self.rand_flips(n), None, self.job_time(n)
                 T = self.fit_time(n, T)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; expect = self.expect
@@ -399,9 +445,11 @@ class Planner:
             if bw: fl = run.flips                            # the split was chosen from the free layout
             ok = bool(res) and self.accept(n, fl, res[1])
             if not res and run.err and not run.stopped: self.diagnose(n)
+            g = self.realised(n, fl, res, ok, expect[0]) if CFG["learn_gain"] == 2 and expect and not self.stop_flag else None        # exact geometry, so outside the lock
             with self.lock:
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
-                if expect and not run.stopped: self.learn(kd, expect, res[0] if res else None)
+                if g is not None: self.believe(kd, g, expect[1])
+                elif expect and not run.stopped: self.learn(kd, expect, res[0] if res else None)
                 if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))
                 elif kd == "fresh": self.last_err = run.err or "no layout"
                 if bw and not res: self.stats["borrow_failed"] = self.stats.get("borrow_failed", 0) + 1
@@ -480,7 +528,10 @@ class Planner:
         us = self.usable(); miss = [s for i, s in enumerate(self.S) if not any(n[i] for n in us)]
         if miss or not math.isfinite(self.lp(list(us), [c.L for c in us.values()])[0]) or (self.single_plan(us) is None and self.ilp(us, limit=8.0) is None):   # single-set markers for every size always reach the order
             raise Infeasible(self.why_infeasible(miss))
-        if end: self.ending = True; endgame.run(self, self.left())
+        if end:
+            self.ending = True
+            if CFG["end_replan"]: from .endgame_replan import endgame as replan; replan(self, self.left(), endgame.WORKERS)
+            else: endgame.run(self, self.left())
         return self
 
     def why_infeasible(self, miss):
@@ -509,12 +560,12 @@ class Planner:
             for run, _ in self.running.values(): run.stop()
 
     # ---- final integer programme
-    def ilp(self, us, obj="fabric", forbid=(), limit=3.0):
+    def ilp(self, us, obj="fabric", forbid=(), limit=3.0, retry=True):
         """obj: fabric | markers (fewest different markers) | spreads (fewest spreads). forbid: supports already used.
         The fabric plan never comes back empty while the order is reachable: a time-out without a solution is retried with more time,
-        then replaced by one marker per size when single-set markers exist."""
+        then replaced by one marker per size when single-set markers exist. retry = False: `limit` is a hard bound and None may come back."""
         y = self._ilp(us, obj, forbid, limit)
-        if y is None and obj == "fabric" and not forbid and us:
+        if y is None and retry and obj == "fabric" and not forbid and us:
             y = self._ilp(us, obj, forbid, max(limit * 4, 12.0)) or self.single_plan(us)
         return y
 
