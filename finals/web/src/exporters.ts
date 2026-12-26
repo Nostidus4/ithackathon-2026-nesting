@@ -2,6 +2,7 @@ import type { MarkerT, Plan, Input, Placement } from "./types";
 import { bbox, centroid, sizesOf } from "./geometry";
 import { TINT, sizeInk, setInk } from "./colors";
 import { produced, sum, toResultFile } from "./metrics";
+import { sortSizes } from "./sizes";
 
 export const download = (name: string, text: string, mime: string) => saveBlob(name, new Blob([text], { type: mime + ";charset=utf-8" }));
 export function saveBlob(name: string, blob: Blob) {
@@ -54,13 +55,25 @@ export function markerSvg(m: MarkerT, W: number, o: SvgOpts = {}): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0 - sp} ${-sp} ${vbW + 2 * sp} ${vbH + 2 * sp}"${w} preserveAspectRatio="xMidYMid meet">${body.join("")}</svg>`;
 }
 
+/** DXF R12 layer names allow only A-Z, 0-9, _, - and $ (31 characters at most): one layer per size, and two sizes never share one. */
+export function dxfLayers(sizes: Iterable<string>): Map<string, string> {
+  const out = new Map<string, string>(); const used = new Set<string>(["CLOTH"]);
+  for (const s of sortSizes(new Set(sizes))) {
+    const base = ("SIZE_" + s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "D").toUpperCase().replace(/[^A-Z0-9_$-]/g, "_")).slice(0, 28); let n = base, k = 1;
+    while (used.has(n)) n = base + "_" + ++k; used.add(n); out.set(s, n);
+  }
+  return out;
+}
+const ACI: Record<string, number> = { S: 5, M: 2, L: 3, XL: 6 };   // blue, yellow, green, magenta like the screen colours
+const ACI_MORE = [1, 4, 30, 150, 210, 52, 240, 96, 12, 170, 40, 190];   // for the other sizes: red, cyan and further distinct AutoCAD colours
 /** DXF R12 with closed POLYLINEs (mm): the most widely accepted dialect for CAD/cutter software. One layer per size. */
 export function markerDxf(m: MarkerT, W: number): string {
   const out: string[] = []; const add = (c: number, v: number | string) => out.push(String(c), String(v));
-  const layers = ["CLOTH", ...new Set(m.placements.map((p) => "SIZE_" + p.size))]; const f = (v: number) => v.toFixed(4);
+  const lay = dxfLayers(m.placements.map((p) => p.size)); const layers = ["CLOTH", ...lay.values()]; const f = (v: number) => v.toFixed(4);
+  const aci = (l: string, i: number) => (l === "CLOTH" ? 8 : ACI[[...lay.keys()][i - 1]] ?? ACI_MORE[(i - 1) % ACI_MORE.length]);
   add(0, "SECTION"); add(2, "HEADER"); add(9, "$ACADVER"); add(1, "AC1009"); add(0, "ENDSEC");
   add(0, "SECTION"); add(2, "TABLES"); add(0, "TABLE"); add(2, "LAYER"); add(70, layers.length);
-  layers.forEach((l, i) => { add(0, "LAYER"); add(2, l); add(70, 0); add(62, i === 0 ? 8 : i); add(6, "CONTINUOUS"); });
+  layers.forEach((l, i) => { add(0, "LAYER"); add(2, l); add(70, 0); add(62, aci(l, i)); add(6, "CONTINUOUS"); });
   add(0, "ENDTAB"); add(0, "ENDSEC"); add(0, "SECTION"); add(2, "ENTITIES");
   const poly = (layer: string, pts: [number, number][]) => {
     add(0, "POLYLINE"); add(8, layer); add(66, 1); add(10, 0); add(20, 0); add(30, 0); add(70, 1);
@@ -68,7 +81,7 @@ export function markerDxf(m: MarkerT, W: number): string {
     add(0, "SEQEND"); add(8, layer);
   };
   poly("CLOTH", [[0, 0], [m.length_mm, 0], [m.length_mm, W], [0, W]]);
-  for (const p of m.placements) poly("SIZE_" + p.size, p.vertices);
+  for (const p of m.placements) poly(lay.get(p.size)!, p.vertices);
   add(0, "ENDSEC"); add(0, "EOF");
   return out.join("\n") + "\n";
 }

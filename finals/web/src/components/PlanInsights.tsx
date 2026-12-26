@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useApp } from "../store";
 import { sizeInk } from "../colors";
+import { plainSize } from "../sizeLabel";
 import { sizesOf } from "../geometry";
 import { produced, sum } from "../metrics";
 import type { Plan } from "../types";
@@ -34,7 +35,7 @@ export function PlanHero({plan}: {plan: Plan}) {
     ]}
     aside={<>
       <span className="hero-total">{exact && <Check size={16}/>}<b><AnimatedNumber value={sum(Object.values(made))} /> / {fmtInt(requested)} sp</b>{status}</span>
-      {shown.map(s => <span key={s} className={made[s] !== (input.order[s] || 0) ? "hero-bad" : ""}><i style={{ background: sizeInk(s) }}/>{s} <AnimatedNumber value={made[s]} /> / {fmtInt(input.order[s] || 0)}</span>)}
+      {shown.map(s => <span key={s} className={made[s] !== (input.order[s] || 0) ? "hero-bad" : ""}><i style={{ background: sizeInk(s) }}/>{s}{plainSize(s) ? " " : ": "}<AnimatedNumber value={made[s]} /> / {fmtInt(input.order[s] || 0)}</span>)}
     </>}>
     {marker && <>
       <div className="hero-body-head">

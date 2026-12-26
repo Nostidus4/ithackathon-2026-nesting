@@ -11,7 +11,9 @@ import { PlanDetail } from "./PlanDetail";
 import { Answer, ScenarioTable } from "./Answer";
 import { MarkerViewer } from "./MarkerViewer";
 import { Hero } from "./Hero";
-import { area, bbox } from "../geometry";
+import { area, bbox, sizesOf } from "../geometry";
+import { sortSizes } from "../sizes";
+import { setsTight } from "../sizeLabel";
 import { AdvisorSlot } from "./AdvisorSlot";
 import { fitSummary, useUx } from "../ux";
 import { PatternDesk as OrderPreview } from "./PatternDesk";
@@ -88,7 +90,7 @@ function RunPanel({ st, stopping, onStop, total }: { st: JobState | null; stoppi
           { label: "Hiệu suất theo thời gian", value: <Spark trace={st?.trace ?? []} /> },
         ]}>
         <div className="hero-body-head"><h3>Sơ đồ đang giác</h3>
-          {hasPv && <span>{Object.entries(pv!.counts).filter(([, n]) => n > 0).map(([sz, n]) => `${sz} x${n}`).join(" · ")} · dài <b>{fmt(pv!.length_mm / 1000)} m</b> · hiệu suất <b>{fmt(pv!.efficiency)}%</b></span>}</div>
+          {hasPv && <span>{sortSizes(Object.keys(pv!.counts)).filter((sz) => pv!.counts[sz] > 0).map((sz) => setsTight(sz, pv!.counts[sz])).join(" · ")} · dài <b>{fmt(pv!.length_mm / 1000)} m</b> · hiệu suất <b>{fmt(pv!.efficiency)}%</b></span>}</div>
         {hasPv ? <div data-testid="preview" className="vt-marker-target"><MarkerViewer className="h-[clamp(280px,46vh,520px)]" placements={pv!.placements} W={input!.W} length={pv!.length_mm} colorBy="size" labels live compact presentation animateChanges fitKey={Object.entries(pv!.counts).join()} /></div>
           : <div className="relative grid h-[clamp(280px,46vh,520px)] place-items-center overflow-hidden" data-testid="preview-wait">
               <PieceGhosts input={input!} />
@@ -108,7 +110,7 @@ function RunPanel({ st, stopping, onStop, total }: { st: JobState | null; stoppi
 
 /** Faint outlines of the order's real pieces (smallest size, one set) shown before the first live preview. */
 function PieceGhosts({ input }: { input: NonNullable<ReturnType<typeof useApp>["input"]> }) {
-  const sizes = Object.keys(input.order).filter((k) => input.order[k] > 0);
+  const sizes = sizesOf(input).filter((k) => input.order[k] > 0);
   const size = sizes[0]; const ps = input.pieces.filter((q) => q.size === size).slice(0, 24);
   const cols = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(ps.length * 1.8)))); const rows = Math.ceil(ps.length / cols) || 1;
   const cw = 100 / cols, ch = 100 / rows;

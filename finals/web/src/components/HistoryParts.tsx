@@ -2,6 +2,8 @@ import { ApiError } from "../errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Pencil, RotateCcw, AlertTriangle } from "lucide-react";
 import { Button, Skeleton } from "./ui";
+import { sortSizes } from "../sizes";
+import { plainSize } from "../sizeLabel";
 
 export const UNDO_MS = 6000;
 
@@ -33,7 +35,7 @@ export function Rename({ value, onSave, label }: { value: string; onSave: (v: st
   if (!on) return <span className="inline-flex min-w-0 items-center gap-1"><span className="truncate font-semibold">{value}</span><button className="shrink-0 rounded p-1 text-muted hover:text-accent focus-visible:outline focus-visible:outline-2" aria-label={"Đổi tên " + label} title="Đổi tên" onClick={() => setOn(true)}><Pencil size={13} /></button></span>;
   return <input autoFocus className="field !py-0.5" value={v} disabled={busy} maxLength={80} aria-label={"Tên mới của " + label} onChange={(e) => setV(e.target.value)} onBlur={() => void done()} onKeyDown={(e) => { if (e.key === "Enter") void done(); if (e.key === "Escape") { e.stopPropagation(); setOn(false); setV(value); } }} />;
 }
-export const sizesText = (o: Record<string, number>) => ["S", "M", "L", "XL"].filter((s) => o[s]).map((s) => `${s} ${o[s]}`).join(" · ") || "–";
+export const sizesText = (o: Record<string, number>) => sortSizes(Object.keys(o)).filter((s) => o[s]).map((s) => `${s}${plainSize(s) ? " " : ": "}${o[s]}`).join(" · ") || "–";
 export function Loading() { return <div className="space-y-2" aria-busy="true" aria-label="Đang tải">{[0, 1, 2].map((i) => <Skeleton key={i} style={{ height: 64 }} />)}</div>; }
 export function Failed({ msg, retry }: { msg: string; retry: () => void }) { return <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert"><div className="mb-2 flex items-center gap-1.5 font-semibold"><AlertTriangle size={14} />Không tải được</div>{msg}<div className="mt-2"><Button size="sm" onClick={retry}>Thử lại</Button></div></div>; }
 

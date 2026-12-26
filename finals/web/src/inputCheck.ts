@@ -1,10 +1,12 @@
 import type { Input, InPiece, Pt } from "./types";
 import { sizesOf, area } from "./geometry";
+import { SizeError, sizeName, unify } from "./sizes";
 
 /** The server refuses anything outside these bounds (server/schemas.py); checking here gives a clear message before sending. */
-export const BOUNDS = { sizes: ["S", "M", "L", "XL"], maxCloth: 20_000, maxOrder: 1_000_000, maxQuantity: 200, maxPieces: 400, maxVertices: 2000, maxIdLen: 64 } as const;
-const SIZE_NAMES = new Set<string>(BOUNDS.sizes);
-export interface ParseResult { input?: Input; errors: string[] }
+export const BOUNDS = { maxCloth: 20_000, maxOrder: 1_000_000, maxQuantity: 200, maxPieces: 400, maxVertices: 2000, maxIdLen: 64 } as const;
+/** `notes`: quiet information for the user, for example which spellings of one size were joined. */
+export interface ParseResult { input?: Input; errors: string[]; notes?: string[] }
+const sizeMsg = (e: unknown) => (e instanceof SizeError ? e.message : String(e));
 
 /** Parse and validate exam-format input. Never throws. */
 export const stripBom = (t: string) => (t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
@@ -29,10 +31,10 @@ export function checkInput(raw: unknown): ParseResult {
   if (!order || typeof order !== "object" || Array.isArray(order)) errors.push("order phải là đối tượng dạng {\"S\": 100, \"M\": 200, ...}.");
   else {
     for (const [k, v] of Object.entries(order)) {
-      if (!SIZE_NAMES.has(k)) { errors.push(`order: cỡ "${k}" không hợp lệ. Tên cỡ chỉ được là S, M, L hoặc XL.`); continue; }
-      if (typeof v === "number" && Number.isInteger(v) && v > BOUNDS.maxOrder) { errors.push(`order.${k} là ${v}, lớn quá. Tối đa ${BOUNDS.maxOrder.toLocaleString("vi-VN")} sản phẩm mỗi cỡ.`); continue; }
-      if (typeof v !== "number" || !Number.isInteger(v) || v < 0) errors.push(`order.${k} phải là số nguyên không âm (hiện là ${JSON.stringify(v)}).`);
-      else ord[k] = v;
+      let nk: string; try { nk = sizeName(k); } catch (e) { errors.push(`order: ${sizeMsg(e)}`); continue; }
+      if (typeof v === "number" && Number.isInteger(v) && v > BOUNDS.maxOrder) { errors.push(`order.${nk} là ${v}, lớn quá. Tối đa ${BOUNDS.maxOrder.toLocaleString("vi-VN")} sản phẩm mỗi cỡ.`); continue; }
+      if (typeof v !== "number" || !Number.isInteger(v) || v < 0) errors.push(`order.${nk} phải là số nguyên không âm (hiện là ${JSON.stringify(v)}).`);
+      else ord[nk] = v;
     }
     if (Object.keys(ord).length === 0 && errors.length === 0) errors.push("order không có cỡ nào.");
     else if (Object.values(ord).every((v) => v === 0) && errors.length === 0) errors.push("order: tất cả số lượng đều bằng 0, không có gì để cắt.");
@@ -49,8 +51,8 @@ export function checkInput(raw: unknown): ParseResult {
       let ok = true;
       if (typeof q.id !== "string" || !q.id) { errors.push(`${w}: thiếu id (tên chi tiết).`); ok = false; }
       if (typeof q.id === "string" && q.id.length > BOUNDS.maxIdLen) { errors.push(`${w}: id dài quá ${BOUNDS.maxIdLen} ký tự.`); ok = false; }
-      if (typeof q.size !== "string" || !q.size) { errors.push(`${w}: thiếu size (cỡ).`); ok = false; }
-      else if (!SIZE_NAMES.has(q.size)) { errors.push(`${w} (${String(q.id)}): cỡ "${q.size}" không hợp lệ. Tên cỡ chỉ được là S, M, L hoặc XL.`); ok = false; }
+      let sz = ""; if (q.size === undefined || q.size === null || q.size === "") { errors.push(`${w}: thiếu size (cỡ).`); ok = false; }
+      else { try { sz = sizeName(q.size); } catch (e) { errors.push(`${w} (${String(q.id)}): ${sizeMsg(e)}`); ok = false; } }
       if (typeof q.quantity !== "number" || !Number.isInteger(q.quantity) || q.quantity < 1) { errors.push(`${w} (${String(q.id)}): quantity phải là số nguyên từ 1 trở lên.`); ok = false; }
       else if (q.quantity > BOUNDS.maxQuantity) { errors.push(`${w} (${String(q.id)}): quantity là ${q.quantity}, lớn quá. Tối đa ${BOUNDS.maxQuantity} cái mỗi bộ.`); ok = false; }
       const vs = q.vertices;
@@ -62,14 +64,17 @@ export function checkInput(raw: unknown): ParseResult {
       if (ok) {
         const v = vs as Pt[];
         if (area(v) < 1e-6) { errors.push(`${w} (${String(q.id)} ${String(q.size)}): diện tích bằng 0. Các đỉnh thẳng hàng hoặc đường viền tự cắt chéo nhau.`); }
-        else pcs.push({ id: q.id as string, size: q.size as string, quantity: q.quantity as number, vertices: v });
+        else pcs.push({ id: q.id as string, size: sz, quantity: q.quantity as number, vertices: v });
       }
     });
   }
   if (errors.length) return { errors: errors.length > 12 ? [...errors.slice(0, 12), `... và ${errors.length - 12} lỗi khác.`] : errors };
-  const input: Input = { W: W as number, order: ord, pieces: pcs };
-  for (const s of Object.keys(ord)) if (ord[s] > 0 && !pcs.some((p) => p.size === s)) errors.push(`Cỡ ${s} có trong đơn hàng nhưng không có chi tiết rập nào.`);
-  return { input, errors };
+  let input: Input; const before = pcs.map((p) => p.size);
+  try { input = unify({ W: W as number, order: ord, pieces: pcs }); } catch (e) { return { errors: [sizeMsg(e)] }; }
+  const notes: string[] = []; const said = new Set<string>();
+  input.pieces.forEach((p, i) => { if (p.size !== before[i] && !said.has(before[i])) { said.add(before[i]); notes.push(`Đã hiểu «${before[i]}» trong bộ rập là cỡ ${p.size} của đơn hàng.`); } });
+  for (const s of Object.keys(input.order)) if (input.order[s] > 0 && !input.pieces.some((p) => p.size === s)) errors.push(`Cỡ ${s} có trong đơn hàng nhưng không có chi tiết rập nào.`);
+  return { input, errors, notes };
 }
 
 export interface SetCheck { size: string; missing: { id: string; quantity: number }[]; qtyDiff: { id: string; have: number; ref: number }[]; none: boolean }

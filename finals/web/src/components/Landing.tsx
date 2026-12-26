@@ -5,6 +5,7 @@ import { area, bbox } from "../geometry";
 import { api } from "../api";
 import { EmptyState, Skeleton, fmtInt } from "./ui";
 import { sum } from "../metrics";
+import { sortSizes } from "../sizes";
 
 const PLACEHOLDER = "url(data:image/webp;base64,)";
 const IMG = (ext: string) => [720, 1200, 1800].map((w) => `/images/cutting-studio-${w}.${ext} ${w}w`).join(", ");
@@ -87,7 +88,7 @@ export function Landing({ compact, samples, loading, over, error, onFile, onPast
       <button key={s.name} className="nep-rise" style={{ "--i": Math.min(i, 10) + 3 } as React.CSSProperties} disabled={loading} onClick={(e) => { e.currentTarget.dataset.picked = "1"; onPick(s.name); }}>
         <Swatch name={s.name} thumbs={s.thumbs}/>
         <strong>{s.name}</strong>
-        <span className="order-sizes">{Object.keys(s.order).filter(k => s.order[k]).join("  /  ")}</span>
+        <span className="order-sizes">{sortSizes(Object.keys(s.order)).filter(k => s.order[k]).join("  /  ")}</span>
         <span>{fmtInt(sum(Object.values(s.order)))} sp</span>
         <span>{fmtInt(s.W)} mm</span>
         <ArrowUpRight size={18}/>

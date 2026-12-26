@@ -1,5 +1,6 @@
 export type SizeName = string;
-export const SIZES = ["S", "M", "L", "XL"] as const;
+/** Only for the empty form: an order with no sizes of its own. */
+export const DEFAULT_SIZES = ["S", "M", "L", "XL"] as const;
 export type Pt = [number, number];
 
 export interface InPiece { id: string; size: SizeName; quantity: number; vertices: Pt[] }

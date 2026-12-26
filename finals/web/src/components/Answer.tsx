@@ -5,6 +5,7 @@ import { AlertTriangle, Check, RotateCcw, X } from "lucide-react";
 import clsx from "clsx";
 import { useApp } from "../store";
 import { sizesOf } from "../geometry";
+import { sortSizes } from "../sizes";
 import { sum } from "../metrics";
 import { sizeColor } from "../colors";
 import type { MarkerT, Plan } from "../types";
@@ -76,7 +77,7 @@ export function LimitsPanel({ plan }: { plan: Plan }) {
 
 function Stack({ layers, m }: { layers: number; m: MarkerT }) {
   const n = Math.max(2, Math.min(8, Math.ceil(layers / 12))); const w = 74, sh = 22;
-  const sizes = Object.keys(m.counts).filter((s) => (m.counts[s] || 0) > 0);
+  const sizes = sortSizes(Object.keys(m.counts)).filter((s) => (m.counts[s] || 0) > 0);
   return (
     <svg width={w + 8} height={sh + n * 3 + 4} role="img" aria-label={`${layers} lớp vải chồng lên nhau`}>
       {Array.from({ length: n }, (_, i) => { const y = (n - 1 - i) * 3 + 2; const top = i === n - 1; return (
@@ -96,7 +97,7 @@ export function SpreadFlow({ plan }: { plan: Plan }) {
         {plan.markers.map((m) => { const L = sum(m.spreads); return (
           <div key={m.marker_id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 text-[13px]">
             <div className="w-40"><div className="font-semibold">Sơ đồ {m.marker_id}</div>
-              <div className="text-muted">{sizes.filter((s) => m.counts[s]).map((s) => <span key={s} className="mr-2 whitespace-nowrap"><SizeSwatch size={s} />{s} x{m.counts[s]}</span>)}bộ</div></div>
+              <div className="text-muted">{sizes.filter((s) => m.counts[s]).map((s) => <span key={s} className="mr-2 whitespace-nowrap"><SizeSwatch size={s} />{s} ×{m.counts[s]}</span>)}bộ</div></div>
             <div className="flex flex-wrap items-end gap-3">
               {m.spreads.map((l, i) => <div key={i} className="text-center"><Stack layers={l} m={m} /><div className="num text-[12px]"><b>Bàn {i + 1}</b>: {l} lớp</div></div>)}
             </div>

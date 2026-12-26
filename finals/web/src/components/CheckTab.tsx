@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { FileUp, FileCheck2, ShieldCheck, Check, X as XIcon, Crosshair } from "lucide-react";
 import clsx from "clsx";
 import "./check.css";
@@ -6,6 +6,8 @@ import { useApp } from "../store";
 import { api } from "../api";
 import { checkInput, stripBom } from "../inputCheck";
 import { checkResult } from "../resultCheck";
+import { sizeKey } from "../sizes";
+const sizeKeyOf = (s: string) => { try { return sizeKey(s); } catch { return s; } };
 import { area, sizesOf } from "../geometry";
 import type { Input, Mode, Placement, ResultFile, Validation } from "../types";
 import { Badge, Button, Seg, Skeleton, Switch, fmt } from "./ui";
@@ -67,9 +69,14 @@ export function CheckTab() {
     if (!r.file) { setRes(null); setVal(null); setErrs(["File kết quả sai cấu trúc:", ...r.errors]); return; }
     setRes({ file: r.file, name }); setVal(null); setNetErr(null); setErrs([]);
   };
+  // the result file may spell a size differently from the input ("41" or "Size 41"): both are matched with sizeKey and take the input's name
+  const file = useMemo<ResultFile | null>(() => {
+    if (!res) return null; if (!input) return res.file; const by = new Map<string, string>(); for (const s of sizesOf(input)) by.set(sizeKeyOf(s), s);
+    return { ...res.file, placements: res.file.placements.map((p) => { const n = typeof p?.size === "string" ? by.get(sizeKeyOf(p.size)) : undefined; return n && n !== p.size ? { ...p, size: n } : p; }) };
+  }, [res, input]);
   const run = async () => {
-    if (!input || !res) return; setBusy(true); setNetErr(null); setVal(null);
-    try { setVal(await api.validate({ input, result: res.file, mode, limits: limits(), piece_rot: mode === "free" ? pieceRotList() : undefined })); } catch (e) { setNetErr((e as Error).message); } finally { setBusy(false); }
+    if (!input || !file) return; setBusy(true); setNetErr(null); setVal(null);
+    try { setVal(await api.validate({ input, result: file, mode, limits: limits(), piece_rot: mode === "free" ? pieceRotList() : undefined })); } catch (e) { setNetErr((e as Error).message); } finally { setBusy(false); }
   };
   const byMarker = new Map<number, Placement[]>(); const where = new Map<number, { marker: number; i: number }>();
   const [focus, setFocus] = useState<{ marker: number; idx: number; key: number } | null>(null);
@@ -78,9 +85,9 @@ export function CheckTab() {
     setFocus({ marker, idx: w?.i ?? -1, key: Date.now() });
     requestAnimationFrame(() => document.getElementById("chk-marker-" + marker)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }));
   };
-  if (res && input) {
+  if (file && input) {
     const ref = new Map(input.pieces.map((q) => [q.size + "|" + q.id, q]));
-    res.file.placements.forEach((p, fi) => {
+    file.placements.forEach((p, fi) => {
       if (!p || !Array.isArray(p.vertices) || p.vertices.length < 3) return;
       const r = ref.get(p.size + "|" + p.piece_id); let rot: 0 | 180 = 0; // direction inferred from the vertices vs the input shape
       if (r && r.vertices.length === p.vertices.length) { let d = 0; for (let i = 1; i < r.vertices.length; i++) d += (p.vertices[i][0] - p.vertices[0][0]) * (r.vertices[i][0] - r.vertices[0][0]) + (p.vertices[i][1] - p.vertices[0][1]) * (r.vertices[i][1] - r.vertices[0][1]); rot = d < 0 ? 180 : 0; }
@@ -132,7 +139,7 @@ export function CheckTab() {
           <h3 className="h-sec">Hình vẽ từ file kết quả</h3>
           {[...byMarker.entries()].sort((a, b) => a[0] - b[0]).map(([id, pl]) => {
             const len = Math.max(maxOf(pl.flatMap((p) => p.vertices.map((v) => v[0]))), 1); const a = sum(pl.map((p) => area(p.vertices)));
-            const sp = res.file.markers.find((m) => m.marker_id === id)?.spreads ?? [];
+            const sp = file!.markers.find((m) => m.marker_id === id)?.spreads ?? [];
             return (
               <div key={id} id={"chk-marker-" + id} className="card min-w-0 overflow-hidden [overflow-wrap:anywhere]"><div className="num border-b border-line px-3 py-2 text-[13px]"><b>Sơ đồ {id}</b> · {sizesOf(input).map((s) => { const n = new Set(pl.filter((p) => p.size === s).map((p) => p.set_id)).size; return n ? `${s}: ${n} bộ` : null; }).filter(Boolean).join(", ")} · dài {big(len / 1000)} m · hiệu suất {fmt((a / (len * input.W)) * 100)}% · lớp {sp.join(" + ") || "?"}</div>
                 <MarkerViewer className="h-[200px] border-0" placements={pl} W={input.W} length={len} colorBy="size" labels compact fitKey={id + "" + len} focusIdx={focus?.marker === id && focus.idx >= 0 ? focus.idx : null} focusKey={focus?.marker === id ? focus.key : undefined} /></div>);

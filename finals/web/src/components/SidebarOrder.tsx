@@ -21,16 +21,16 @@ export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
 let samplesCache: SampleInfo[] = [];
 
 export function InputSection({landing = false, compact = false}: {landing?: boolean; compact?: boolean}) {
-  const { input, inputName, loadInput, clearInput } = useApp();
+  const { input, inputName, inputNotes, loadInput, clearInput } = useApp();
   const [samples, setSamples] = useState<SampleInfo[]>(samplesCache); const [sErr, setSErr] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]); const [paste, setPaste] = useState(false); const [text, setText] = useState("");
   const [over, setOver] = useState(false); const [loading, setLoading] = useState(false); const [gSize, setGSize] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => { if (samplesCache.length) return; api.samples().then((l) => { samplesCache = l; setSamples(l); }).catch((e) => setSErr(e.message)); }, []);
 
-  const accept = (res: { input?: Input; errors: string[] }, name: string) => {
+  const accept = (res: { input?: Input; errors: string[]; notes?: string[] }, name: string) => {
     setErrors(res.errors);
-    if (res.input) { const inp = res.input; if (landing) navigate(() => loadInput(inp, name), "forward", "thumb"); else loadInput(inp, name); setGSize(null); if (!res.errors.length) { setPaste(false); setText(""); } }
+    if (res.input) { const inp = res.input; if (landing) navigate(() => loadInput(inp, name, res.notes), "forward", "thumb"); else loadInput(inp, name, res.notes); setGSize(null); if (!res.errors.length) { setPaste(false); setText(""); } }
   };
   const readFile = async (f: File) => {
     if (f.size > 40e6) { setErrors(["File quá lớn (hơn 40 MB)."]); return; }
@@ -98,6 +98,7 @@ export function InputSection({landing = false, compact = false}: {landing?: bool
             <span className="order-name min-w-0 truncate" title={inputName}>{inputName}</span>
             <Button variant="ghost" size="sm" className="shrink-0 text-accent" onClick={() => { navigate(clearInput, "back"); setErrors([]); }} title="Quay về danh sách đơn hàng để chọn hoặc mở đơn khác">Đổi đơn</Button>
           </div>
+          {inputNotes.length > 0 && <ul className="space-y-0.5 text-[12px] text-muted" data-testid="size-notes">{inputNotes.slice(0, 4).map((n, i) => <li key={i}>{n}</li>)}{inputNotes.length > 4 && <li>... và {inputNotes.length - 4} cách ghi khác.</li>}</ul>}
           <button type="button" className="thumb-row" onClick={() => window.dispatchEvent(new Event("view:desk"))} title="Xem từng chi tiết" aria-label="Xem từng chi tiết của bộ rập">
             {pieces.slice(0, 5).map((p, i) => <PieceThumb key={p.id + i} p={p} size={46} />)}{pieces.length > 5 && <span>+{pieces.length - 5}</span>}
           </button>
@@ -113,8 +114,9 @@ export function InputSection({landing = false, compact = false}: {landing?: bool
                 </tbody>
               </table>
               <div>
-                <div className="mb-1.5 flex items-center justify-between"><span className="text-[12.5px] text-muted">Bộ rập của cỡ</span>
-                  <Seg size="sm" value={sz} options={sizes.map((s) => ({ v: s, label: s }))} onChange={setGSize} /></div>
+                <div className={clsx("mb-1.5 flex gap-x-2 gap-y-1.5", sizes.length > 5 ? "flex-col" : "items-center justify-between")}><span className="text-[12.5px] text-muted">Bộ rập của cỡ</span>
+                  {sizes.length > 5 ? <div className="flex flex-wrap gap-1" role="group" aria-label="Chọn cỡ">{sizes.map((s) => <button key={s} className={clsx("btn btn-sm", s === sz && "btn-on")} aria-pressed={s === sz} onClick={() => setGSize(s)}>{s}</button>)}</div>
+                    : <Seg size="sm" value={sz} options={sizes.map((s) => ({ v: s, label: s }))} onChange={setGSize} />}</div>
                 <div className="grid grid-cols-4 gap-1.5">
                   {pieces.map((p, i) => (
                     <div key={p.id + i} className="rounded-md border border-line bg-white p-0.5 text-center transition-shadow hover:shadow-[var(--shadow-2)]" title={`${p.id}: ${p.vertices.length} đỉnh`}>

@@ -4,6 +4,8 @@ import type { Input, JobKind, JobRequest, Limits, Plan, PieceRot, Placement, Set
 import { useJob, type JobHandle } from "./jobs";
 import { api } from "./api";
 import { toResultFile } from "./metrics";
+import { setSizeOrder } from "./colors";
+import { sizesOf } from "./geometry";
 
 export const DEFAULT_SETTINGS: Settings = {
   mode: "free", pieceRot: {},
@@ -17,7 +19,7 @@ interface Saved { input: Input | null; inputName: string; settings: Settings; pl
 function loadSaved(): Saved | null { try { const t = sessionStorage.getItem(KEY); return t ? (JSON.parse(t) as Saved) : null; } catch { return null; } }
 
 interface Ctx {
-  input: Input | null; inputName: string; loadInput: (i: Input, name: string) => void; clearInput: () => void;
+  input: Input | null; inputName: string; inputNotes: string[]; loadInput: (i: Input, name: string, notes?: string[]) => void; clearInput: () => void;
   settings: Settings; patchSettings: (p: Partial<Settings>) => void;
   limitErrors: Partial<Record<keyof Limits, string>>;
   limits: () => Limits; pieceRotList: () => PieceRot[];
@@ -36,6 +38,8 @@ export const useApp = () => useContext(C);
 export function AppProvider({ children }: { children: ReactNode }) {
   const saved = useRef<Saved | null | undefined>(undefined); if (saved.current === undefined) saved.current = loadSaved();   // survives a page reload (same tab)
   const [input, setInput] = useState<Input | null>(saved.current?.input ?? null); const [inputName, setInputName] = useState(saved.current?.inputName ?? "");
+  const [inputNotes, setInputNotes] = useState<string[]>([]);
+  if (input) setSizeOrder(sizesOf(input));   // colours of sizes follow the sizes of the order
   const [settings, setSettings] = useState<Settings>(saved.current?.settings ?? DEFAULT_SETTINGS);
   const planJob = useJob(), ratioJob = useJob();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -56,11 +60,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try { sessionStorage.setItem(KEY, JSON.stringify({ input, inputName, settings, planJob: ids.current.plan, ratioJob: ids.current.ratio } satisfies Saved)); } catch { /* storage full or blocked: skip */ }
   }, [input, inputName, settings, planId, ratioId]);
 
-  const loadInput = useCallback((i: Input, name: string) => {
+  const loadInput = useCallback((i: Input, name: string, notes: string[] = []) => { setInputNotes(notes);
     planJob.reset(); ratioJob.reset(); ids.current = { plan: null, ratio: null }; setEdits({}); setSelectedId(null); setInput(i); setInputName(name);
     setSettings((s) => ({ ...s, pieceRot: {} })); setRunKey((k) => k + 1);
   }, [planJob, ratioJob]);
-  const clearInput = useCallback(() => { planJob.reset(); ratioJob.reset(); ids.current = { plan: null, ratio: null }; setEdits({}); setSelectedId(null); setInput(null); setInputName(""); }, [planJob, ratioJob]);
+  const clearInput = useCallback(() => { planJob.reset(); ratioJob.reset(); ids.current = { plan: null, ratio: null }; setEdits({}); setSelectedId(null); setInput(null); setInputName(""); setInputNotes([]); }, [planJob, ratioJob]);
   const patchSettings = useCallback((p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p })), []);
 
   const parsed = useMemo(() => {
@@ -105,7 +109,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     finally { setValidating((s) => { const n = new Set(s); n.delete(p.id); return n; }); }
   }, [input, settings.mode, parsed, pieceRotList]);
 
-  const v: Ctx = { input, inputName, loadInput, clearInput, settings, patchSettings, limitErrors: parsed.errs, limits, pieceRotList, buildRequest, planJob, ratioJob, selectedId, setSelectedId, plans, edited, originals, setEdit, validating, revalidate, validateError, report, setReport, runKey };
+  const v: Ctx = { input, inputName, inputNotes, loadInput, clearInput, settings, patchSettings, limitErrors: parsed.errs, limits, pieceRotList, buildRequest, planJob, ratioJob, selectedId, setSelectedId, plans, edited, originals, setEdit, validating, revalidate, validateError, report, setReport, runKey };
   return <C.Provider value={v}>{children}</C.Provider>;
 }
 export type { Mode };

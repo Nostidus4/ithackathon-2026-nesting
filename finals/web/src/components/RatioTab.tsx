@@ -7,13 +7,14 @@ import { useApp } from "../store";
 import { sizesOf } from "../geometry";
 import { download, markerDxf, markerSvg, safeName } from "../exporters";
 import { sizeInk } from "../colors";
+import { setsTight } from "../sizeLabel";
 import { MarkerViewer } from "./MarkerViewer";
 import { Badge, Progress, Seg, fmt } from "./ui";
 import { sum } from "../metrics";
 import type { Mix, Plan, SizeName } from "../types";
 
 interface Run { id: string; label: string; auto: boolean; counts: Record<SizeName, number>; plan: Plan; mixes: Mix[] | null; t: number }
-const mixText = (c: Record<SizeName, number>, sizes: SizeName[]) => sizes.filter((s) => (c[s] || 0) > 0).map((s) => `${c[s]}${s}`).join(" + ");
+const mixText = (c: Record<SizeName, number>, sizes: SizeName[]) => sizes.filter((s) => (c[s] || 0) > 0).map((s) => setsTight(s, c[s])).join(" + ");
 
 /** What the tab remembers while the user is on another tab (module scope: the tab itself unmounts). Reset when another input is loaded. */
 const KEEP: { input: unknown; auto: boolean; vals: Record<string, string>; runs: Run[]; shown: string | null; colorBy: "size" | "set"; budget: number } = { input: null, auto: true, vals: {}, runs: [], shown: null, colorBy: "size", budget: 30 };

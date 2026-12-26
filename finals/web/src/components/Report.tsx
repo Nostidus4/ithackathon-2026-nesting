@@ -46,8 +46,8 @@ export function Report() {
           <p className="text-muted">{plan.description}</p>
         </section>
         <section className="mb-4 avoid-break"><h2 className="mb-1 text-[14px] font-semibold">Đơn hàng</h2>
-          <table className="tbl"><thead><tr><th>Cỡ</th>{sizes.map((s) => <th key={s} className="text-right">{s}</th>)}<th className="text-right">Tổng</th></tr></thead>
-            <tbody><tr><td>Số lượng</td>{sizes.map((s) => <td key={s} className="num text-right">{fmtInt(input.order[s] || 0)}</td>)}<td className="num text-right font-semibold">{fmtInt(sizes.reduce((a, s) => a + (input.order[s] || 0), 0))}</td></tr></tbody></table></section>
+          <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>Cỡ</th>{sizes.map((s) => <th key={s} className="text-right">{s}</th>)}<th className="text-right">Tổng</th></tr></thead>
+            <tbody><tr><td>Số lượng</td>{sizes.map((s) => <td key={s} className="num text-right">{fmtInt(input.order[s] || 0)}</td>)}<td className="num text-right font-semibold">{fmtInt(sizes.reduce((a, s) => a + (input.order[s] || 0), 0))}</td></tr></tbody></table></div></section>
         <section className="mb-4 avoid-break"><h2 className="mb-1 text-[14px] font-semibold">Bảng chỉ tiêu</h2>
           <table className="tbl"><thead><tr><th className="w-8">STT</th><th>Chỉ tiêu</th><th>Đơn vị</th><th>Giá trị</th></tr></thead>
             <tbody>{rows.map((r) => <tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td><td>{r[2]}</td><td className="num font-semibold">{r[3]}</td></tr>)}</tbody></table></section>

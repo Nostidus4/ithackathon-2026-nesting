@@ -22,6 +22,7 @@ export function RotModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal wide title="Góc xoay từng chi tiết (chế độ Tự do)" onClose={onClose} footer={<><button className="btn" onClick={() => patchSettings({ pieceRot: {} })}>Đặt tất cả về Tự động</button><button className="btn btn-primary" onClick={onClose}>Xong</button></>}>
       <p className="mb-3 text-[13px] text-muted">Mỗi chi tiết có thể giữ 0°, xoay 180° hoặc để phần mềm tự quyết định. Cột cuối áp cùng một giá trị cho mọi cỡ. Đang cố định {fixed} chi tiết.</p>
+      <div className="overflow-x-auto">
       <table className="tbl">
         <thead><tr><th>Chi tiết</th>{sizes.map((s) => <th key={s}>Cỡ {s}</th>)}<th>Áp cho mọi cỡ</th></tr></thead>
         <tbody>
@@ -37,6 +38,7 @@ export function RotModal({ onClose }: { onClose: () => void }) {
             </tr>))}
         </tbody>
       </table>
+      </div>
     </Modal>
   );
 }

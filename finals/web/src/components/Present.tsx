@@ -8,6 +8,7 @@ import type { MarkerT, Plan } from "../types";
 import { sum } from "../metrics";
 import { download, markerSvg, safeName } from "../exporters";
 import { sizeInk, wash } from "../colors";
+import { sortSizes } from "../sizes";
 import "./showcase.css";
 
 const MarkerStrip = memo(function MarkerStrip({marker, width}: {marker:MarkerT; width:number}) {
@@ -99,10 +100,10 @@ export default function Present({ plan }: {plan: Plan}) {
             </section>
             <div className="stage-foot">
               <div className="size-filters">
-                {Object.entries(m.counts).filter(([,n]) => n).map(([s,n]) =>
+                {sortSizes(Object.keys(m.counts)).filter((s) => m.counts[s]).map((s) => { const n = m.counts[s]; return (
                   <button key={s} title={"Làm nổi bật cỡ " + s} aria-pressed={focus === s} onClick={() => highlight(focus === s ? "" : s)}>
                     <i style={{background:wash(sizeInk(s)),boxShadow:`inset 0 0 0 1.5px ${sizeInk(s)}`}}/>{s} × {n}
-                  </button>)}
+                  </button>); })}
               </div>
               <span>Hiệu suất sơ đồ <b>{fmt(m.efficiency)}%</b></span>
             </div>

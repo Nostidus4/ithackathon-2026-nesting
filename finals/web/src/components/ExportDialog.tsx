@@ -6,6 +6,7 @@ import type { MarkerT, Plan } from "../types";
 import { sizesOf } from "../geometry";
 import { sum } from "../metrics";
 import { sizeInk, wash } from "../colors";
+import { plainSize, setsTight } from "../sizeLabel";
 import { markerDxf, markerSvg, planCsv, resultJson, safeName, saveBlob } from "../exporters";
 import { zip } from "../zip";
 import { Button, Dialog, fmt, fmtInt } from "./ui";
@@ -36,6 +37,8 @@ const Thumb = memo(function Thumb({ m, W, longest }: { m: MarkerT; W: number; lo
 });
 
 /** Choose markers and formats, see each sheet, get everything with one click: one file as it is, several as one ZIP. */
+/** Part of a file name: "2S-1M" for letters, "41x2-42x1" for other names; with many sizes only how many. */
+const mixName = (ss: string[], m: MarkerT) => ss.length > 6 ? `${ss.length}-co` : ss.map((s) => (plainSize(s) ? m.counts[s] + s : `${safeName(s)}x${m.counts[s]}`)).join("-");
 export default function ExportDialog({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const { input, inputName } = useApp();
   const [off, setOff] = useState<Set<number>>(new Set()); const [formats, setFormats] = useState<Set<Format>>(new Set(["dxf"])); const [docs, setDocs] = useState(true);
@@ -46,7 +49,7 @@ export default function ExportDialog({ plan, onClose }: { plan: Plan; onClose: (
   const flip = <T,>(s: Set<T>, v: T) => { const n = new Set(s); if (!n.delete(v)) n.add(v); return n; };
   const touch = () => { setSaved(null); setError(null); };
   const base = safeName(inputName || "don_hang");
-  const fileName = (m: MarkerT, f: string) => `${base}_so-do-${String(m.marker_id).padStart(2, "0")}_${sizes.filter((s) => m.counts[s]).map((s) => m.counts[s] + s).join("-")}_${(m.length_mm / 1000).toFixed(2)}m_${sum(m.spreads)}-lop.${f}`;
+  const fileName = (m: MarkerT, f: string) => `${base}_so-do-${String(m.marker_id).padStart(2, "0")}_${mixName(sizes.filter((s) => m.counts[s]), m)}_${(m.length_mm / 1000).toFixed(2)}m_${sum(m.spreads)}-lop.${f}`;
   const run = async () => {
     touch(); setStep({ done: 0, all: count });
     try {
@@ -79,7 +82,7 @@ export default function ExportDialog({ plan, onClose }: { plan: Plan; onClose: (
           {plan.markers.map((m) => { const on = !off.has(m.marker_id); return (
             <li key={m.marker_id}><button aria-pressed={on} onClick={() => { touch(); setOff((s) => flip(s, m.marker_id)); }} data-testid="export-marker">
               <i aria-hidden><Check size={13} /></i>
-              <span className="xp-meta"><b>Sơ đồ {m.marker_id}</b><span>{sizes.filter((s) => m.counts[s]).map((s) => `${m.counts[s]} ${s}`).join(" + ")}</span><span className="num">{fmt(m.length_mm / 1000)} m · {fmtInt(sum(m.spreads))} lớp · {fmt(m.efficiency)}%</span></span>
+              <span className="xp-meta"><b>Sơ đồ {m.marker_id}</b><span>{sizes.filter((s) => m.counts[s]).map((s) => setsTight(s, m.counts[s])).join(" + ")}</span><span className="num">{fmt(m.length_mm / 1000)} m · {fmtInt(sum(m.spreads))} lớp · {fmt(m.efficiency)}%</span></span>
               <Thumb m={m} W={input.W} longest={longest} /></button></li>); })}
         </ul>
       </div>

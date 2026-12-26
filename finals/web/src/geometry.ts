@@ -1,3 +1,4 @@
+import { sortSizes } from "./sizes";
 import type { Pt, Placement, Input, InPiece, SizeName } from "./types";
 
 export interface BBox { x0: number; y0: number; x1: number; y1: number }
@@ -127,7 +128,5 @@ export function conflictsFromPairs(pairs: [number, number][], outside: Set<numbe
 export function pieceIndex(input: Input): Map<string, InPiece> {
   const m = new Map<string, InPiece>(); for (const p of input.pieces) m.set(p.size + "|" + p.id, p); return m;
 }
-export function sizesOf(input: Input): SizeName[] {
-  const order = ["S", "M", "L", "XL"]; const set = new Set<string>([...Object.keys(input.order), ...input.pieces.map((p) => p.size)]);
-  return [...set].sort((a, b) => (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b)));
-}
+/** Sizes of the input in display order (never Object.keys order: integer-like keys such as "41" are reordered by JavaScript). */
+export function sizesOf(input: Input): SizeName[] { return sortSizes(new Set([...Object.keys(input.order), ...input.pieces.map((p) => p.size)])); }

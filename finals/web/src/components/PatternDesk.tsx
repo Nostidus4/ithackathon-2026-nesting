@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { LayoutGrid, Scan, Ruler } from "lucide-react";
-import { area, bbox } from "../geometry";
+import { area, bbox, sizesOf } from "../geometry";
 import { useApp } from "../store";
 import type { InPiece } from "../types";
 import { AnimatedNumber, fmt, fmtInt } from "./ui";
@@ -39,7 +39,7 @@ export function PatternDesk() {
   const [index, select] = useState(0);
   const [grid, setGrid] = useState(false); const list = useRef<HTMLDivElement>(null);
   if (!input) return null;
-  const sizes = Object.keys(input.order);
+  const sizes = sizesOf(input);
   const size = sizes.includes(chosen) ? chosen : sizes[0];
   const pieces = input.pieces.filter(p => p.size === size);
   const active = pieces[index] ?? pieces[0];
@@ -49,7 +49,7 @@ export function PatternDesk() {
     </div>
     <div className="desk-nav">
       {sizes.map(s => <button key={s} aria-pressed={s === size} onClick={() => { choose(s); select(0); }}>
-        {s}<span>{fmtInt(input.order[s])}</span>
+        {s}<span>{fmtInt(input.order[s] || 0)}</span>
       </button>)}
       <button className="ml-auto" onClick={() => setGrid(!grid)}>{grid ? <Scan size={18}/> : <LayoutGrid size={17}/>}{grid ? "Chi tiết" : "Toàn bộ"}</button>
     </div>
