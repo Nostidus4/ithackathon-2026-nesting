@@ -33,7 +33,12 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # share of the time for the endgame (endgame.py); learn_gain = 1: the expected gain of merging and of compressing further is learned from
        # the finished jobs instead of fixed (idea and first version: #69)
        "end_share": .38, "learn_gain": 0, "merge_gain": [.007, .006], "cont_gain": [.003, .003],
-       "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
+       "gap_cont": 0.0,
+       # long budgets (issue F37): the value each of these takes at LONG_AT seconds and more, blended linearly from SHORT_AT seconds (0 = unchanged); end_long = endgame share,
+       # job_long = factor on the length of the jobs
+       "end_long": 0.0, "job_long": 0.0,
+       "end_fill": 0}         # 1: the last marker of the endgame takes all the time left, and lanes that finish early go on with another round
+SHORT_AT, LONG_AT = 180.0, 600.0     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
@@ -169,7 +174,7 @@ class Borrow:
 
 class Planner:
     def __init__(self, o: Order, mode="free", limits=None, piece_rot=None, budget=180.0, on_update=None, procs=PROCS, seed=0, k_cap=None, end_share=None):
-        self.o, self.mode, self.budget, self.procs = o, mode, budget, procs
+        self.o, self.mode, self.budget, self.procs = o, mode, budget, procs; self.span = budget       # span: the whole budget, also after the endgame took its part
         self.lim = {k: (limits or {}).get(k) for k in ("max_layers", "max_sets", "max_length")}
         self.prot = piece_rot or {}
         self.S = o.sizes; self.q = np.array([o.order[s] for s in self.S], float)
@@ -193,9 +198,12 @@ class Planner:
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None
         self.prof: dict[str, float] = {}          # where the wall time goes (seconds, summed over workers): see tick()
-        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
+        self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.expect = None; self.ending = False; self.end_share = self.long_blend(CFG["end_share"], CFG["end_long"]) if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
+    def long_blend(self, short, long):
+        """`short` up to SHORT_AT seconds of budget, `long` from LONG_AT on, linear between; `long` = 0 switches it off."""
+        return short if not long else short + (long - short) * min(1.0, max(0.0, (self.span - SHORT_AT) / (LONG_AT - SHORT_AT)))
     def elapsed(self): return time.time() - self.t0
     def tick(self, key, t0):
         with self.lock: self.prof[key] = self.prof.get(key, 0.0) + time.time() - t0
@@ -280,7 +288,7 @@ class Planner:
         return tuple(f)
 
     def job_time(self, n):
-        base = min(60.0, max(2.0, self.budget * CFG["base"])) * (1 + 1.5 * self.elapsed() / self.budget)
+        base = min(60.0, max(2.0, self.budget * CFG["base"])) * (1 + 1.5 * self.elapsed() / self.budget) * self.long_blend(1.0, CFG["job_long"])
         return base * max(.35, (float(self.pc @ n) / 60) ** .8)
 
     def choose(self):
