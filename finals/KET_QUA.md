@@ -1,10 +1,10 @@
 # Kết quả và chỗ còn yếu
 
-Cập nhật: 26/12/2026, 22:30. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
+Cập nhật: 27/12/2026, 00:10. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
 
 ## 1. Tóm tắt
 
-- **Gộp 11 đơn theo công thức mục 7 của đề: 89,55%, trung bình cộng 90,07%** (bản tốt nhất của từng đơn). Lúc 15:25 là 88,45%.
+- **Gộp 11 đơn theo công thức mục 7 của đề: 89,57%, trung bình cộng 90,09%** (bản tốt nhất của từng đơn). Lúc 15:25 là 88,45%.
 - **Đơn cao nhất: dev3, 95,15%.** Có 6 đơn trên 90%; PPJ (89,53) đã sát 90.
 - **Bấm một lần:** khoảng 88,1% trên 10 đơn nhiều cỡ (140 giây, Modal 8 nhân). Con số này chưa đổi: cách mới bên dưới là một script riêng, chưa nằm trong app.
 - **Cách đạt kỷ lục mới:** gom sơ đồ của nhiều lần chạy, đúc thêm sơ đồ nhỏ, ghép tiếp, rồi dồn 4 nhân nén từng sơ đồ được chọn. Mất khoảng 26 phút mỗi đơn 4 cỡ trên 8 nhân (tính từ thời gian đặt cho từng bước); dev3 chỉ có 1 cỡ, đo thật 19 phút 25 giây trên Mac. Chưa so với cách cũ chạy cùng ngần ấy thời gian, nên chưa biết bao nhiêu phần tăng là nhờ chạy lâu hơn.
@@ -27,16 +27,16 @@ Xoay tự do, không giới hạn. Sơ đồ của cả 11 đơn lưu ở `resul
 | dev3-105-pcs | 94,98 | **95,15** | +0,17 | chưa có |
 | Z80252 | 90,94 | **92,05** | +1,11 | 91,08 |
 | IN51 | 90,26 | **91,41** | +1,15 | 90,39 |
-| 282626 | 90,93 | **91,50** | +0,57 | 90,57 |
-| 44720 | 90,38 | **91,40** | +1,02 | 90,39 |
+| 282626 | 90,93 | **91,52** | +0,59 | 90,57 |
+| 44720 | 90,38 | **91,45** | +1,07 | 90,39 |
 | 54304 | 88,60 | **90,15** | +1,55 | 88,78 |
 | PPJ-QJM-002-100CT | 88,92 | **89,53** | +0,61 | 88,51 |
 | 232161 | 87,51 | **89,11** | +1,60 | 87,55 |
-| 228 | 86,67 | **87,21** | +0,54 | 85,31 |
-| V3207-BLUE | 85,42 | **86,96** | +1,54 | 85,08 |
+| 228 | 86,67 | **87,22** | +0,55 | 85,31 |
+| V3207-BLUE | 85,42 | **87,13** | +1,71 | 85,08 |
 | 9968 | 84,99 | **86,25** | +1,26 | 84,69 |
-| **Gộp 11 đơn** | **88,45** | **89,55** | **+1,10** | 88,17 (10 đơn, không có dev3) |
-| **Trung bình 11 đơn** | | **90,07** | | 88,23 (10 đơn) |
+| **Gộp 11 đơn** | **88,45** | **89,57** | **+1,12** | 88,17 (10 đơn, không có dev3) |
+| **Trung bình 11 đơn** | | **90,09** | | 88,23 (10 đơn) |
 
 Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đồ nhỏ +0,14; ghép tiếp khoảng +0,2; chặng cuối dồn 4 nhân khoảng +0,5; rút ngắn cuối khoảng +0,1 điểm.
 
