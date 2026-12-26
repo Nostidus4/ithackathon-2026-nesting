@@ -89,3 +89,5 @@ Xem `README.md` để build engine và web. Thư viện Python: `pip install -r 
     python -m server.validate data/228.json ket_qua.json --mode free --max-length 8000
 
 Key LLM: copy `.env.example` thành `.env` và tự điền. **Không commit `.env`, không dán key vào chat hay issue.** Không có key thì trợ lý chạy ở chế độ cơ bản.
+
+Kết quả mới nhất, chỗ yếu của từng đơn và việc cần làm: `KET_QUA.md`.
