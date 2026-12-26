@@ -14,6 +14,7 @@ import itertools, json, math, os, random, threading, time
 from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
+from .grow import CONT_STAGES, GrowRun
 from .core import MarkerRun, Order, build_items, max_overlap, rot, to_placements
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
@@ -22,8 +23,13 @@ DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not chang
 
 
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
-CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16}
+CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16,
+       "grow": 0,          # 0 = off; 1 = fresh jobs choose between a cold run and a grow run (small pieces at 0.75, then full size); 2 = the three-step variant (issue #81)
+       "grow_cont": 0.0}   # share of cont/merge jobs that shrink the small pieces to 0.85 for 20 % of the time and then restore them
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
+if os.environ.get("CUTPLAN_GROW"): CFG["grow"] = int(float(os.environ["CUTPLAN_GROW"]))
+if os.environ.get("CUTPLAN_GROW_CONT"): CFG["grow_cont"] = float(os.environ["CUTPLAN_GROW_CONT"])
+GROW_PRIOR_SD, GROW_NOISE_SD, GROW_MIN_TRIES = .01, .012, 2   # residual mean per strategy ~ N(0, .01^2); one residual has sd about the model noise
 
 
 class Infeasible(Exception): pass
@@ -53,6 +59,9 @@ class Model:
 
     def add(self, n, spp, u):
         x = self.x(n, spp); self.P += np.outer(x, x) / self.noise**2; self.b += x * u / self.noise**2
+
+    def mean(self, n, spp):
+        return float(self.x(n, spp) @ np.linalg.solve(self.P, self.b))
 
     def sample(self, ns, spp, rng, noise):
         C = np.linalg.inv(self.P); th = rng.multivariate_normal(C @ self.b, C)
@@ -88,6 +97,9 @@ class Planner:
         self.running: dict[int, tuple] = {}; self.lock = threading.RLock(); self.cv = threading.Condition(self.lock)
         self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.jobs = 0; self.best_u = 0.0
         self.merged: dict[tuple, int] = {}; self.last_err = ""; self.stats = {"fresh": 0, "merge": 0, "cont": 0}
+        self.strat = {"cold": [0, 0, 0.0], "grow": [0, 0, 0.0]}      # per strategy: [tries started, results, sum of residuals]
+        self.grng = np.random.default_rng([seed, 81])                  # own stream: the planner's other draws are the same with the flag off
+        if CFG["grow"] or CFG["grow_cont"]: self.stats.update({"cold_n": 0, "cold_res": 0.0, "grow_n": 0, "grow_res": 0.0, "grow_cont_n": 0})
         # size of the search space: fresh markers up to kf sets, merges up to km sets
         ms = self.lim["max_sets"] or 10**9
         self.kf = min(ms, k_cap or CFG["kf"]); self.km = min(ms, CFG["km"])
@@ -202,6 +214,21 @@ class Planner:
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
         c = us.get(n) or self.cols[n]; return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
 
+    def pick_strategy(self):
+        """Thompson sampling between cold and grow on the residual (utilisation minus the model's prediction at that mix and time).
+        One Gaussian posterior per strategy, prior N(0, .01^2); each strategy is tried at least GROW_MIN_TRIES times first.
+        No shared strategy offset is subtracted from the data fed to the regression: Thompson uses only the difference of the two residual
+        means, which a common blend offset leaves unchanged, and the offset moves all candidate mixes alike, so the LP choice hardly changes.
+        Under the lock."""
+        st = self.strat; low = [k for k in st if st[k][0] < GROW_MIN_TRIES]
+        if low: k = min(low, key=lambda k: st[k][0])
+        else:
+            draw = {}
+            for k, (_, m, tot) in st.items():
+                prec = 1 / GROW_PRIOR_SD**2 + m / GROW_NOISE_SD**2; draw[k] = self.grng.normal(tot / GROW_NOISE_SD**2 / prec, prec**-.5)
+            k = max(draw, key=draw.get)
+        st[k][0] += 1; return k
+
     def shifted(self, c, dx=0.01):
         """placed list translated so that the layout starts at x = dx."""
         it = self.items(c.n, c.flips); x0 = min(x for q in to_placements(it, c.placed, shift=False) for x, _ in q["vertices"])
@@ -244,15 +271,25 @@ class Planner:
                     n = min(self.cand, key=lambda n: self.cols[n].runs if n in self.cols else 0); kd, fl, warm, T = "fresh", self.rand_flips(n), None, self.job_time(n)
                 T = min(T, max(1.0, self.left() - .3))
                 if self.left() - T < 4: T = max(1.0, self.left() - .3)
-                self.jobs += 1; jid = self.jobs; self.stats[kd] += 1
-                run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm); self.running[jid] = (run, n)
+                self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; strat = "cold"; seed = jid * 7919 % 100003
+                if kd == "fresh" and CFG["grow"]: strat = self.pick_strategy()
+                if strat == "grow": run = GrowRun(self.o, self.items(n, fl), T, seed, 1, .5, warm, variant=CFG["grow"])
+                elif kd != "fresh" and CFG["grow_cont"] and self.r.random() < CFG["grow_cont"]:
+                    self.stats["grow_cont_n"] += 1; run = GrowRun(self.o, self.items(n, fl), T, seed, 1, .4, warm, stages=CONT_STAGES)
+                else: run = MarkerRun(self.o, self.items(n, fl), T, seed, 1, .5 if kd == "fresh" else .4, warm)
+                self.running[jid] = (run, n)
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
             try: res = run.run()
             finally: kill.cancel()
             ok = bool(res) and self.accept(n, fl, res[1])
             with self.lock:
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
-                if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))
+                if res and kd == "fresh":
+                    spp = T / float(self.pc @ n); u = self.util(n, res[0])
+                    if CFG["grow"]:                       # residual against the model as it was before this result; no strategy offset is subtracted (see below)
+                        r = u - self.model.mean(n, spp); s = self.strat[strat]; s[1] += 1; s[2] += r
+                        self.stats[strat + "_n"] = s[1]; self.stats[strat + "_res"] = round(s[2] / s[1], 5)
+                    self.model.add(n, spp, u)
                 elif kd == "fresh": self.last_err = run.err or "no layout"
             if ok: self.improved(kd, n)
 
