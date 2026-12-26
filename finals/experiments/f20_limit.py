@@ -10,7 +10,7 @@ reads `planted`; "big" keeps only the poses of the large pieces and scatters the
 (checks that the engine can represent it). Every solve ends with the sequential LP of server/polish.py, and every layout is checked with the
 geometry functions of server/validate.py. Lengths in mm, T in core-seconds of engine time.
 """
-import sys, os, json, math, time, argparse, random
+import sys, os, json, math, time, argparse, random, heapq, itertools
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from types import SimpleNamespace
@@ -28,6 +28,7 @@ polish.rot = grot                                                   # same as co
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../data")
 MINW = 15.0                                                         # narrowest filler (mm)
+CLR = 1.0                                                           # clearance around fillers (mm): the engine rounds outlines outwards (0.1 % of the piece area) and could not hold a tighter layout
 
 
 # ---------------------------------------------------------------- instances
@@ -119,20 +120,21 @@ def cat_rect():
                     out.append(shape(f"r_{a}x{b}_{deg}", grot([[0, 0], [b, 0], [b, a], [0, a]], deg), True))
     return sorted(out, key=lambda c: -c["area"])
 
+_cuts = {}
 def polys(g): return [p for p in shapely.get_parts(g) if p.geom_type == "Polygon" and p.area > 0]
 
 def cut_shapes(gap, rng, tol=.4):
     """gap regions at least MINW wide, split at narrow places into simple (nearly convex) parts, outlines simplified inwards"""
-    todo = [p for g in polys(gap) for p in polys(g.buffer(-MINW / 2).buffer(MINW / 2, quad_segs=3))]; out = []
+    todo = [p for g in polys(gap) for p in polys(g.buffer(-MINW / 2).buffer(MINW / 2, quad_segs=3).simplify(tol).buffer(-tol - .02, join_style=2))]; out = []   # simplified first: fewer vertices to split
     while todo:
         p = todo.pop(); p = Polygon(p.exterior) if not p.interiors else p
         mr = p.minimum_rotated_rectangle; e = [LineString(mr.exterior.coords[i:i + 2]).length for i in (0, 1)] if mr.geom_type == "Polygon" else [1, 1]
         if not p.interiors and p.area / p.convex_hull.area >= .88 and max(e) / max(min(e), 1e-9) <= 8: out.append(p); continue
         b = p.bounds; best = None; D = math.hypot(b[2] - b[0], b[3] - b[1])
-        for _ in range(60):
+        for _ in range(40):
             x, y = rng.uniform(b[0], b[2]), rng.uniform(b[1], b[3])
             if not p.contains(shapely.Point(x, y)): continue
-            for a in range(0, 180, 20):
+            for a in range(0, 180, 30):
                 c, s = math.cos(math.radians(a)) * D, math.sin(math.radians(a)) * D; ln = LineString([(x - c, y - s), (x + c, y + s)])
                 parts = polys(split(p, ln)); f = min(q.area for q in parts) / p.area
                 if len(parts) < 2 or f < .1 and not p.interiors: continue
@@ -142,8 +144,8 @@ def cut_shapes(gap, rng, tol=.4):
         todo += [r for q in best[1] for r in polys(q.buffer(-MINW / 2).buffer(MINW / 2, quad_segs=3))]
     res = []
     for p in out:
-        for q in polys(p.simplify(tol).buffer(-tol - .02, join_style=2)):
-            q = Polygon(q.exterior).simplify(.02)
+        for q in polys(p.intersection(gap.buffer(-.02))):
+            q = Polygon(q.exterior).simplify(.01)
             if gap.contains(q) and 2 * inradius(q) >= MINW - 2 * tol - .1 and q.area >= MINW * MINW: res.append(q)
     return sorted(res, key=lambda p: -p.area)
 
@@ -151,26 +153,33 @@ def plant(I, L, placed, kind, target, seed=0):
     """adds fillers until utilisation `target` (or no room). The known layout has the same length L. Returns the new instance (pieces only + the known layout apart)."""
     rng = random.Random(seed); its = items_of(I); P = polish._polys(its, placed); x0 = min(p.bounds[0] for p in P); placed = [(int(i), float(d), x - x0, y) for i, d, x, y in placed]
     P = polish._polys(its, placed); T = L * I["W"]; A = sum(p.area for p in P); goal = target / 100 * T - A
-    gap = box(0, 0, L, I["W"]).difference(unary_union([p.buffer(.02) for p in P])); new = {}; pl = []; got = 0.0
+    gap = box(0, 0, L, I["W"]).difference(unary_union([p.buffer(CLR) for p in P])); new = {}; pl = []; got = 0.0
     def add(id_, v, pose):
         if id_ not in new: new[id_] = {"size": "S", "id": id_, "vertices": v, "count": 0, "kind": "fill", "angles": [0.0, 180.0]}
         new[id_]["count"] += 1; pl.append((id_, *pose))
-    if kind == "cut":
-        S = cut_shapes(gap, rng)
-        if target < 99:                                             # not only the largest gaps: random subset until the goal
-            rng.shuffle(S)
+    if kind == "none": pass                                         # control: the real marker, its best known layout as reference
+    elif kind == "cut":
+        S = _cuts.get((I['key'], L)) or _cuts.setdefault((I['key'], L), cut_shapes(gap, rng))
         for k, q in enumerate(S):
             if got >= goal: break
             c = q.representative_point(); v = [[round(x - c.x, 3), round(y - c.y, 3)] for x, y in q.exterior.coords[:-1]]; add(f"c_{k}", v, (0.0, c.x, c.y)); got += q.area
     else:
         cat = cat_rect() if kind == "rect" else cat_own(I, (1.0,) if kind == "own1" else (1.0, .85, .7, .55, .4)); comps = [c for c in polys(gap) for c in polys(c.buffer(-MINW / 2 + .5).buffer(MINW / 2 - .5))]
-        rng.shuffle(comps)
-        while comps and got < goal and cat:
-            c = comps.pop(); cc = [s for s in cat if s["area"] <= goal - got + 400]
-            r = pieces_in(c, cc, rng)
-            if r is None: continue
-            s = cc[r[0]]; add(s["id"], s["v"], r[2]); got += s["area"]
-            comps += [q for q in polys(c.difference(r[1].buffer(.02)).buffer(-MINW / 2 + .5).buffer(MINW / 2 - .5)) if q.area > 200]
+        heap = []                                                   # largest filler first over all gaps, so that the number of extra pieces stays low
+        def push(c, lo=0):
+            r = pieces_in(c, cat[lo:], rng)
+            if r: heapq.heappush(heap, (lo + r[0], next(tick), c, r))
+        tick = itertools.count()
+        for c in comps: push(c)
+        while heap and got < goal:
+            k, _, c, r = heapq.heappop(heap)
+            if cat[k]["area"] > goal - got + 400:                   # too large for the rest of the goal: next smaller shape
+                lo = next((i for i in range(k + 1, len(cat)) if cat[i]["area"] <= goal - got + 400), None)
+                if lo is not None: push(c, lo)
+                continue
+            add(cat[k]["id"], cat[k]["v"], r[2]); got += cat[k]["area"]
+            for q in polys(c.difference(r[1].buffer(CLR)).buffer(-MINW / 2 + .5).buffer(MINW / 2 - .5)):
+                if q.area > 200: push(q, k)
     ids = list(new); J = dict(I, items=I["items"] + [new[k] for k in ids], L_known=L, planted=placed + [(len(I["items"]) + ids.index(k), d, x, y) for k, d, x, y in pl])
     Lc, ov, out = check(J, J["planted"]); J["util"] = 100 * tot_area(J) / (Lc * I["W"]); J["L_known"] = Lc; J["planted_check"] = [ov, out]
     J["key"] = f"{I['key']}/{kind}{target}"; J["fill"] = {"n": len(pl), "types": len(ids), "area_share": got / T, "util_base": 100 * A / T, "mean_cm2": got / 100 / max(1, len(pl))}
@@ -224,9 +233,23 @@ def solve(I, seed, T, mode, slack=1.02):
                 t_engine=round(r.trace[-1][0], 1), wall=round(time.time() - t0, 1), placed=[[i, d, round(x, 6), round(y, 6)] for i, d, x, y in pl2])
 
 
+# ---------------------------------------------------------------- structure
+def contacts(I, placed, d=8.0):
+    """multiset of neighbouring large pieces: (type, type, same direction?), within d mm along at least 60 mm of outline"""
+    big = large_types(I); its = items_of(I); P = polish._polys(its, placed); idx = [k for k, p in enumerate(placed) if int(p[0]) in big]; out = {}
+    lab = lambda k: f"{I['items'][int(placed[k][0])]['size']}:{I['items'][int(placed[k][0])]['id']}"
+    for a, b in itertools.combinations(idx, 2):
+        if P[a].distance(P[b]) > d or P[a].buffer(d).intersection(P[b].exterior).length < 60: continue
+        key = (*sorted((lab(a), lab(b))), placed[a][1] == placed[b][1]); out[key] = out.get(key, 0) + 1
+    return out
+
+def similar(a, b):
+    k = set(a) | set(b); u = sum(max(a.get(x, 0), b.get(x, 0)) for x in k); return sum(min(a.get(x, 0), b.get(x, 0)) for x in k) / u if u else 0.0
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("op"); ap.add_argument("files", nargs="+"); ap.add_argument("--names", default="228,9968,V3207-BLUE,232161,Z80252"); ap.add_argument("--k", default="1,1,1,1")
-    ap.add_argument("--spec", default="own:90,own:92,own:95,cut:95,cut:99,rect:92"); ap.add_argument("--seeds", default="0"); ap.add_argument("--T", default="240"); ap.add_argument("--starts", default="fresh")
+    ap.add_argument("--spec", default="none:0,own1:99,own:90,cut:92,cut:95"); ap.add_argument("--seeds", default="0"); ap.add_argument("--T", default="240"); ap.add_argument("--starts", default="fresh")
     ap.add_argument("--only", default=""); ap.add_argument("--procs", type=int, default=4); ap.add_argument("--per-piece", type=float, default=0, help="T = this many seconds per piece instead of --T"); a = ap.parse_args(); F = a.files
     if a.op == "orders": json.dump([real(n, [int(x) for x in a.k.split(",")]) for n in a.names.split(",")], open(F[0], "w"))
     elif a.op == "vary": json.dump([J for n in a.names.split(",") for J in vary(n)], open(F[0], "w"))
