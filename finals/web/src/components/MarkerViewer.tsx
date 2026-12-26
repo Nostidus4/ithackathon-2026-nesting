@@ -297,7 +297,7 @@ export function MarkerViewer(p: ViewerProps) {
       const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)); zoomTo(mx, my, (zoomT.current?.s ?? view.current.s) * f);
     };
     c.addEventListener("wheel", onWheel, { passive: false });
-    return () => { ro.disconnect(); c.removeEventListener("wheel", onWheel); if (raf.current) cancelAnimationFrame(raf.current); cancelAnimationFrame(anim.current); cancelAnimationFrame(inertia.current); };
+    return () => { ro.disconnect(); c.removeEventListener("wheel", onWheel); if (raf.current) { cancelAnimationFrame(raf.current); raf.current = 0; } cancelAnimationFrame(anim.current); cancelAnimationFrame(inertia.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
