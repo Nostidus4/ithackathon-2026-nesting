@@ -264,7 +264,7 @@ class Planner:
         for t in th: t.start()
         for t in th: t.join()
         us = self.usable(); miss = [s for i, s in enumerate(self.S) if not any(n[i] for n in us)]
-        if miss or not math.isfinite(self.lp(list(us), [c.L for c in us.values()])[0]) or self.ilp(us, limit=8.0) is None:
+        if miss or not math.isfinite(self.lp(list(us), [c.L for c in us.values()])[0]) or (self.single_plan(us) is None and self.ilp(us, limit=8.0) is None):   # single-set markers for every size always reach the order
             raise Infeasible(self.why_infeasible(miss))
         return self
 
