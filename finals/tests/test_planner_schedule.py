@@ -80,3 +80,38 @@ def test_short_run_with_fake_engine_still_cuts_every_size_exactly(monkeypatch, c
     p = planner({"S": 5, "M": 4}, budget=6); p.procs = 2; p.run()
     us = p.usable(); y = p.ilp(us)
     assert y and all(sum(n[i] * k for n, k in y.items()) == p.q[i] for i in range(len(p.S)))
+
+
+def test_long_continuation_default_off():
+    assert pl.CFG["lc_from"] == 2.0 and pl.CFG["lc_polish"] == 4.0
+
+
+def test_long_continuation_plan_markers_common_end_no_fresh(monkeypatch):
+    monkeypatch.setitem(pl.CFG, "lc_from", .5); monkeypatch.setitem(pl.CFG, "lc_polish", 3.0)
+    p = planner({"S": 9, "M": 9}, budget=100); seeded(p, .6)
+    ks = list(p.usable()); plan = {ks[i] for i in p.ip(ks, [p.cols[n].L for n in ks])[1]}
+    for _ in range(20):
+        kd, n, fl, warm, T = p.choose()
+        assert kd == "cont" and n in plan and warm["strip_width"] > p.cols[n].L and T == pytest.approx(p.left() - 3.0, abs=.5)
+
+
+def test_long_continuation_spreads_over_markers_and_repeats_when_few(monkeypatch):
+    monkeypatch.setitem(pl.CFG, "lc_from", .5)
+    p = planner({"S": 9, "M": 9}, budget=100); seeded(p, .6, cols=((1, 0), (0, 1)), L=(30., 20.))
+    p.running = {i: (None, (1, 0)) for i in range(3)}                                    # three cores already on the big marker
+    ns = {p.choose()[1] for _ in range(60)}
+    assert ns <= {(1, 0), (0, 1)} and (0, 1) in ns
+    p.running = {}
+    assert {p.choose()[1] for _ in range(30)} <= {(1, 0), (0, 1)}
+
+
+def test_long_continuation_not_when_too_close_to_end(monkeypatch):
+    monkeypatch.setitem(pl.CFG, "lc_from", .5); monkeypatch.setitem(pl.CFG, "lc_polish", 3.0)
+    p = planner({"S": 9, "M": 9}, budget=100); seeded(p, .985)
+    assert p.long_continuation(p.usable(), []) is None
+
+
+def test_fake_engine_run_with_long_continuation(monkeypatch):
+    monkeypatch.setitem(pl.CFG, "lc_from", .4); monkeypatch.setitem(pl.CFG, "lc_polish", 2.0)
+    p = planner({"S": 5, "M": 4}, budget=8); p.procs = 2; p.run()
+    y = p.ilp(p.usable()); assert y and all(sum(n[i] * k for n, k in y.items()) == p.q[i] for i in range(len(p.S)))

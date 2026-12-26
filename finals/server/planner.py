@@ -23,7 +23,7 @@ DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not chang
 
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
 CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "final_from": 2.0, "top": 14,
-       "mi_from": 2.0, "mi_km": 16, "mi_share": .9, "sh": 0.0, "sh_q": .6, "short_len": 0.0, "short_until": .5}
+       "mi_from": 2.0, "mi_km": 16, "mi_share": .9, "sh": 0.0, "sh_q": .6, "short_len": 0.0, "short_until": .5, "lc_from": 2.0, "lc_polish": 4.0}
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
@@ -162,6 +162,9 @@ class Planner:
             if w:
                 n = self.r.choices([a for a, _ in w], [b for _, b in w])[0]; c = us[n]
                 return "cont", n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(n)
+        if f >= CFG["lc_from"] and us:                     # long continuations: one per core, all ending at the same time
+            job = self.long_continuation(us, busy)
+            if job: return job
         if f >= CFG["mi_from"] and us:
             job = self.merge_intensify(us, busy)
             if job: return job
@@ -213,6 +216,17 @@ class Planner:
             self.merged[ab] = self.merged.get(ab, 0) + 1
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
         c = us.get(n) or self.cols[n]; return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
+
+    def long_continuation(self, us, busy):
+        """From lc_from on: no fresh runs. Each free core continues, until a common end (budget minus lc_polish seconds), one of the
+        markers the current integer plan uses. Rank: fabric at stake (layers x length) x expected gain left (falls with the compute the marker
+        has had); a marker already being worked on is discounted, so with fewer markers than cores the biggest one gets several seeds."""
+        ks = list(us); _, sol = self.ip(ks, [us[n].L for n in ks])
+        w = [(ks[i], y * us[ks[i]].L * 60 / (60 + us[ks[i]].seconds) / (1 + busy.count(ks[i]))) for i, y in sol.items()]
+        T = self.left() - CFG["lc_polish"]
+        if not w or T < 2: return None
+        n = self.r.choices([a for a, _ in w], [b for _, b in w])[0]; c = us[n]
+        return "cont", n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
 
     def merge_intensify(self, us, busy):
         """Last phase: only merges whose partners are the markers that carry most of the fabric of the current integer plan
@@ -276,7 +290,7 @@ class Planner:
                 try: kd, n, fl, warm, T = self.choose()
                 except Exception as e: self.last_err = repr(e); raise
                 T = min(T, max(1.0, self.left() - .3))
-                if self.left() - T < 4: T = max(1.0, self.left() - .3)
+                if self.left() - T < (min(4.0, CFG["lc_polish"]) if self.elapsed() >= CFG["lc_from"] * self.budget else 4.0): T = max(1.0, self.left() - .3)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1
                 run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm); self.running[jid] = (run, n)
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
