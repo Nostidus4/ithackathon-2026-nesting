@@ -66,7 +66,7 @@ T0 = time.time(); CMDS = %(cmds)s; ENGINE_HASH = "%(eh)s"; BIN_DS = "%(bin)s"; E
 W = "/kaggle/working"; OUT = W + "/out"; os.makedirs(OUT, exist_ok=True); SRC = "/tmp/src"; os.makedirs(SRC, exist_ok=True)
 def run(c, **kw): return subprocess.run(c, shell=True, **kw)
 for t in glob.glob("/kaggle/input/**/src.tar.gz", recursive=True): tarfile.open(t).extractall(SRC)
-for d in glob.glob("/kaggle/input/*/finals"): shutil.copytree(d, SRC + "/finals", dirs_exist_ok=True)   # Kaggle may unpack archives itself
+for d in glob.glob("/kaggle/input/**/finals", recursive=True): shutil.copytree(d, SRC + "/finals", dirs_exist_ok=True)   # Kaggle may unpack archives itself
 print(subprocess.run("ls /kaggle/input /kaggle/input/*", shell=True, capture_output=True, text=True).stdout)
 F = SRC + "/finals"; os.chdir(F)
 binp = [p for p in glob.glob("/kaggle/input/**/marker", recursive=True) if os.path.isfile(p)]
@@ -76,6 +76,7 @@ else:
     env = dict(os.environ, PATH=os.path.expanduser("~/.cargo/bin") + ":" + os.environ["PATH"])
     r = run("cd engine && cargo build --release 2>&1 | tail -5", env=env)
     shutil.copy(F + "/engine/target/release/marker", OUT + "/marker")
+EXTRA = (glob.glob("/kaggle/input/**/" + EXTRA, recursive=True) or [""])[0] if EXTRA else ""
 os.environ.update(ENGINE_BIN=F + "/engine/target/release/marker", OUT=OUT, EXTRA=EXTRA, PYTHONPATH=F, KR_CPUS=str(os.cpu_count()))
 for p in ("numpy", "scipy", "shapely"):
     try: __import__(p)
