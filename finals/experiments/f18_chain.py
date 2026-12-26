@@ -21,6 +21,7 @@ from server.core import Order, MarkerRun, Item, build_items, to_placements, rot
 from server.polish import _polys, _check, _length, slp
 
 SHARE = 10          # the no-fit polygons of an order are built once; each search is charged 1/SHARE of that time
+EPS = .02           # a contact shallower than this counts as touching (mm)
 SC = 1000.0; MU = 10.0; MARGIN = 5e-4; TOL = .006
 
 
@@ -66,12 +67,13 @@ class Geo:
         s._n[a, b] = g; return g
 
     def edges(s, a, b):
-        """(E, 8): ax ay bx by, previous and next edge directions are not needed; rings oriented with the forbidden side on the left"""
+        """(E, 6): ax ay bx by, concave corner at the start / end; rings oriented with the forbidden side on the left"""
         if (a, b) not in s._e:
             g = shapely.geometry.polygon.orient(s.nfp(a, b), 1.0); out = []
             for r in [g.exterior, *g.interiors]:
                 c = np.asarray(r.coords); c = c[np.r_[True, np.hypot(*(c[1:] - c[:-1]).T) > 1e-9]]
-                c = c if np.allclose(c[0], c[-1]) else np.vstack([c, c[:1]]); out.append(np.hstack([c[:-1], c[1:]]))
+                c = c if np.allclose(c[0], c[-1]) else np.vstack([c, c[:1]]); d = c[1:] - c[:-1]; q = np.roll(d, 1, 0); d /= np.hypot(*d.T)[:, None]; q /= np.hypot(*q.T)[:, None]
+                cc = q[:, 0] * d[:, 1] - q[:, 1] * d[:, 0] < -1e-9; out.append(np.column_stack([c[:-1], c[1:], cc, np.roll(cc, -1)]))
             s._e[a, b] = np.vstack(out)
         return s._e[a, b]
 
@@ -103,14 +105,14 @@ def contacts(lay, thr):
     I, J = np.where(np.triu(m, 1))
     if not len(I): return np.zeros((0, 5))
     Es = [lay.g.edges(lay.K[i], lay.K[j]) for i, j in zip(I, J)]; cnt = np.array([len(e) for e in Es]); E = np.concatenate(Es); rep = np.repeat(np.arange(len(I)), cnt)
-    E = E - np.tile(lay.T[J] - lay.T[I], 2)[rep]; ax, ay, bx, by = E.T                        # edges seen from the relative position r
+    E = E - np.tile(lay.T[J] - lay.T[I], 3)[rep] * (1, 1, 1, 1, 0, 0); ax, ay, bx, by = E[:, :4].T                        # edges seen from the relative position r
     cr = np.where((ay > 0) != (by > 0))[0]; dy = by[cr] - ay[cr]; ins = np.bincount(rep[cr], ax[cr] - ay[cr] * (bx[cr] - ax[cr]) / dy > 0, minlength=len(I)).astype(int) % 2 == 1
     near = (np.minimum(ax, bx) < thr) & (np.maximum(ax, bx) > -thr) & (np.minimum(ay, by) < thr) & (np.maximum(ay, by) > -thr)
     k = np.where(near | ins[rep])[0]                                                          # only edges within reach (all edges of overlapping pairs)
     if not len(k): return np.zeros((0, 5))
-    E = E[k]; rep = rep[k]; a = E[:, :2]; d = E[:, 2:] - a; L2 = (d * d).sum(1); ln = np.sqrt(L2); t = -(a * d).sum(1) / L2; v = -(a + np.clip(t, 0, 1)[:, None] * d); dist = np.hypot(v[:, 0], v[:, 1])
+    E = E[k]; rep = rep[k]; a = E[:, :2]; d = E[:, 2:4] - a; ca = E[:, 4] > 0; cb = E[:, 5] > 0; L2 = (d * d).sum(1); ln = np.sqrt(L2); t = -(a * d).sum(1) / L2; v = -(a + np.clip(t, 0, 1)[:, None] * d); dist = np.hypot(v[:, 0], v[:, 1])
     side = (d[:, 1] * a[:, 0] - d[:, 0] * a[:, 1]) / ln; out = np.stack([d[:, 1], -d[:, 0]], 1) / ln[:, None]     # side > 0: forbidden side of this edge; out: outward normal
-    rows = []; io = ins[rep]; e = np.where(~io & (t > 0) & (t < 1) & (side <= 0) & (dist < thr))[0]                  # outside: minima inside an edge
+    rows = []; e = np.where((side <= EPS) & (dist < thr) & ((t > 0) | ca & (t * ln > -EPS)) & ((t < 1) | cb & ((t - 1) * ln < EPS)))[0]     # minima inside an edge; both edges of a concave corner in touch
     rows.append(np.column_stack([I[rep[e]], J[rep[e]], out[e], -side[e]]))
     order = np.lexsort((dist, rep)); r = rep[order]; first = order[np.r_[True, r[1:] != r[:-1]]]                      # nearest edge of every pair
     f1 = ins[rep[first]]; fo = first[~f1 & (dist[first] < thr) & ((t[first] <= 0) | (t[first] >= 1))]
@@ -324,7 +326,7 @@ def finish(o, pp, P, P0):
 def run_arm(rec, arm, S, seed, **kw):
     o, pp, P = load_layout(rec); t = time.time(); d = {"name": rec["name"], "k": rec["k"], "arm": arm, "S": S, "seed": seed, "L0": rec["L"]}; info = {}
     if arm.startswith("eng"): Q = engine(o, pp, P, rec["L"] + .05, S, 9000 + seed, float(arm[3:] or .4))
-    else: Q, _, info = search(o, pp, P, S, seed, arm, **kw)
+    else: Q, _, info = search(o, pp, P, S, seed, arm[:4], engine_share=.35 if arm.endswith("E") else 0, **kw)          # suffix E: with engine repairs
     d["wall"] = time.time() - t; L, Q = finish(o, pp, Q, P); d.update(L=L, valid=valid(o, pp, Q, rec["n"]), **info); d["P"] = [list(x) for x in Q]; return d
 
 
