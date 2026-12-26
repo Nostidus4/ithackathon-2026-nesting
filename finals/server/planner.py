@@ -22,7 +22,7 @@ DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not chang
 
 
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
-CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004}
+CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "final_from": 2.0, "top": 14}
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
@@ -148,6 +148,12 @@ class Planner:
         if todo and (len(self.cols) + len(busy) < len(self.S) or f < .15):
             n = todo[0]; return "fresh", n, self.rand_flips(n), None, self.job_time(n) * (.6 if sum(n) > 1 else .5)
         us = self.usable(); ns, L, kind = [], [], []
+        if f >= CFG["final_from"] and us:                  # last phase: only compress the markers that carry the fabric
+            ks = list(us); _, sol = self.ip(ks, [us[n].L for n in ks])
+            w = [(ks[i], y * us[ks[i]].L / (1 + 2 * busy.count(ks[i]))) for i, y in sol.items()]
+            if w:
+                n = self.r.choices([a for a, _ in w], [b for _, b in w])[0]; c = us[n]
+                return "cont", n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(n)
         for n, c in us.items(): ns.append(n); L.append(c.L); kind.append(("have", None))
         if f < CFG["merge_end"]:
             spp = self.job_time((1,) + (0,) * (len(self.S) - 1)) / self.pc[0]
@@ -157,7 +163,7 @@ class Planner:
                     c = self.cols.get(n)
                     pen = CFG["rep"] * (c.runs if c else 0) + .02 * busy.count(n)
                     ns.append(n); L.append(self.A @ n / (self.o.W * (v - pen))); kind.append(("fresh", None))
-            top = sorted(us, key=lambda n: -self.util(n, us[n].L) - .002 * (sum(n) > 1))[:14]
+            top = sorted(us, key=lambda n: -self.util(n, us[n].L) - .002 * (sum(n) > 1))[:int(CFG["top"])]
             act = self.lp(list(us), [c.L for c in us.values()])[1] if us else {}
             pool = list(dict.fromkeys([list(us)[i] for i in act] + top))
             if f > CFG["merge_from"]:
