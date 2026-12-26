@@ -64,7 +64,8 @@ def pair_list(o, p, n):
     return _PAIRS[k]
 
 
-SHARES = (.6, .6, .6, .6, .6, .3, .3, 0)
+CORES = int(os.environ.get("REFINE_CORES") or os.cpu_count() or 8)
+SHARES = (.6, .6, .6, .6, .6, .3, .3, 0) if CORES >= 8 else (.6, .6, .3, 0)
 
 
 def fresh(o, p, n, f, seconds, seed, use_pairs=True):
@@ -74,7 +75,7 @@ def fresh(o, p, n, f, seconds, seed, use_pairs=True):
     it = p.items(n, f); PR = pair_list(o, p, n) if use_pairs and not f else []; t1 = .6 * seconds
 
     def one(i):
-        sh = SHARES[i] if PR else 0; sd = 1000 * seed + i
+        sh = SHARES[i % len(SHARES)] if PR else 0; sd = 1000 * seed + i
         if not sh: return MarkerRun(o, it, t1, sd, 1, .4).run()
         its, back, m = PA.cluster(o, it, PR, random.Random(sd), sh, 0.)
         if not m: return MarkerRun(o, it, t1, sd, 1, .4).run()
@@ -83,8 +84,9 @@ def fresh(o, p, n, f, seconds, seed, use_pairs=True):
         k = Column(n); k.L = r[0]; k.placed = PA.open_up(r[1], back); k.flips = f
         z = MarkerRun(o, it, .5 * t1, sd, 1, .2, {"strip_width": r[0] + .3, "items": p.shifted(k)}).run()
         return z if z and z[0] <= r[0] else (r[0], k.placed)
-    with ThreadPoolExecutor(8) as x: R = sorted((r for r in x.map(one, range(8)) if r), key=lambda r: r[0])
-    with ThreadPoolExecutor(2) as x: R = [r for r in x.map(lambda t: MarkerRun(o, it, .4 * seconds, 1000 * seed + 50 + t[0], 4, .2, _warm(p, n, f, t[1][1], t[1][0])).run() or t[1], enumerate(R[:2]))]
+    with ThreadPoolExecutor(CORES) as x: R = sorted((r for r in x.map(one, range(CORES)) if r), key=lambda r: r[0])
+    K = max(1, CORES // 4)
+    with ThreadPoolExecutor(K) as x: R = [r for r in x.map(lambda t: MarkerRun(o, it, .4 * seconds, 1000 * seed + 50 + t[0], 4, .2, _warm(p, n, f, t[1][1], t[1][0])).run() or t[1], enumerate(R[:K]))]
     return min((slp(it, r[1], o.W, 15)[1::-1] for r in R), key=lambda q: q[0], default=None)
 
 
