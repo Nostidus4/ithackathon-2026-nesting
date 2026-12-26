@@ -18,7 +18,7 @@ def share(planner, wanted: float) -> float:
 
 def run(planner, seconds: float) -> int:
     """Compress the markers of the current best plan until `seconds` have passed. Returns how many became shorter."""
-    layers = planner.ilp(planner.usable())
+    t0 = time.time(); layers = planner.ilp(planner.usable()); planner.prof["end_ilp"] = time.time() - t0
     if not layers or planner.stop_flag: return 0
     end = time.time() + seconds; lanes = max(1, planner.procs // WORKERS); done = set(); better = []
     weight = {n: (planner.cols[n].L * v) ** .7 for n, v in layers.items()}
@@ -32,8 +32,9 @@ def run(planner, seconds: float) -> int:
             job = MarkerRun(planner.o, planner.items(n, c.flips), T, key * 7919 % 100003, WORKERS, .2, {"strip_width": c.L + .05, "items": planner.shifted(c)})
             flips = c.flips; planner.running[key] = (job, n)
         kill = threading.Timer(max(.5, min(T + 2, end - time.time())), job.stop); kill.start()
+        t1 = time.time()
         try: found = job.run()
-        finally: kill.cancel()
+        finally: kill.cancel(); planner.tick("end_job", t1)
         shorter = bool(found) and planner.accept(n, flips, found[1])
         with planner.lock: planner.running.pop(key, None); done.add(n); planner.cols[n].seconds += T * WORKERS
         if shorter: better.append(n); planner.improved("end", n)

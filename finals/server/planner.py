@@ -192,10 +192,13 @@ class Planner:
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None
+        self.prof: dict[str, float] = {}          # where the wall time goes (seconds, summed over workers): see tick()
         self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
+    def tick(self, key, t0):
+        with self.lock: self.prof[key] = self.prof.get(key, 0.0) + time.time() - t0
     def left(self): return self.budget - self.elapsed()
     def util(self, n, L): return float(self.A @ n) / (L * self.o.W)
     def items(self, n, flips): return build_items(self.o, dict(zip(self.S, n)), self.mode, dict(zip(self.S, flips)) if flips else None, self.prot)
@@ -381,8 +384,10 @@ class Planner:
     # ---- main loop
     def worker(self):
         while True:
+            t_in = time.time()
             with self.lock:
-                if self.stop_flag or self.left() < 1: return
+                self.prof["lock_wait"] = self.prof.get("lock_wait", 0.0) + time.time() - t_in; t_in = time.time()
+                if self.stop_flag or self.left() < 1: self.prof["worker_exit"] = self.prof.get("worker_exit", 0.0) + self.elapsed(); return
                 try: kd, n, fl, warm, T = self.choose()
                 except Exception as e:                       # a failed choice must not kill the worker: repeat the least tried mix instead
                     self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
@@ -392,12 +397,13 @@ class Planner:
                 bw = kd == "fresh" and self.mode == "per_set" and CFG["ps_borrow"] > 0 and self.r.random() < CFG["ps_borrow"]
                 if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
-                self.running[jid] = (run, n)
-            kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
+                self.running[jid] = (run, n); self.prof["choose"] = self.prof.get("choose", 0.0) + time.time() - t_in
+            t_job = time.time(); kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
             try: res = run.run()
             finally: kill.cancel()
+            self.tick("job_" + kd, t_job); self.prof["job_" + kd + "_planned"] = self.prof.get("job_" + kd + "_planned", 0.0) + T
             if bw: fl = run.flips                            # the split was chosen from the free layout
-            ok = bool(res) and self.accept(n, fl, res[1])
+            t_acc = time.time(); ok = bool(res) and self.accept(n, fl, res[1]); self.tick("accept", t_acc)
             if not res and run.err and not run.stopped: self.diagnose(n)
             with self.lock:
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
@@ -405,7 +411,7 @@ class Planner:
                 if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))
                 elif kd == "fresh": self.last_err = run.err or "no layout"
                 if bw and not res: self.stats["borrow_failed"] = self.stats.get("borrow_failed", 0) + 1
-            if ok: self.improved(kd, n)
+            if ok: t_imp = time.time(); self.improved(kd, n); self.tick("improved", t_imp)
 
     def fit_time(self, n, T):
         """Seconds for the next job. The last job takes all the time that is left, but not while another size has no marker at all."""
@@ -475,12 +481,14 @@ class Planner:
         self.precheck(); self.t0 = time.time(); th = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.procs)]
         for t in th: t.start()
         for t in th: t.join()
+        self.prof["search_s"] = self.elapsed(); self.prof["search_workers"] = self.procs
         if self.fatal: raise self.fatal
-        self.budget = total; self.shorten_missing()
+        self.budget = total; t1 = time.time(); self.shorten_missing()
         us = self.usable(); miss = [s for i, s in enumerate(self.S) if not any(n[i] for n in us)]
         if miss or not math.isfinite(self.lp(list(us), [c.L for c in us.values()])[0]) or (self.single_plan(us) is None and self.ilp(us, limit=8.0) is None):   # single-set markers for every size always reach the order
             raise Infeasible(self.why_infeasible(miss))
-        if end: self.ending = True; endgame.run(self, self.left())
+        self.prof["between"] = time.time() - t1
+        if end: self.ending = True; t1 = time.time(); endgame.run(self, self.left()); self.prof["endgame_s"] = time.time() - t1
         return self
 
     def why_infeasible(self, miss):
