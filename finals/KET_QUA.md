@@ -4,8 +4,8 @@ Cập nhật: 27/12/2026, 00:10. Chi tiết từng thực nghiệm nằm trong i
 
 ## 1. Tóm tắt
 
-- **Gộp 11 đơn theo công thức mục 7 của đề: 89,67%, trung bình cộng 90,18%** (bản tốt nhất của từng đơn). Lúc 15:25 là 88,45%.
-- **Đơn cao nhất: dev3, 95,15%.** Có 6 đơn trên 90%; PPJ (89,55) đã sát 90.
+- **Gộp 11 đơn theo công thức mục 7 của đề: 89,77%, trung bình cộng 90,27%** (bản tốt nhất của từng đơn). Lúc 15:25 là 88,45%.
+- **Đơn cao nhất: dev3, 95,15%.** Có 6 đơn trên 90%. Giải thích thuật toán chi tiết: `docs/GIAI_THICH_THUAT_TOAN.pdf`.
 - **Bấm một lần, 10 phút:** trung bình 88,74%, gộp 88,68% trên 10 đơn nhiều cỡ (Modal 8 luồng, seed 7, mỗi đơn 1 lượt, đều dưới 600 giây, 10/10 hợp lệ). Đây là con số gần nhất với một đơn mới; bảng kỷ lục là kết quả tìm nhiều giờ cho đúng các đơn này.
 - **Cách đạt kỷ lục mới:** gom sơ đồ của nhiều lần chạy, đúc thêm sơ đồ nhỏ, ghép tiếp, rồi dồn 4 nhân nén từng sơ đồ được chọn. Mất khoảng 26 phút mỗi đơn 4 cỡ trên 8 nhân (tính từ thời gian đặt cho từng bước); dev3 chỉ có 1 cỡ, đo thật 19 phút 25 giây trên Mac. Chưa so với cách cũ chạy cùng ngần ấy thời gian, nên chưa biết bao nhiêu phần tăng là nhờ chạy lâu hơn.
 
@@ -25,18 +25,18 @@ Xoay tự do, không giới hạn. Sơ đồ của cả 11 đơn lưu ở `resul
 | Đơn | Lúc 15:25 | Tốt nhất | Tăng | Mỗi bộ một chiều (`per_set`) |
 |---|---|---|---|---|
 | dev3-105-pcs | 94,98 | **95,15** | +0,17 | chưa có |
-| Z80252 | 90,94 | **92,05** | +1,11 | 91,08 |
-| IN51 | 90,26 | **91,44** | +1,18 | 90,39 |
-| 282626 | 90,93 | **91,54** | +0,61 | 90,57 |
-| 44720 | 90,38 | **91,61** | +1,23 | 90,39 |
-| 54304 | 88,60 | **90,30** | +1,70 | 88,78 |
-| PPJ-QJM-002-100CT | 88,92 | **89,55** | +0,63 | 88,51 |
-| 232161 | 87,51 | **89,17** | +1,66 | 87,55 |
-| 228 | 86,67 | **87,22** | +0,55 | 85,31 |
-| V3207-BLUE | 85,42 | **87,61** | +2,19 | 85,08 |
-| 9968 | 84,99 | **86,27** | +1,28 | 84,69 |
-| **Gộp 11 đơn** | **88,45** | **89,67** | **+1,22** | 88,17 (10 đơn, không có dev3) |
-| **Trung bình 11 đơn** | | **90,18** | | 88,23 (10 đơn) |
+| Z80252 | 90,94 | **92,08** | +1,14 | 91,08 |
+| IN51 | 90,26 | **91,47** | +1,21 | 90,39 |
+| 282626 | 90,93 | **91,60** | +0,67 | 90,57 |
+| 44720 | 90,38 | **91,71** | +1,33 | 90,39 |
+| 54304 | 88,60 | **90,44** | +1,84 | 88,78 |
+| PPJ-QJM-002-100CT | 88,92 | **89,58** | +0,66 | 88,51 |
+| 232161 | 87,51 | **89,26** | +1,75 | 87,55 |
+| 228 | 86,67 | **87,63** | +0,96 | 85,31 |
+| V3207-BLUE | 85,42 | **87,81** | +2,39 | 85,08 |
+| 9968 | 84,99 | **86,28** | +1,29 | 84,69 |
+| **Gộp 11 đơn** | **88,45** | **89,77** | **+1,32** | 88,17 (10 đơn, không có dev3) |
+| **Trung bình 11 đơn** | | **90,27** | | 88,23 (10 đơn) |
 
 Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đồ nhỏ +0,14; ghép tiếp khoảng +0,2; chặng cuối dồn 4 nhân khoảng +0,5; rút ngắn cuối khoảng +0,1 điểm.
 
