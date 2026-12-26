@@ -31,7 +31,8 @@ def test_chosen_markers_are_compressed_with_several_threads_inside_the_budget(mo
     seen = spy(monkeypatch); p = planner(monkeypatch); t = time.time(); p.run()
     assert p.ending and p.budget == 6 and time.time() - t < 7.5
     chosen = p.ilp(p.usable()); assert len(seen) == p.stats["end"] >= len(chosen) and all(w == endgame.WORKERS and warm for w, _, warm, _ in seen)
-    assert min(s[3] for s in seen) - p.t0 > .5 * 6 and sum(n * v for (n, *_), v in chosen.items()) == 20 and not p.running
+    # the search has .62 of the 6 s and its workers stop when less than 1 s is left
+    assert min(s[3] for s in seen) - p.t0 > .62 * 6 - 1 and sum(n * v for (n, *_), v in chosen.items()) == 20 and not p.running
 
 
 @pytest.mark.parametrize("kw", [dict(end_share=0), dict(procs=2)])
