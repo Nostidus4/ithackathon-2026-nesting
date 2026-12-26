@@ -161,6 +161,8 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
   useEffect(() => { const h = (e: KeyboardEvent) => kb.current(e); window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
 
   const removedGroups = useMemo(() => { const m = new Map<number, Item[]>(); for (const r of cur.removed) { const g = m.get(r.p.set_id) ?? []; g.push(r); m.set(r.p.set_id, g); } return [...m.entries()]; }, [cur.removed]);
+  const vanished = useMemo(() => { const present = new Set(items.map((x) => x.p.set_id)); return removedGroups.filter(([sid]) => !present.has(sid)).map(([sid, g]) => ({ sid, size: g[0].p.size, uids: g.map((x) => x.uid) })); }, [removedGroups, items]);
+  const blockReason = vanished.length ? `Bộ ${vanished.map((v) => `${v.sid} (cỡ ${v.size})`).join(", ")} đã bị xóa hết chi tiết, đơn hàng sẽ thiếu bộ. Hãy thêm lại.` : null;
   const one = selItems.length === 1 ? selItems[0] : null;
   const rs = renest.state;
 
@@ -172,7 +174,7 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
         {dirty && <Badge kind="warn">Có thay đổi chưa lưu</Badge>}
         <div className="ml-auto flex gap-2">
           <button className="btn" onClick={cancel}><X size={14} />Đóng không lưu</button>
-          <button className="btn btn-primary" onClick={save} disabled={!dirty} data-testid="save-edit"><Check size={14} />Lưu và kiểm tra lại</button>
+          <button className="btn btn-primary" onClick={save} disabled={!dirty || !!blockReason} title={blockReason ?? undefined} data-testid="save-edit"><Check size={14} />Lưu và kiểm tra lại</button>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white px-4 py-1.5">
@@ -192,9 +194,15 @@ export function EditorModal({ plan, markerIdx, onClose }: { plan: Plan; markerId
         <button className={clsx("btn btn-sm", labels && "btn-on")} onClick={() => setLabels(!labels)}>Nhãn</button>
         <div className="ml-auto flex gap-1.5">
           <button className="btn btn-sm" onClick={revert} data-testid="revert">Về kết quả thuật toán</button>
-          <button className="btn btn-sm btn-primary" onClick={doRenest} disabled={renest.busy} data-testid="renest">{renest.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}Tự giác lại phần còn lại</button>
+          <button className="btn btn-sm btn-primary" onClick={doRenest} disabled={renest.busy || !!blockReason} title={blockReason ?? undefined} data-testid="renest">{renest.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}Tự giác lại phần còn lại</button>
         </div>
       </div>
+      {vanished.length > 0 && (
+        <div className="border-b border-bad/40 bg-bad-soft px-4 py-1.5 text-[13px] text-bad" role="alert" data-testid="vanished-banner">
+          <div className="flex flex-wrap items-center gap-2 font-semibold"><AlertTriangle size={14} />{blockReason}
+            {vanished.map((v) => <button key={v.sid} className="btn btn-sm !border-bad/50 !text-bad" onClick={() => restore(v.uids)}><Plus size={12} />Thêm lại bộ {v.sid}</button>)}</div>
+          <div className="mt-0.5 font-normal">Không lưu và không giác lại được cho đến khi đủ bộ, vì số bộ từng cỡ phải đúng đơn hàng.</div>
+        </div>)}
       {missing.length > 0 && (
         <div className="border-b border-bad/40 bg-bad-soft px-4 py-1.5 text-[13px] text-bad" role="alert">
           <div className="flex items-center gap-1.5 font-semibold" data-testid="missing-banner"><AlertTriangle size={14} />Bộ còn thiếu chi tiết: {missing.length} bộ chưa đủ. Bấm "Thêm lại" ở danh sách bên phải, hoặc bấm "Tự giác lại phần còn lại" để phần mềm tự đặt chi tiết thiếu.</div>
