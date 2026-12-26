@@ -107,7 +107,7 @@ function Storage({ me, onWiped }: { me: Me | null; onWiped: () => void }) {
 }
 
 function OrderView({ id, back, compare, onClose }: { id: number; back: () => void; compare: () => void; onClose: () => void }) {
-  const { loadInput, patchSettings, planJob } = useApp(); const toast = useToast();
+  const { loadInput, patchSettings, planJob, ratioJob } = useApp(); const toast = useToast();
   const [o, setO] = useState<OrderDetail | null>(null); const [err, setErr] = useState<string | null>(null); const [opening, setOpening] = useState<string | null>(null);
   const load = useCallback(() => { setErr(null); dbApi.order(id).then(setO).catch((e) => setErr((e as Error).message)); }, [id]);
   useEffect(load, [load]);
@@ -119,7 +119,10 @@ function OrderView({ id, back, compare, onClose }: { id: number; back: () => voi
       loadInput(inp, o.name);
       const L = j.settings.limits; const lim = (v: number | null) => (v == null ? { auto: true, value: "" } : { auto: false, value: String(v) });
       patchSettings({ mode: j.settings.mode as Settings["mode"], timeBudget: j.settings.time_budget_s / 60, limits: { max_layers: lim(L.max_layers), max_sets: lim(L.max_sets), max_length: lim(L.max_length) } } as Partial<Settings>);
-      window.setTimeout(() => { planJob.load(st); toast(`Đang xem kết quả đã lưu lúc ${fmtDate(j.created_at)}. Bấm Tính kế hoạch để tính lại từ đầu.`, "info"); }, 60);
+      window.setTimeout(() => {
+        if (j.kind === "plan") planJob.load(st); else { ratioJob.load(st); window.dispatchEvent(new CustomEvent("app:tab", { detail: "ratio" })); }
+        toast(`Đang xem kết quả đã lưu lúc ${fmtDate(j.created_at)}. Bấm ${j.kind === "plan" ? "Tính kế hoạch" : "Giác sơ đồ"} để tính lại từ đầu.`, "info");
+      }, 60);
       onClose();
     } catch (e) { toast((e as Error).message, "bad"); } finally { setOpening(null); }
   };
@@ -144,7 +147,7 @@ function OrderView({ id, back, compare, onClose }: { id: number; back: () => voi
               <div className="mt-0.5 text-muted">Tính lúc <b className="text-fg">{fmtDate(j.created_at)}</b> · {KIND_VN[j.kind] ?? j.kind} · {MODE_VN[j.settings.mode] ?? j.settings.mode}</div>
               <div className="num mt-0.5 text-muted">{j.efficiency != null ? <>Hiệu suất {fmt(j.efficiency)}%{j.total_fabric_m != null && <> · {fmt(j.total_fabric_m)} m vải</>}{j.n_markers != null && <> · {j.n_markers} sơ đồ</>}</> : "Chưa có kết quả"} · {Math.round(j.elapsed_s)} giây</div>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {j.kind === "plan" && j.status === "done" && <Button size="sm" variant="primary" icon={<FolderOpen size={13} />} loading={opening === j.job_id} onClick={() => void reopen(j)} data-testid="reopen-job">Mở kết quả này</Button>}
+                {(j.kind === "plan" || j.kind === "marker") && j.status === "done" && <Button size="sm" variant="primary" icon={<FolderOpen size={13} />} loading={opening === j.job_id} onClick={() => void reopen(j)} data-testid="reopen-job">Mở kết quả này</Button>}
                 {j.status !== "running" && j.status !== "queued" && <Button size="sm" variant="ghost" className="!text-bad" icon={<Trash2 size={13} />} onClick={() => del.schedule(j.job_id, j.name)} aria-label={"Xóa lượt " + j.name}>Xóa</Button>}
               </div>
             </li>))}

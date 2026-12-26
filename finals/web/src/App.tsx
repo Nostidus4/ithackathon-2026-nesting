@@ -21,6 +21,10 @@ function Shell() {
   useEffect(() => { setSeen((s) => (s.has(tab) ? s : new Set(s).add(tab))); }, [tab]);
   // warm the likely next chunks while idle: the plan screen first, then the rest
   useEffect(() => { prefetchIdle("plan", "assistant", "ratio", "check", "report", "present", "editor"); }, []);
+  useEffect(() => {   // other parts (history drawer) ask for a tab, for example after reopening a stored ratio run
+    const h = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (TABS.some((x) => x.id === t)) go(t as (typeof TABS)[number]["id"]); };
+    window.addEventListener("app:tab", h); return () => window.removeEventListener("app:tab", h);
+  });
   const scroll = useRef<Record<string, number>>({}); const order = useRef<string[]>(TABS.map((t) => t.id));
   // switching tabs keeps each tab's scroll position; a new/other order starts at the top
   const go = (next: (typeof TABS)[number]["id"]) => {

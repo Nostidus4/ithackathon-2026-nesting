@@ -106,7 +106,7 @@ button { font-family: inherit; }
 .disc-inner { min-height: 0; overflow: hidden; opacity: 0; transition: opacity var(--dur) var(--ease-out); }
 .disc[data-open=true] > .disc-body > .disc-inner { opacity: 1; }
 .disc-chev { transition: transform var(--dur) var(--ease-out); }
-.disc[data-open=true] .disc-chev { transform: rotate(90deg); }
+.disc[data-open=true] > button > .disc-chev { transform: rotate(90deg); }
 
 .field-wrap { display: flex; flex-direction: column; gap: 4px; }
 .field-box { display: flex; align-items: center; border: 1px solid var(--line-strong); border-radius: var(--r-2); background: var(--surface); transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
