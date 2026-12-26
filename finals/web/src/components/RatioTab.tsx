@@ -1,5 +1,7 @@
+import { numOrNull, parseNum } from "../numParse";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Play, Square, Wand2, Trash2, Minus, Plus } from "lucide-react";
+import { LOST_TEXT } from "../jobs";
 import clsx from "clsx";
 import { useApp } from "../store";
 import { sizesOf } from "../geometry";
@@ -30,9 +32,9 @@ export function RatioTab() {
     const h = (e: Event) => { const d = (e as CustomEvent<Record<string, number>>).detail || {}; setVals(Object.fromEntries(sizes.map((s) => [s, String(d[s] ?? 0)]))); setAuto(false); };
     window.addEventListener("assistant:sets", h); return () => window.removeEventListener("assistant:sets", h);
   }, [sizes]);
-  const nums = sizes.map((s) => { const t = (vals[s] ?? "").trim(); const n = t === "" ? 0 : Number(t); return { s, n, bad: t !== "" && (!Number.isInteger(n) || n < 0) }; });
+  const nums = sizes.map((s) => { const t = (vals[s] ?? "").trim(); const r = t === "" ? { value: 0 } : parseNum(t, { integer: true, min: 0, max: 1000 }); const n = "value" in r ? r.value : 0; return { s, n, bad: !("value" in r) }; });
   const total = sum(nums.map((x) => x.n)); const anyBad = nums.some((x) => x.bad);
-  const maxSets = !settings.limits.max_sets.auto ? Number(settings.limits.max_sets.value) : null;
+  const maxSets = !settings.limits.max_sets.auto ? numOrNull(settings.limits.max_sets.value) : null;
   const err = !input ? "Hãy nạp dữ liệu đầu vào trong bảng điều khiển." : Object.keys(limitErrors).length ? "Giá trị giới hạn chưa hợp lệ." : !auto && anyBad ? "Số bộ phải là số nguyên không âm." : !auto && total < 1 ? "Nhập ít nhất 1 bộ cho một cỡ." : !auto && maxSets && total > maxSets ? `Tổng ${total} bộ vượt giới hạn ${maxSets} bộ trên một sơ đồ.` : null;
   const run = () => {
     const c = auto ? null : Object.fromEntries(nums.map((x) => [x.s, x.n])); const r = buildRequest("marker", { counts: c, time_budget_s: 30 });
@@ -87,6 +89,7 @@ export function RatioTab() {
           {err && <span className="text-[13px] text-muted">{err}</span>}
         </div>
       </div>
+      {ratioJob.reconnecting && <div className="rounded border border-warn/50 bg-warn-soft p-2 text-[13px] text-warn" role="status">{LOST_TEXT}...</div>}
       {ratioJob.error && <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert">{ratioJob.error}</div>}
       {st && (st.status === "error" || st.status === "infeasible") && <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert"><b>Không giác được: </b>{st.error}</div>}
       {ratioJob.busy && (

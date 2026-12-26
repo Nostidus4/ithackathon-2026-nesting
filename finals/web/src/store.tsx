@@ -1,3 +1,4 @@
+import { parseNum } from "./numParse";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Input, JobKind, JobRequest, Limits, Plan, PieceRot, Placement, Settings, SizeName, Validation, Mode } from "./types";
 import { useJob, type JobHandle } from "./jobs";
@@ -65,10 +66,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const errs: Partial<Record<keyof Limits, string>> = {}; const out: Limits = { max_layers: null, max_sets: null, max_length: null };
     (["max_layers", "max_sets", "max_length"] as const).forEach((k) => {
       const l = settings.limits[k]; if (l.auto) return;
-      const v = Number(l.value.replace(",", "."));
-      if (l.value.trim() === "" || !isFinite(v) || v <= 0) errs[k] = "Nhập số dương hoặc chọn Tự đề xuất";
-      else if (k !== "max_length" && !Number.isInteger(v)) errs[k] = "Phải là số nguyên";
-      else out[k] = v;
+      const r = parseNum(l.value, { integer: k !== "max_length", min: 1e-9, max: LIMIT_MAX[k] });
+      if (r.empty) errs[k] = "Nhập một số dương hoặc chọn Đề xuất";
+      else if ("error" in r) errs[k] = r.error === "Phải từ 1e-9 trở lên." ? "Phải là số lớn hơn 0." : r.error;
+      else out[k] = r.value;
     });
     return { errs, out };
   }, [settings.limits]);
@@ -107,3 +108,5 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return <C.Provider value={v}>{children}</C.Provider>;
 }
 export type { Mode };
+/** Same bounds as server/schemas.py LimitsIn. */
+export const LIMIT_MAX = { max_layers: 10_000, max_sets: 1_000, max_length: 1_000_000 } as const;

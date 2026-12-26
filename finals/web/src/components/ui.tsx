@@ -98,14 +98,17 @@ export function Disclosure({ title, summary, open, defaultOpen = false, onToggle
 }
 
 /* ---------- Field ---------- */
-export function Field({ label, unit, error, hint, id, className, ...r }: InputHTMLAttributes<HTMLInputElement> & { label?: ReactNode; unit?: string; error?: string | null; hint?: ReactNode }) {
+export function Field({ label, unit, error, hint, id, className, reserve, ...r }: InputHTMLAttributes<HTMLInputElement> & { label?: ReactNode; unit?: string; error?: string | null; hint?: ReactNode; reserve?: boolean }) {
   const auto = useId(); const fid = id ?? auto;
   return (
     <div className={clsx("field-wrap", className)}>
       {label && <label htmlFor={fid} className="text-[12.5px] font-medium text-muted">{label}</label>}
       <div className="field-box" data-invalid={!!error}><input id={fid} aria-invalid={!!error} aria-describedby={fid + "-m"} {...r} />{unit && <span className="field-unit">{unit}</span>}</div>
-      <div className="field-err" data-show={!!error} id={fid + "-m"} role={error ? "alert" : undefined}><span>{error}</span></div>
-      {hint && !error && <div className="text-[12px] text-muted">{hint}</div>}
+      {/* with `reserve` one line is always there: an error or a hint shows in it without moving the column */}
+      {reserve
+        ? <div className={clsx("min-h-[18px] text-[12.5px]", error ? "text-bad" : "text-muted")} id={fid + "-m"} role={error ? "alert" : undefined}>{error || hint}</div>
+        : <><div className="field-err" data-show={!!error} id={fid + "-m"} role={error ? "alert" : undefined}><span>{error}</span></div>
+          {hint && !error && <div className="text-[12px] text-muted">{hint}</div>}</>}
     </div>
   );
 }
@@ -141,9 +144,10 @@ export function EmptyState({ icon, title, children, action, className }: { icon?
 /* ---------- Dialog / Drawer (focus trap, Esc, scroll lock, focus returns) ---------- */
 const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
 export function Dialog({ title, onClose, children, wide, footer, drawer }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode; drawer?: boolean }) {
-  const box = useRef<HTMLDivElement>(null); const prev = useRef<Element | null>(null); const close = useRef(onClose); close.current = onClose; const tid = useId();
+  const box = useRef<HTMLDivElement>(null); const [opener] = useState(() => document.activeElement);   // read while rendering: an autoFocus field inside the dialog takes focus before any effect runs
+  const prev = useRef<Element | null>(opener); const close = useRef(onClose); close.current = onClose; const tid = useId();
   useEffect(() => {
-    prev.current = document.activeElement; const el = box.current!; const first = el.querySelector<HTMLElement>("[data-autofocus]") ?? el.querySelector<HTMLElement>(FOCUSABLE); (first ?? el).focus();
+    const el = box.current!; if (!el.contains(document.activeElement)) { const first = el.querySelector<HTMLElement>("[data-autofocus]") ?? el.querySelector<HTMLElement>(FOCUSABLE); (first ?? el).focus(); }
     const old = document.body.style.overflow; document.body.style.overflow = "hidden";
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.stopPropagation(); close.current(); return; }
@@ -151,7 +155,7 @@ export function Dialog({ title, onClose, children, wide, footer, drawer }: { tit
       const a = f[0], z = f[f.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === el)) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
     };
     window.addEventListener("keydown", key, true);
-    return () => { window.removeEventListener("keydown", key, true); document.body.style.overflow = old; (prev.current as HTMLElement | null)?.focus?.(); };
+    return () => { window.removeEventListener("keydown", key, true); document.body.style.overflow = old; const o = prev.current as HTMLElement | null; if (o && o.isConnected) o.focus?.(); else (document.querySelector("[data-testid=history-btn],header button") as HTMLElement | null)?.focus?.(); };
   }, []);
   return createPortal(
     <div className={clsx("no-print dlg-back", drawer && "dlg-drawer-wrap")} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
