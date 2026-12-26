@@ -33,10 +33,10 @@ export interface Plan {
   suggested_source: { max_layers: LimitSource; max_sets: LimitSource; max_length: LimitSource };
   validation: Validation;
 }
-export type JobKind = "plan" | "marker" | "renest";
+export type JobKind = "plan" | "marker" | "renest" | "table_curve";
 export interface JobRequest {
   kind: JobKind; input: Input; name: string; mode: Mode; piece_rot?: PieceRot[]; limits: Limits;
-  time_budget_s: number; counts?: Record<SizeName, number> | null; placements?: Placement[]; locked?: number[];
+  time_budget_s: number; from_job_id?: string; lengths?: number[]; counts?: Record<SizeName, number> | null; placements?: Placement[]; locked?: number[];
 }
 export interface Mix { counts: Record<SizeName, number>; sets: number; length_mm: number; efficiency: number; mm_per_set: number; chosen: boolean }
 export interface JobState {
@@ -44,6 +44,7 @@ export interface JobState {
   error?: string; phase: string; progress: number; elapsed_s: number;
   log: { t: number; msg: string }[]; trace: { t: number; efficiency: number }[]; plans: Plan[];
   ahead?: number; mixes?: Mix[] | null;
+  curve?: import("./components/TableAdvisor").TableCurve | null;
   preview?: { counts: Record<SizeName, number>; length_mm: number; efficiency: number; placements: Placement[] } | null;
 }
 export interface ResultFile {

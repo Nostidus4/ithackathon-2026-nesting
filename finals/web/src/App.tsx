@@ -43,14 +43,15 @@ function Shell() {
           <nav className="flex self-stretch"><Tabs value={tab} onChange={go} onHover={(t) => prefetch(t as "ratio" | "check" | "plan")} label="Chức năng" className="items-center gap-1.5" tabs={TABS.map((t) => ({ id: t.id, label: t.label, testid: "tab-" + t.id }))} /></nav>
           <div className="ml-auto flex items-center gap-2"><StylePicker /><HistoryButton /><TeamButton /><AiNoteButton open={ai} setOpen={setAi} /></div>
         </header>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-visible">
-          {!landing && <aside className={clsx("scroll-thin w-full shrink-0 border-b border-line bg-white lg:w-[340px] lg:overflow-y-auto lg:border-b-0 lg:border-r xl:w-[360px]", tab === "check" && "hidden")}>
-            <Lazy fallback={<div className="h-[49px] border-b border-line" />}><Assistant /></Lazy>
-            <Sidebar showRun={tab === "plan"} />
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto min-[900px]:flex-row min-[900px]:overflow-visible">
+          {!landing && <aside className={clsx("scroll-thin w-full shrink-0 border-b border-line bg-white min-[900px]:w-[340px] min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r xl:w-[360px]", tab === "check" && "hidden")}>
+            <Sidebar showRun={tab === "plan"} assistant={input
+              ? <Lazy fallback={<div className="h-[49px] border-b border-line" />}><Assistant /></Lazy>
+              : <div className="flex h-[49px] items-center gap-2 border-b border-line px-4 text-[13px] text-muted"><span className="font-semibold text-fg">Trợ lý</span><span>Chọn đơn hàng để dùng</span></div>} />
           </aside>}
-          <main ref={main} className="nep-main scroll-thin min-w-0 flex-1 p-4 lg:overflow-y-auto">
+          <main ref={main} className="nep-main scroll-thin min-w-0 flex-1 p-4 min-[900px]:overflow-y-auto">
             <div className={tab === "plan" ? "" : "hidden"}>{input ? <Lazy><PlanTab /></Lazy> : <InputSection landing />}</div>
-            {seen.has("ratio") && <div className={tab === "ratio" ? "" : "hidden"}><Lazy><RatioTab /></Lazy></div>}
+            {seen.has("ratio") && <div className={tab === "ratio" ? "" : "hidden"}>{input ? <Lazy><RatioTab /></Lazy> : <InputSection landing compact />}</div>}
             {seen.has("check") && <div className={tab === "check" ? "" : "hidden"}><Lazy><CheckTab /></Lazy></div>}
           </main>
         </div>

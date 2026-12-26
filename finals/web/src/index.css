@@ -35,8 +35,11 @@ button { font-family: inherit; }
 }
 ::selection { background: #cfe3f3; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: transparent transparent; scrollbar-gutter: stable; }
+.scroll-thin:hover, .scroll-thin:focus-within { scrollbar-color: var(--line-strong) transparent; }
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
-.scroll-thin::-webkit-scrollbar-thumb { background: #c4cbd1; border-radius: 4px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: transparent; border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
+.scroll-thin:hover::-webkit-scrollbar-thumb, .scroll-thin:focus-within::-webkit-scrollbar-thumb { background-color: var(--line-strong); }
 
 /* print: only the report is shown */
 @media print {
@@ -215,7 +218,6 @@ button { font-family: inherit; }
 :root[data-nav=back]::view-transition-new(nep-main) { animation-name: nep-vt-in-b; }
 :root[data-nav=fade]::view-transition-old(nep-main) { animation-name: nep-vt-fade-out; }
 :root[data-nav=fade]::view-transition-new(nep-main) { animation-name: nep-vt-fade-in; }
-.vt-eff { view-transition-name: nep-eff; } .vt-marker { view-transition-name: nep-marker; }
 ::view-transition-group(nep-eff), ::view-transition-group(nep-marker) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
 :root[data-nav-pane] .nep-main { animation: nep-fade-in var(--dur) var(--ease-out); }
 :root[data-nav=forward][data-nav-pane] .nep-main { animation-name: nep-vt-in-f; }
@@ -223,3 +225,22 @@ button { font-family: inherit; }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .01ms !important; } }
 
 .nep-fade { animation: nep-fade-in var(--dur) var(--ease-out) both; }
+
+/* shared-element morphs: exactly one element carries each name at a time */
+:root[data-vt=thumb] [data-picked] .swatch { view-transition-name: nep-thumb; }
+:root[data-vt=thumb] .vt-thumb-target { view-transition-name: nep-thumb; }
+:root[data-vt=marker] .vt-marker-target { view-transition-name: nep-marker; }
+:root[data-vt=marker] [data-vt-eff] { view-transition-name: nep-eff; }
+::view-transition-group(nep-thumb) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
+::view-transition-old(nep-thumb), ::view-transition-new(nep-thumb), ::view-transition-old(nep-marker), ::view-transition-new(nep-marker), ::view-transition-old(nep-eff), ::view-transition-new(nep-eff) { height: 100%; width: 100%; object-fit: cover; mix-blend-mode: normal; }
+
+/* sidebar polish */
+select.field { appearance: none; -webkit-appearance: none; height: 34px; padding-right: 32px; background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 12px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2358647c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E"); }
+.field:not(textarea) { min-height: 34px; }
+.rcard { min-height: 58px; align-items: center; }
+.rcard-dot { margin-top: 0; }
+.compact-head { max-width: 640px; padding: 8px 0 24px; }
+.compact-head h2 { font-size: 26px; font-weight: 600; letter-spacing: -.02em; margin: 0 0 8px; }
+.compact-head p { color: var(--muted); font-size: 14.5px; margin: 0; }
+.landing.compact .cover { display: none; }
+.compact-head .actions { margin-top: 20px; }

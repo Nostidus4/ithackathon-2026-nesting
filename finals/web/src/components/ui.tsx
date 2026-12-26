@@ -88,9 +88,9 @@ export function Disclosure({ title, summary, open, defaultOpen = false, onToggle
   return (
     <div className={clsx("disc", className)} data-open={isOpen} data-testid={testid}>
       <button type="button" className="flex w-full items-center gap-2 py-1 text-left" aria-expanded={isOpen} aria-controls={id} onClick={toggle}>
+        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</span>
+        {summary != null && <span className={clsx("min-w-0 shrink truncate text-[12.5px] text-muted transition-opacity", isOpen && "opacity-0")} aria-hidden={isOpen}>{summary}</span>}
         <ChevronRight size={15} className="disc-chev shrink-0 text-muted" aria-hidden />
-        <span className="flex-1 text-[14px] font-semibold">{title}</span>
-        {summary != null && <span className={clsx("min-w-0 truncate text-[12.5px] text-muted transition-opacity", isOpen && "opacity-0")} aria-hidden={isOpen}>{summary}</span>}
       </button>
       <div className="disc-body" id={id} role="region" aria-hidden={!isOpen} {...(!isOpen ? { inert: "" as unknown as boolean } : {})}><div className="disc-inner">{children}</div></div>
     </div>
@@ -127,7 +127,7 @@ export function AnimatedNumber({ value, decimals = 0, duration = 700, className,
   useEffect(() => {
     if (target == null || from.current == null || reduced() || from.current === target) { from.current = target; setShown(target); return; }
     const a = from.current, t0 = performance.now(); cancelAnimationFrame(raf.current);
-    const step = (now: number) => { const k = Math.min(1, (now - t0) / duration), e = 1 - Math.pow(1 - k, 3); const v = a + (target - a) * e; from.current = v; setShown(v); if (k < 1) raf.current = requestAnimationFrame(step); else from.current = target; };
+    const step = () => { const k = Math.max(0, Math.min(1, (performance.now() - t0) / duration)), e = 1 - Math.pow(1 - k, 3); const v = a + (target - a) * e; from.current = v; setShown(v); if (k < 1) raf.current = requestAnimationFrame(step); else from.current = target; };
     raf.current = requestAnimationFrame(step); return () => cancelAnimationFrame(raf.current);
   }, [target, duration]);
   const fin = target == null ? "–" : prefix + fmtN(target, decimals) + suffix;
@@ -185,8 +185,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function Section({ title, children, aside, id, attrs }: { title: string; children: ReactNode; aside?: ReactNode; id?: string; attrs?: Record<string, string> }) {
   return (
-    <section id={id} {...attrs} className="border-b border-line px-4 py-3">
-      <div className="mb-2 flex items-center justify-between"><h3 className="h-sec">{title}</h3>{aside}</div>
+    <section id={id} {...attrs} className="border-b border-line px-4 py-4">
+      <div className="mb-2 flex min-h-[20px] items-center justify-between"><h3 className="h-sec">{title}</h3>{aside}</div>
       {children}
     </section>
   );

@@ -31,6 +31,9 @@ def write_state(conn, job_id: str, state: dict, started_at: Optional[float], fin
                  (state["status"], state.get("outcome"), state["phase"], state.get("error"), int(bool(state.get("interrupted"))), state["elapsed_s"], started_at, finished_at,
                   codec.pack(state["trace"]), codec.pack(state["log"]), codec.pack(state["mixes"]) if state.get("mixes") is not None else None,
                   codec.pack(state["preview"]) if state.get("preview") is not None else None, job_id))
+    if state.get("curve") is not None:
+        conn.execute("INSERT INTO job_curves (job_id, curve_blob, updated_at) VALUES (?,?,?) ON CONFLICT(job_id) DO UPDATE SET curve_blob=excluded.curve_blob, updated_at=excluded.updated_at",
+                     (job_id, codec.pack(state["curve"]), time.time()))
     if with_plans:
         conn.execute("DELETE FROM plans WHERE job_id=? AND source='algorithm'", (job_id,))
         for rank, plan in enumerate(state["plans"]): plans_repo.insert_plan(conn, job_id, plan, rank)
@@ -48,10 +51,12 @@ def load_state(conn, job_id: str, workspace_id: Optional[int]) -> Optional[dict]
     r = conn.execute(sql, args).fetchone()
     if r is None: return None
     done = r["status"] in TERMINAL
+    curve = conn.execute("SELECT curve_blob FROM job_curves WHERE job_id=?", (job_id,)).fetchone() if r["kind"] == "table_curve" else None
     return {"job_id": r["id"], "kind": r["kind"], "status": r["status"], "error": r["error"], "phase": r["phase"],
             "progress": 1.0 if done else min(.99, r["elapsed_s"] / r["time_budget_s"]), "elapsed_s": r["elapsed_s"], "log": codec.unpack(r["log_blob"]) or [],
             "trace": codec.unpack(r["trace_blob"]) or [], "plans": plans_repo.algorithm_plans(conn, job_id), "ahead": 0, "preview": codec.unpack(r["preview_blob"]),
-            "mixes": codec.unpack(r["mixes_blob"]), "outcome": r["outcome"], "interrupted": bool(r["interrupted"]), "time_budget_s": r["time_budget_s"], "saved": True}
+            "mixes": codec.unpack(r["mixes_blob"]), "outcome": r["outcome"], "interrupted": bool(r["interrupted"]), "time_budget_s": r["time_budget_s"], "saved": True,
+            "curve": codec.unpack(curve[0]) if curve else None}
 
 
 def owner(conn, job_id: str) -> Optional[int]:

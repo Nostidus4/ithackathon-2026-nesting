@@ -10,6 +10,7 @@ import { PlanDetail } from "./PlanDetail";
 import { Answer, ScenarioTable } from "./Answer";
 import { MarkerViewer } from "./MarkerViewer";
 import { bbox } from "../geometry";
+import { AdvisorSlot } from "./AdvisorSlot";
 import { fitSummary, useUx } from "../ux";
 import { PatternDesk as OrderPreview } from "./PatternDesk";
 import Present from "./Present";
@@ -62,13 +63,13 @@ function RunPanel({ st, stopping, onStop, total, plans }: { st: JobState | null;
         <div className="min-w-0">
           <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><span className="h-sec">Sơ đồ đang giác</span>
             {hasPv && <span className="num text-[13px] text-muted">{Object.entries(pv!.counts).filter(([, n]) => n > 0).map(([s, n]) => `${s} x${n}`).join(" · ")} · dài <b className="text-fg">{fmt(pv!.length_mm / 1000)} m</b> · hiệu suất <b className="text-fg">{fmt(pv!.efficiency)}%</b></span>}</div>
-          {hasPv ? <div data-testid="preview"><MarkerViewer className="h-[clamp(220px,calc(100vh-470px),500px)] rounded-md" placements={pv!.placements} W={input!.W} length={pv!.length_mm} colorBy="size" labels live compact fitKey={Math.round(pv!.length_mm / 200)} /></div>
+          {hasPv ? <div data-testid="preview" className="vt-marker-target"><MarkerViewer className="h-[clamp(220px,calc(100vh-470px),500px)] rounded-md" placements={pv!.placements} W={input!.W} length={pv!.length_mm} colorBy="size" labels live compact fitKey={Math.round(pv!.length_mm / 200)} /></div>
             : <div className="relative grid h-[clamp(220px,calc(100vh-470px),500px)] place-items-center overflow-hidden rounded-md border border-line bg-surface2" data-testid="preview-wait">
                 <PieceGhosts input={input!} />
                 <div className="relative rounded-md bg-surface2/90 px-5 py-3 text-center"><div className="mx-auto mb-2 h-9 w-9 rounded-full border-2 border-line-strong border-t-accent nep-spin" /><div className="text-[14px] font-semibold">{stages[stages.length - 1]?.name || "Đang chuẩn bị"}...</div><div className="mt-0.5 max-w-sm text-[13px] text-muted">{last || "Sơ đồ đầu tiên sẽ hiện ở đây ngay khi máy chủ giác xong."}</div></div></div>}
         </div>
         <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1 xl:grid-rows-3">
-          <div className="rounded-md border border-line p-3"><div className="h-sec">Hiệu suất tốt nhất hiện có</div><div className="mt-0.5 text-[34px] font-semibold leading-tight tracking-tight">{best == null ? <Skeleton className="mt-2 h-8 w-28" /> : <><AnimatedNumber value={best} decimals={2} /><span className="ml-1 text-[15px] font-normal text-muted">%</span></>}</div></div>
+          <div className="rounded-md border border-line p-3"><div className="h-sec">Hiệu suất tốt nhất hiện có</div><div data-vt-eff className="mt-0.5 text-[34px] font-semibold leading-tight tracking-tight">{best == null ? <Skeleton className="mt-2 h-8 w-28" /> : <><AnimatedNumber value={best} decimals={2} /><span className="ml-1 text-[15px] font-normal text-muted">%</span></>}</div></div>
           <div className="rounded-md border border-line p-3"><div className="h-sec">Vải đã tiết kiệm</div>
             <div className="mt-0.5 text-[26px] font-semibold leading-tight tracking-tight"><><AnimatedNumber value={saved ?? 0} decimals={2} /><span className="ml-1 text-[14px] font-normal text-muted">m</span></></div>
             <div className="mt-0.5 text-[12.5px] text-muted">{first.current.fab != null ? <>so với phương án đầu tiên ({fmt(first.current.fab)} m)</> : "tính khi có phương án hoàn chỉnh đầu tiên, rồi mỗi lần tìm được cách tốt hơn"}</div></div>
@@ -164,6 +165,7 @@ export function PlanTab() {
             <Compare plans={plans} selectedId={selectedId} onSelect={setSelectedId} edited={edited} />
           </details>
         </div>)}
+      {sel && !running && <AdvisorSlot />}
       {!running && <ScenarioTable />}
       {sel && !running && <div key={sel.id} className="nep-fade"><PlanDetail plan={sel} /></div>}
     </div>

@@ -9,7 +9,8 @@ import { bbox, sizesOf } from "../geometry";
 import { sizeColor } from "../colors";
 import type { Angle, InPiece, Input, Limits, Mode, SampleInfo } from "../types";
 import { Button, Disclosure, Field, Modal, RadioCard, Section, Seg, SizeSwatch, fmtInt } from "./ui";
-import { navigate, useUx } from "../ux";
+import { useUx } from "../ux";
+import { navigate } from "../nav";
 
 export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   const b = bbox(p.vertices); const w = b.x1 - b.x0 || 1, h = b.y1 - b.y0 || 1; const k = (size - 8) / Math.max(w, h);
@@ -17,17 +18,20 @@ export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   return <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}><polygon points={pts} fill={sizeColor(p.size)} fillOpacity={0.5} stroke="#25303b" strokeWidth={1} strokeLinejoin="round" /></svg>;
 }
 
-export function InputSection({landing = false}: {landing?: boolean}) {
+// the list is kept between visits, so going back to the landing shows it at once
+let samplesCache: SampleInfo[] = [];
+
+export function InputSection({landing = false, compact = false}: {landing?: boolean; compact?: boolean}) {
   const { input, inputName, loadInput, clearInput } = useApp();
-  const [samples, setSamples] = useState<SampleInfo[]>([]); const [sErr, setSErr] = useState<string | null>(null);
+  const [samples, setSamples] = useState<SampleInfo[]>(samplesCache); const [sErr, setSErr] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]); const [paste, setPaste] = useState(false); const [text, setText] = useState("");
   const [over, setOver] = useState(false); const [loading, setLoading] = useState(false); const [gSize, setGSize] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  useEffect(() => { api.samples().then(setSamples).catch((e) => setSErr(e.message)); }, []);
+  useEffect(() => { if (samplesCache.length) return; api.samples().then((l) => { samplesCache = l; setSamples(l); }).catch((e) => setSErr(e.message)); }, []);
 
   const accept = (res: { input?: Input; errors: string[] }, name: string) => {
     setErrors(res.errors);
-    if (res.input) { const inp = res.input; if (landing) navigate(() => loadInput(inp, name), "forward"); else loadInput(inp, name); setGSize(null); if (!res.errors.length) { setPaste(false); setText(""); } }
+    if (res.input) { const inp = res.input; if (landing) navigate(() => loadInput(inp, name), "forward", "thumb"); else loadInput(inp, name); setGSize(null); if (!res.errors.length) { setPaste(false); setText(""); } }
   };
   const readFile = async (f: File) => {
     if (f.size > 40e6) { setErrors(["File quá lớn (hơn 40 MB)."]); return; }
@@ -46,7 +50,7 @@ export function InputSection({landing = false}: {landing?: boolean}) {
     <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => {
       const f = e.target.files?.[0]; if (f) readFile(f); e.target.value = "";
     }} />
-    <Landing samples={samples} loading={loading} over={over} setOver={setOver}
+    <Landing compact={compact} samples={samples} loading={loading} over={over} setOver={setOver}
       error={errors.join(" ") || sErr || ""} onPick={pickSample} onDrop={readFile}
       onFile={() => file.current?.click()} onPaste={() => { setErrors([]); setPaste(true); }} />
     {paste && <Modal title="Dán JSON" onClose={() => setPaste(false)}
@@ -58,7 +62,7 @@ export function InputSection({landing = false}: {landing?: boolean}) {
   const totalQty = input ? sizes.reduce((a, s) => a + (input.order[s] || 0), 0) : 0;
   return (
     <Section title="Đơn hàng" attrs={{ "data-setting": "order sets_per_size" }}>
-      <Disclosure title={input ? inputName : "Chọn dữ liệu"} summary={input ? "Đổi đơn" : undefined} open={!input || errors.length > 0 ? true : undefined} defaultOpen={false} testid="order-disc">
+      <Disclosure title={input ? inputName : "Chọn đơn hàng"} summary={input ? "Đổi đơn" : undefined} open={!input || errors.length > 0 ? true : undefined} defaultOpen={false} testid="order-disc">
         <div className="space-y-2 pb-1 pt-2">
           <select className="field" value={samples.some((s) => s.name === inputName) ? inputName : ""} disabled={loading} onChange={(e) => pickSample(e.target.value)} aria-label="Chọn bộ dữ liệu mẫu">
             <option value="">{sErr ? "Không tải được danh sách mẫu" : "Chọn bộ dữ liệu mẫu..."}</option>
@@ -168,9 +172,9 @@ export function RotModal({ onClose }: { onClose: () => void }) {
 }
 
 const MODES: { v: Mode; label: string; desc: string }[] = [
-  { v: "one_way", label: "Tất cả 1 chiều", desc: "Mọi chi tiết giữ nguyên hướng như file rập (0°)." },
-  { v: "per_set", label: "Mỗi bộ 1 chiều", desc: "Mỗi bộ giữ nguyên hoặc xoay 180° cả bộ." },
-  { v: "free", label: "Tự do (xoay 180°)", desc: "Từng chi tiết 0° hoặc 180°, đặt riêng bên dưới." },
+  { v: "one_way", label: "Tất cả 1 chiều", desc: "Giữ nguyên hướng như file rập (0°)." },
+  { v: "per_set", label: "Mỗi bộ 1 chiều", desc: "Mỗi bộ giữ hoặc xoay 180° cả bộ." },
+  { v: "free", label: "Tự do (xoay 180°)", desc: "Từng chi tiết 0° hoặc 180°." },
 ];
 const LIMITS: { k: keyof Limits; label: string; unit: string; hint: string }[] = [
   { k: "max_sets", label: "Số bộ tối đa / sơ đồ", unit: "bộ", hint: "ví dụ 8" },
@@ -179,22 +183,22 @@ const LIMITS: { k: keyof Limits; label: string; unit: string; hint: string }[] =
 ];
 
 function SettingsSection({ showTime }: { showTime: boolean }) {
-  const { settings, patchSettings, limitErrors, input } = useApp(); const [rot, setRot] = useState(false);
+  const { settings, patchSettings, limitErrors, input, planJob } = useApp(); const [rot, setRot] = useState(false);
   const fixed = Object.values(settings.pieceRot).filter((v) => v !== "auto").length;
   const typed = Object.values(settings.limits).filter((l) => !l.auto).length;
   return (
     <>
       <Section title="Chiều hướng giác">
         <div className="space-y-1.5" role="radiogroup" aria-label="Chiều hướng giác" data-setting="mode">
-          {MODES.map((m, i) => <div key={m.v} className="nep-rise" style={{ "--i": i } as React.CSSProperties}><RadioCard name="mode" checked={settings.mode === m.v} onChange={() => patchSettings({ mode: m.v })} title={m.label} desc={settings.mode === m.v ? m.desc : undefined} /></div>)}
+          {MODES.map((m, i) => <div key={m.v} className="nep-rise" style={{ "--i": i } as React.CSSProperties}><RadioCard name="mode" checked={settings.mode === m.v} onChange={() => patchSettings({ mode: m.v })} title={m.label} desc={m.desc} /></div>)}
         </div>
-        {settings.mode === "free" && (
-          <Button className="mt-2 w-full" disabled={!input} onClick={() => setRot(true)} icon={<Settings2 size={14} />}>Góc xoay từng chi tiết{fixed ? ` (đã đặt ${fixed})` : ""}</Button>
+        {settings.mode === "free" && input && (
+          <Button className="mt-2 w-full" onClick={() => setRot(true)} icon={<Settings2 size={14} />}>Góc xoay từng chi tiết{fixed ? ` (đã đặt ${fixed})` : ""}</Button>
         )}
         {rot && <RotModal onClose={() => setRot(false)} />}
       </Section>
-      <section className="border-b border-line px-5 py-3" data-setting="max_length max_layers max_sets">
-        <Disclosure title="Giới hạn" summary={typed ? `${typed} giá trị do bạn nhập` : "Phần mềm tự đề xuất"} defaultOpen={typed > 0} testid="limits-disc">
+      <Section title="Giới hạn" attrs={{ "data-setting": "max_length max_layers max_sets" }}>
+        <Disclosure title={typed ? `${typed} giá trị do bạn nhập` : "Phần mềm tự đề xuất"} defaultOpen={typed > 0} testid="limits-disc">
           <div className="space-y-3 pb-1 pt-3">
             {LIMITS.map((l) => { const s = settings.limits[l.k]; return (
               <div key={l.k}>
@@ -204,9 +208,10 @@ function SettingsSection({ showTime }: { showTime: boolean }) {
                 {!s.auto && <Field inputMode="numeric" placeholder={l.hint} value={s.value} aria-label={l.label} unit={l.unit} error={limitErrors[l.k]} className="nep-rise"
                   onChange={(e) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, value: e.target.value } } })} />}
               </div>); })}
+            {showTime && planJob.state?.status === "done" && !planJob.busy && <Button variant="ghost" size="sm" className="!px-0 text-accent" onClick={() => window.dispatchEvent(new Event("advisor:start"))}>Bàn dài hơn có lợi không?</Button>}
           </div>
         </Disclosure>
-      </section>
+      </Section>
       {showTime && <Section title="Thời gian tối đa" attrs={{ "data-setting": "time_budget" }}>
         <Seg label="Thời gian tối đa" value={settings.timeBudget} options={[1, 3, 5, 10].map((m) => ({ v: m, label: `${m} phút` }))} onChange={(v) => patchSettings({ timeBudget: v })} />
         <p className="mt-2 text-[12.5px] text-muted">Bấm Dừng bất kỳ lúc nào để giữ kết quả tốt nhất đã có.</p>
@@ -221,7 +226,7 @@ function RunBar() {
   const blocked = !input ? "Chọn đơn hàng để bắt đầu." : Object.keys(limitErrors).length ? "Giá trị giới hạn nhập chưa hợp lệ." : null;
   const typed = Object.values(settings.limits).filter((l) => !l.auto).length;
   return (
-    <div className="bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-6px_12px_rgba(16,28,55,.05)] lg:sticky">
+    <div className="bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-6px_12px_rgba(16,28,55,.05)] min-[900px]:sticky">
       {input && !blocked && <div className="mb-2 text-[12.5px] text-muted">Giác {MODE_SHORT[settings.mode]} · {typed ? `${typed} giới hạn tự nhập` : "giới hạn tự đề xuất"} · tối đa {settings.timeBudget} phút</div>}
       <Button variant={planJob.state && !running ? "secondary" : "primary"} size="lg" className="w-full" onClick={startPlan} disabled={!!blocked} loading={running} data-testid="run" icon={<Play size={15} fill="currentColor" />}>{running ? "Đang tính..." : planJob.state ? "Tính lại kế hoạch cắt" : "Lập kế hoạch cắt"}</Button>
       {blocked && <div className="mt-1.5 text-[12.5px] text-muted">{blocked}</div>}

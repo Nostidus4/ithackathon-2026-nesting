@@ -10,6 +10,7 @@ export const loaders = {
   assistant: () => import("./components/Assistant").then((m) => ({ default: m.Assistant })),
   present: () => import("./components/Present"),
   editor: () => import("./components/EditorModal"),
+  advisor: () => import("./components/TableAdvisor"),
 };
 export type Chunk = keyof typeof loaders;
 export const PlanTab = lazy(loaders.plan);
