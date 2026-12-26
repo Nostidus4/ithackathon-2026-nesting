@@ -35,7 +35,7 @@ def _load_env_file():
         ln = ln.strip()
         if not ln or ln.startswith("#") or "=" not in ln: continue
         k, v = ln.split("=", 1); k = k.strip(); v = v.strip().strip('"').strip("'")
-        if k in ("GEMINI_API_KEY", "GEMINI_MODEL", "ASSISTANT_DAILY_CAP", "ASSISTANT_TIMEOUT_S") and v and not os.environ.get(k): os.environ[k] = v
+        if k in ("GEMINI_API_KEY", "GEMINI_MODEL", "ASSISTANT_DAILY_CAP", "ASSISTANT_TIMEOUT_S") and v and k not in os.environ: os.environ[k] = v      # an explicit (even empty) variable wins over the file
 
 
 _load_env_file()
