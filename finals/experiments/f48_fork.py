@@ -2,12 +2,13 @@
 for its endgame, one after the other on the same cores. So the luck of the search cancels out, unlike in two whole runs.
   python experiments/f48_fork.py OUT.jsonl --orders 9968,228 --seeds 0 --budget 600 [--arms '{"base":0,"swap":0.4}'] [--limits JSON] [--procs 16]
   python experiments/f48_fork.py report OUT.jsonl [MORE.jsonl]
+Arms: 0 = the endgame of main, a number = end_swap.py with that share (mqngyn), "ours" = endgame_swap.py, "look" = 40 % endgame, then lookahead.py (#120).
 Resumable: finished (order, seed) pairs are skipped. eff: fabric efficiency of the best plan with whole layers, before the final shortening."""
 import argparse, copy, json, os, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
-from server import end_swap, endgame, planner as PL
+from server import end_swap, endgame, endgame_swap, lookahead, planner as PL
 from server.core import Order, max_overlap, to_placements
 
 DATA = Path(__file__).resolve().parents[1] / "data"; ARMS = {"base": 0, "swap": .4}
@@ -29,9 +30,14 @@ def one(name, seed, a):
         for arm in names[k:] + names[:k]:
             p.cols = {n: copy.copy(c) for n, c in cols.items()}; p.stats = dict(stats); p.last_err = ""; p.end_new = set(); [setattr(p, *kv) for kv in keep.items()]
             t = time.time(); p.t0 = t - (p.budget - seconds); share = a.arms[arm]
-            if share: end_swap.run(p, seconds, share)
+            if share == "ours": p.cfg = {"end_swap_a": .35, "end_swap_c": .25, "end_swap_rounds": 2}; endgame_swap.run(p, seconds)
+            elif share == "look": real(p, seconds * .4); lookahead.run(p, p.left())
+            elif share: end_swap.run(p, seconds, share)
             else: real(p, seconds)
-            wall = time.time() - t; res = result(p); p.stats["end_new_used"] = sum(tuple(n) in p.end_new for n, *_ in res["plan"]); rows[arm] = {**res, "wall": round(wall, 2), "err": p.last_err, "stats": {k: v for k, v in p.stats.items() if k.startswith("end")}}
+            wall = time.time() - t; res = result(p)
+            if os.environ.get("FORK_MARKERS"):                   # every marker of every arm, for the records (refine.py merge)
+                with open(os.environ["FORK_MARKERS"], "a") as f: [f.write(json.dumps(dict(dataset=name, mode="free", n=n, flips=(), L=c.L, placed=c.placed), default=float) + "\n") for n, c in p.usable().items() if p.mode == "free" and not any(c.flips)]
+            p.stats["end_new_used"] = sum(tuple(n) in p.end_new for n, *_ in res["plan"]); rows[arm] = {**res, "wall": round(wall, 2), "err": p.last_err, "stats": {k: v for k, v in p.stats.items() if k.startswith(("end", "look"))}}
         rows["start"] = start; rows["seconds"] = round(seconds, 2)
     endgame.run = fork
     try: p.run()

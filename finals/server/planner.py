@@ -47,6 +47,10 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        "end_replan": 0, "islands": 1,
        # issue #123, off: share of the endgame that makes new markers from the compressed ones by exchanging sizes (end_swap.py)
        "end_swap": 0.0,
+       # issue F45, off: decisions judged by what follows them. rollout: simulated futures per candidate job (rollout.py), roll_cands candidates,
+       # at most roll_secs per decision. look: share of the endgame in which single pieces are moved and the whole marker reacts (lookahead.py):
+       # a step runs look_beam * (look_width + 1) branches of look_secs engine time; a moved layout is followed for look_depth runs before it is judged
+       "rollout": 0, "roll_cands": 6, "roll_secs": 1.0, "look": 0.0, "look_width": 6, "look_beam": 2, "look_depth": 4, "look_secs": 4.0,
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -432,9 +436,13 @@ class Planner:
     # ---- main loop
     def worker(self):
         while True:
+            ahead = None
+            if CFG["rollout"] and not self.stop_flag and self.left() >= 1:
+                from . import rollout
+                ahead = rollout.decide(self)                 # simulates outside the lock; None = decide as usual
             with self.lock:
                 if self.stop_flag or self.left() < 1: return
-                try: kd, n, fl, warm, T = self.choose()
+                try: kd, n, fl, warm, T = rollout.commit(self, ahead) if ahead else self.choose()
                 except Exception as e:                       # a failed choice must not kill the worker: repeat the least tried mix instead
                     self.expect = None; self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
                     n = min(self.cand, key=lambda n: self.cols[n].runs if n in self.cols else 0); kd, fl, warm, T = "fresh", self.rand_flips(n), None, self.job_time(n)
@@ -538,9 +546,11 @@ class Planner:
             raise Infeasible(self.why_infeasible(miss))
         if end:
             self.ending = True
-            if CFG["end_replan"]: from .endgame_replan import endgame as replan; replan(self, self.left(), endgame.WORKERS)
-            elif CFG["end_swap"]: from . import end_swap; end_swap.run(self, self.left(), CFG["end_swap"])
-            else: endgame.run(self, self.left())
+            main = self.left() * (1 - CFG["look"])
+            if CFG["end_replan"]: from .endgame_replan import endgame as replan; replan(self, main, endgame.WORKERS)
+            elif CFG["end_swap"]: from . import end_swap; end_swap.run(self, main, CFG["end_swap"])
+            else: endgame.run(self, main)
+            if CFG["look"]: from . import lookahead; lookahead.run(self, self.left())
         return self
 
     def start_pairs(self):
