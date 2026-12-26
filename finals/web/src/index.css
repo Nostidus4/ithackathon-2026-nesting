@@ -197,3 +197,29 @@ button { font-family: inherit; }
 .switch-track::after { content: ""; position: absolute; left: 2px; top: 2px; height: 16px; width: 16px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-1); transition: transform var(--dur) var(--ease-spring); }
 .switch:has(input:checked) .switch-track { background: var(--accent); }
 .switch:has(input:checked) .switch-track::after { transform: translateX(16px); }
+
+/* ---------- navigation transitions (see navigate() in ux.tsx) ---------- */
+.nep-main { view-transition-name: nep-main; }
+@keyframes nep-vt-out-f { to { opacity: 0; transform: translateX(-14px); } }
+@keyframes nep-vt-in-f { from { opacity: 0; transform: translateX(14px); } }
+@keyframes nep-vt-out-b { to { opacity: 0; transform: translateX(14px); } }
+@keyframes nep-vt-in-b { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes nep-vt-fade-out { to { opacity: 0; } } @keyframes nep-vt-fade-in { from { opacity: 0; } }
+::view-transition-group(root) { animation-duration: 0s; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-group(nep-main) { animation-duration: var(--dur); animation-timing-function: var(--ease-out); }
+::view-transition-old(nep-main), ::view-transition-new(nep-main) { animation-duration: var(--dur); animation-timing-function: var(--ease-out); animation-fill-mode: both; mix-blend-mode: normal; }
+:root[data-nav=forward]::view-transition-old(nep-main) { animation-name: nep-vt-out-f; }
+:root[data-nav=forward]::view-transition-new(nep-main) { animation-name: nep-vt-in-f; }
+:root[data-nav=back]::view-transition-old(nep-main) { animation-name: nep-vt-out-b; }
+:root[data-nav=back]::view-transition-new(nep-main) { animation-name: nep-vt-in-b; }
+:root[data-nav=fade]::view-transition-old(nep-main) { animation-name: nep-vt-fade-out; }
+:root[data-nav=fade]::view-transition-new(nep-main) { animation-name: nep-vt-fade-in; }
+.vt-eff { view-transition-name: nep-eff; } .vt-marker { view-transition-name: nep-marker; }
+::view-transition-group(nep-eff), ::view-transition-group(nep-marker) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
+:root[data-nav-pane] .nep-main { animation: nep-fade-in var(--dur) var(--ease-out); }
+:root[data-nav=forward][data-nav-pane] .nep-main { animation-name: nep-vt-in-f; }
+:root[data-nav=back][data-nav-pane] .nep-main { animation-name: nep-vt-in-b; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .01ms !important; } }
+
+.nep-fade { animation: nep-fade-in var(--dur) var(--ease-out) both; }

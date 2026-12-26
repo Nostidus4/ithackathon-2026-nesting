@@ -48,7 +48,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 /** Same API as before; now with the sliding indicator. */
 export const Seg = Segmented;
 
-export function Tabs<T extends string>({ value, tabs, onChange, label, className }: { value: T; tabs: { id: T; label: ReactNode; testid?: string }[]; onChange: (v: T) => void; label?: string; className?: string }) {
+export function Tabs<T extends string>({ value, tabs, onChange, label, className, onHover }: { value: T; tabs: { id: T; label: ReactNode; testid?: string }[]; onChange: (v: T) => void; label?: string; className?: string; onHover?: (v: T) => void }) {
   const { box, st } = useIndicator(value, [tabs.length]);
   const onKey = (e: React.KeyboardEvent) => {
     const i = tabs.findIndex((t) => t.id === value); let n = -1;
@@ -57,7 +57,7 @@ export function Tabs<T extends string>({ value, tabs, onChange, label, className
   };
   return (
     <div ref={box} role="tablist" aria-label={label} className={clsx("relative flex", className)} onKeyDown={onKey}>
-      {tabs.map((t) => <button key={t.id} role="tab" type="button" aria-selected={t.id === value} data-active={t.id === value} tabIndex={t.id === value ? 0 : -1} data-testid={t.testid} onClick={() => onChange(t.id)}>{t.label}</button>)}
+      {tabs.map((t) => <button key={t.id} role="tab" type="button" aria-selected={t.id === value} data-active={t.id === value} tabIndex={t.id === value ? 0 : -1} data-testid={t.testid} onClick={() => onChange(t.id)} onPointerEnter={() => onHover?.(t.id)} onFocus={() => onHover?.(t.id)}>{t.label}</button>)}
       <span aria-hidden className="tabs-ind" data-ready={st.ready} style={{ transform: `translateX(${st.x}px) scaleX(${st.w / 100})`, opacity: st.w ? 1 : 0, transition: st.ready ? undefined : "none" }} />
     </div>
   );
