@@ -99,7 +99,7 @@ class ShapeRun(PairRun):
 
     def exact_len(self, items, placed):
         pl = to_placements(items, placed); ov, out = max_overlap(pl, self.pl.o.W)
-        return (length(pl), max(ov, out) <= TOL) if pl else (1e18, False)
+        return (length(pl), bool(max(ov, out) <= TOL)) if pl else (1e18, False)
 
     def chain(self, items, start, left):
         """start = layout (original frame) or None; left = seconds for the whole chain."""
@@ -174,7 +174,7 @@ def cmd_run(a):
     lock = threading.Lock(); variants = a.variants.split(",") if a.variants else []
     def one(j):
         r = unit(j, tabs, a.seconds, variants)
-        with lock: open(a.out, "a").write(json.dumps(r) + "\n"); print(j, {k: (v["L"], v["ok"]) for k, v in r["arms"].items()}, flush=True)
+        with lock: open(a.out, "a").write(json.dumps(r, default=float) + "\n"); print(j, {k: (v["L"], v["ok"]) for k, v in r["arms"].items()}, flush=True)
     with ThreadPoolExecutor(a.par) as ex: list(ex.map(one, jobs))
 
 
