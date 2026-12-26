@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
-from . import endgame, pairs
+from . import endgame, pairs, swap
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
@@ -33,9 +33,12 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # share of the time for the endgame (endgame.py); learn_gain = 1: the expected gain of merging and of compressing further is learned from
        # the finished jobs instead of fixed (idea and first version: #69)
        "end_share": .38, "learn_gain": 0, "merge_gain": [.007, .006], "cont_gain": [.003, .003],
-       # interlocking pairs (pairs.py, issue #110): share of the fresh jobs that nest pairs of pieces as one item (0 = off), share of the pieces
+       # interlocking pairs (pairs.py, issue #110): share of the fresh jobs that nest pairs of pieces as one item (0 = off; A/B in #110: +0.51 points on orders with such pairs), share of the pieces
        # that go into pairs, lowest hull gain accepted, share of the job time for the nesting of pairs (the rest compresses the free pieces)
-       "pair_share": 0.0, "pair_frac": .6, "pair_gmin": .01, "pair_split": .6, "pair_secs": 20.0,
+       "pair_share": 1.0, "pair_frac": .6, "pair_gmin": .01, "pair_split": .6, "pair_secs": 20.0,
+       # size swap (swap.py, issue #115): from this share of the search time on, good markers with sets exchanged for other sizes are offered to the
+       # LP as jobs (>= 1 = off); expected loss of density against the source marker [per job, per exchanged set, sd], most sets exchanged
+       "swap_from": 1.0, "swap_loss": [.006, .003, .005], "swap_most": 2,
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -182,7 +185,7 @@ class Planner:
         self.cols: dict[tuple, Column] = {}; self.model = Model(len(self.S))
         self.running: dict[int, tuple] = {}; self.lock = threading.RLock(); self.cv = threading.Condition(self.lock)
         self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.jobs = 0; self.best_u = 0.0
-        self.merged: dict[tuple, int] = {}; self.last_err = ""; self.stats = {"fresh": 0, "merge": 0, "cont": 0}
+        self.merged: dict[tuple, int] = {}; self.last_err = ""; self.stats = {"fresh": 0, "merge": 0, "swap": 0, "cont": 0}
         # size of the search space: fresh markers up to kf sets, merges up to km sets
         ms = self.lim["max_sets"] or 10**9
         self.kf = min(ms, k_cap or CFG["kf"]); self.km = min(ms, CFG["km"])
@@ -195,6 +198,7 @@ class Planner:
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None; self.ptab = None
+        self.can_swap = mode != "per_set" and not self.prot and len(self.S) > 1 and swap.same_kit(o); self.swapped: dict[tuple, int] = {}; self.near: dict[tuple, list] = {}
         self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
@@ -320,6 +324,16 @@ class Planner:
                     gain = max(0.0, self.rng.normal(*self.expected("merge"))) - .004 * m - .02 * busy.count(n)
                     if n in us and us[n].L < base: gain -= .001
                     if base * (1 - gain) <= Lm: ns.append(n); L.append(base * (1 - gain)); kind.append(("merge", (a, b)))
+            if f > CFG["swap_from"] and self.can_swap and us:
+                Lm = self.lim["max_length"] or math.inf; best = {}; lo, per, sd = CFG["swap_loss"]
+                for a in dict.fromkeys(pool):
+                    ua = self.util(a, us[a].L)
+                    for m, h in self.neighbours(a):
+                        u = ua * (1 - max(0.0, self.rng.normal(lo + per * h, sd))) - .003 * self.swapped.get(m, 0) - .02 * busy.count(m)
+                        if u > best.get(m, (0,))[0]: best[m] = (u, a)
+                for m, (u, a) in best.items():
+                    Lp = float(self.A @ m) / (self.o.W * u)
+                    if Lp <= Lm and (m not in us or Lp < us[m].L): ns.append(m); L.append(Lp); kind.append(("swap", a))
         gw = {n: self.gap_w(c) for n, c in us.items()} if CFG["gap_cont"] and f > CFG["cont_from"] else {}
         for n, c in us.items():                            # continue compressing a known marker
             if f > CFG["cont_from"]:
@@ -339,10 +353,27 @@ class Planner:
         i = self.r.choices([p[0] for p in picks], [max(p[1], 1e-9) for p in picks])[0]
         n, (kd, ab) = ns[i], kind[i]; T = self.job_time(n)
         if kd == "fresh": return kd, n, self.rand_flips(n), None, T
+        if kd == "swap":
+            self.swapped[n] = self.swapped.get(n, 0) + 1; c = us[ab]; return kd, n, (), (ab, c.flips, c.L, c.placed), T
         if kd == "merge":
             self.merged[ab] = self.merged.get(ab, 0) + 1; self.expect = (us[ab[0]].L + us[ab[1]].L, 1.0)
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
         c = us.get(n) or self.cols[n]; self.expect = (c.L, 60 / (60 + c.seconds)); return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
+
+    def neighbours(self, a):
+        """[(mix, exchanged sets)]: the mixes with as many sets as a that differ in at most swap_most sets (at most one of them when a has one set)."""
+        if a not in self.near:
+            k = min(CFG["swap_most"], sum(a)); out = {a: 0}; edge = [a]
+            for h in range(1, k + 1):
+                new = []
+                for m in edge:
+                    for i, j in itertools.permutations(range(len(a)), 2):
+                        if not m[i] or m[j] >= self.q[j]: continue
+                        b = list(m); b[i] -= 1; b[j] += 1; b = tuple(b)
+                        if b not in out: out[b] = h; new.append(b)
+                edge = new
+            self.near[a] = [(m, h) for m, h in out.items() if h]
+        return self.near[a]
 
     def shifted(self, c, dx=0.01):
         """placed list translated so that the layout starts at x = dx."""
@@ -396,6 +427,7 @@ class Planner:
                 pw = kd == "fresh" and not bw and bool(self.ptab) and self.r.random() < CFG["pair_share"]
                 if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
                 elif pw: run = pairs.PairRun(self, n, fl, T, jid * 7919 % 100003, self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]); self.stats["pair"] = self.stats.get("pair", 0) + 1
+                elif kd == "swap": run = swap.SwapRun(self, warm, n, T, jid * 7919 % 100003)
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
                 self.running[jid] = (run, n)
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
@@ -403,6 +435,7 @@ class Planner:
             finally: kill.cancel()
             if bw: fl = run.flips                            # the split was chosen from the free layout
             if pw and not run.used: self.stats["pair_plain"] = self.stats.get("pair_plain", 0) + 1       # no pair fitted, or the step failed: the plain job ran
+            if kd == "swap" and not run.used: self.stats["swap_plain"] = self.stats.get("swap_plain", 0) + 1
             ok = bool(res) and self.accept(n, fl, res[1])
             if not res and run.err and not run.stopped: self.diagnose(n)
             with self.lock:
