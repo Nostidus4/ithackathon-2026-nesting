@@ -58,7 +58,9 @@ def create_job(body: JobRequest, request: Request) -> dict[str, str]:
 
 @router.get("/jobs", tags=["Lượt tính"], summary="Lịch sử các lượt tính gần đây (không kèm hình học)", response_model=list[JobSummary])
 def recent_jobs(request: Request, limit: int = Query(20, ge=1, le=100)) -> list[dict]:
-    return _service(request).recent(limit)
+    service = _service(request)
+    if not service.settings.public_history: raise HTTPException(403, "Lịch sử chung đang tắt trên máy chủ này.")   # orders of other users are private
+    return service.recent(limit)
 
 
 @router.get("/jobs/{job_id}", tags=["Lượt tính"], summary="Trạng thái và kết quả một lượt tính (hỏi lại mỗi ~1 giây)", responses={**STATE_DOC, 404: {"description": NOT_FOUND}})

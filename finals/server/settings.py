@@ -5,7 +5,8 @@
   CUTPLAN_DATA_DIR              where the SQLite history lives                finals/var
   CUTPLAN_MAX_STORED_JOBS       finished jobs kept in the history             100
   CUTPLAN_MAX_QUEUED            jobs waiting in the queue, all clients        12
-  CUTPLAN_MAX_PER_CLIENT        queued + running jobs of one client           3
+  CUTPLAN_MAX_PER_CLIENT        queued + running jobs of one address          8   (a whole room behind one Wi-Fi is one address)
+  CUTPLAN_PUBLIC_HISTORY        1 = GET /api/jobs lists everybody's jobs      0
   CUTPLAN_MAX_BODY_MB           request body size limit                       8
   CUTPLAN_MAX_BUDGET_S          longest time budget a job may ask for         900
   CUTPLAN_LOG_LEVEL             DEBUG / INFO / WARNING                        INFO
@@ -38,6 +39,7 @@ class Settings:
     max_budget_s: int
     min_budget_s: int
     log_level: str
+    public_history: bool = False
     version: str = VERSION
 
     @staticmethod
@@ -46,9 +48,10 @@ class Settings:
             host=os.environ.get("CUTPLAN_HOST", "0.0.0.0"), port=_int("CUTPLAN_PORT", 8700),
             cores=_int("CUTPLAN_CORES", os.cpu_count() or 4), data_dir=Path(os.environ.get("CUTPLAN_DATA_DIR") or ROOT / "var"),
             max_stored_jobs=_int("CUTPLAN_MAX_STORED_JOBS", 100), max_queued=_int("CUTPLAN_MAX_QUEUED", 12, 0),
-            max_per_client=_int("CUTPLAN_MAX_PER_CLIENT", 3), max_body_bytes=_int("CUTPLAN_MAX_BODY_MB", 8) * 1024 * 1024,
+            max_per_client=_int("CUTPLAN_MAX_PER_CLIENT", 8), max_body_bytes=_int("CUTPLAN_MAX_BODY_MB", 8) * 1024 * 1024,
             max_budget_s=_int("CUTPLAN_MAX_BUDGET_S", 900, 5), min_budget_s=_int("CUTPLAN_MIN_BUDGET_S", 5),
-            log_level=os.environ.get("CUTPLAN_LOG_LEVEL", "INFO").upper())
+            log_level=os.environ.get("CUTPLAN_LOG_LEVEL", "INFO").upper(),
+            public_history=os.environ.get("CUTPLAN_PUBLIC_HISTORY", "0") == "1")
 
 
 SETTINGS = Settings.from_env()

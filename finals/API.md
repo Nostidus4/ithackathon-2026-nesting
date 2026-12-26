@@ -8,7 +8,7 @@ POST /api/validate  {input, result, mode, limits, piece_rot?} -> Validation
 POST /api/jobs      JobRequest    -> {job_id}
 GET  /api/jobs/{id}               -> JobState (poll every ~1 s)
 POST /api/jobs/{id}/stop          -> JobState   (stop early, keep the best result so far; status goes to "done")
-GET  /api/jobs?limit=20           -> JobSummary[]  (history, newest first, no geometry; the server keeps the last 100 jobs)
+GET  /api/jobs?limit=20           -> JobSummary[]  (history of everybody, newest first, no geometry; 403 unless CUTPLAN_PUBLIC_HISTORY=1; the server keeps the last 100 jobs)
 GET  /api/jobs/{id}/export?plan=P1 -> result file (exam 3.2: {markers, placements}); plan defaults to the recommended one
 GET  /api/health                  -> {status: "ok"|"degraded", version, engine_present, cores, queue_length, running, max_queued, stored_jobs, uptime_s}
 JobSummary = {job_id, name, kind, status, outcome, settings: {mode, limits, time_budget_s}, efficiency (%) | null, total_fabric_m | null, n_markers | null, elapsed_s, created_at, finished_at}   // times: unix seconds

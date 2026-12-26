@@ -65,3 +65,7 @@ def test_queued_job_left_by_a_crash_is_interrupted(start_app, tmp_path):
 def test_damaged_checkpoint_does_not_stop_the_server_from_starting(start_app, tmp_path):
     jid = _checkpoint(tmp_path, {"counts": {"S": 1}, "length_mm": 1, "efficiency": 1, "placements": [{"vertices": []}]})
     s = start_app().get(f"/api/jobs/{jid}").json(); assert s["status"] == "error" and s["interrupted"] is True
+
+
+def test_shared_history_is_off_unless_enabled(start_app):
+    r = start_app(public_history=False).get("/api/jobs"); assert r.status_code == 403 and isinstance(r.json()["detail"], str)

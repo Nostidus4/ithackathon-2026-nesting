@@ -37,7 +37,7 @@ def fake_engine(monkeypatch):
 
 
 def make_settings(tmp_path, **overrides):
-    base = dict(data_dir=tmp_path / "var", min_budget_s=1, max_per_client=50, max_queued=20, cores=2)
+    base = dict(data_dir=tmp_path / "var", min_budget_s=1, max_per_client=50, max_queued=20, cores=2, public_history=True)
     return dataclasses.replace(SETTINGS, **{**base, **overrides})
 
 
