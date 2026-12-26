@@ -91,11 +91,9 @@ export function CheckTab() {
       <div className="check-form">
         <h2>Kiểm tra kết quả</h2>
         <p>Đối chiếu sơ đồ cắt với đơn hàng và các giới hạn đã đặt.</p>
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            {appInput && <label className="use-current"><input type="checkbox" checked={useApp_} onChange={(e) => setUseApp(e.target.checked)} />Dùng dữ liệu đang nạp ({inputName})</label>}
-            {!(useApp_ && appInput) && <Drop label="File dữ liệu đầu vào" name={inp?.name ?? null} onText={loadIn} />}
-          </div>
+        {appInput && <label className="use-card mb-3"><span><b>Dùng đơn hàng đang mở</b><small>{inputName}</small></span><input type="checkbox" className="h-4 w-4 shrink-0 accent-[var(--accent)]" checked={useApp_} onChange={(e) => setUseApp(e.target.checked)} /></label>}
+        <div className={useApp_ && appInput ? "grid gap-3" : "grid gap-3 md:grid-cols-2"}>
+          {!(useApp_ && appInput) && <Drop label="File dữ liệu đầu vào" name={inp?.name ?? null} onText={loadIn} />}
           <Drop label="File kết quả" name={res?.name ?? null} onText={loadRes} />
         </div>
         <div className="check-tools flex flex-wrap items-center gap-3">

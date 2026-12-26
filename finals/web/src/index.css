@@ -10,7 +10,6 @@
   --ease-out: cubic-bezier(.2, .7, .2, 1); --ease-spring: cubic-bezier(.34, 1.45, .5, 1);
   --shadow-1: 0 1px 2px rgb(16 28 55 / .06); --shadow-2: 0 4px 14px rgb(16 28 55 / .10), 0 1px 3px rgb(16 28 55 / .06); --shadow-3: 0 18px 48px rgb(16 28 55 / .22), 0 4px 12px rgb(16 28 55 / .10);
   --r-1: calc(var(--curve, 10px) * .4); --r-2: calc(var(--curve, 10px) * .8); --r-3: var(--curve, 10px);
-  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
   --good: #17693f; --good-soft: #e3f2ea; --bad: #b3261e; --bad-soft: #fbe9e7; --warn: #8a5a00; --warn-soft: #fff3d6;
 }
 html, body, #root { height: 100%; }
@@ -264,8 +263,6 @@ select.field { appearance: none; -webkit-appearance: none; height: 34px; padding
 .hero-aside { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; font-size: 13.5px; font-variant-numeric: tabular-nums; padding-top: 14px; border-top: 1px solid var(--hero-line); }
 .hero-aside .hero-total { margin-left: auto; order: 2; display: inline-flex; align-items: center; gap: 12px; font-size: 15px; }
 .hero-aside i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-.hero-bar { height: 6px; border-radius: 3px; background: var(--hero-line); overflow: hidden; grid-column: 1 / -1; }
-.hero-bar > div { height: 100%; background: var(--thread); border-radius: 3px; transition: width var(--dur-slow) var(--ease-out); }
 .hero-body { background: #f7f9fc; }
 .hero-body-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .hero-body-head b { color: var(--text); font-weight: 600; }
@@ -314,3 +311,12 @@ select.field { appearance: none; -webkit-appearance: none; height: 34px; padding
 .canvas-tools span { font-size: 13px; margin-right: auto; color: var(--muted); }
 .canvas-tools .vbtn { border: 0; border-radius: 6px; }
 .canvas-tools .vbtn:hover { background: var(--bg); }
+
+/* Sidebar hierarchy: a quiet section label above, the chosen value in strong type below it (overrides the flat 13px label in showcase.css). */
+.app-shell aside .h-sec.side-h { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+
+/* "Use the loaded order" on the check tab: a real switch card instead of a bare checkbox in a blue box. */
+.use-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 64px; padding: 14px 16px; border-radius: 10px; background: var(--accent-soft); cursor: pointer; }
+.use-card:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.use-card b { display: block; font-size: 14px; font-weight: 600; }
+.use-card small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
