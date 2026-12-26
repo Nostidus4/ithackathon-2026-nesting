@@ -17,12 +17,14 @@ from ..job import Job
 from ..plans import build_plan
 from ..planner import Column, Infeasible, Planner
 
-NOISE_POINTS = 0.3            # differences below this are noise (issue #53)
+NOISE_POINTS = 1.0            # differences below this are not a verdict: two runs of one cell differed by 0.9 points (issue #53)
 PROBE_SHARE = .12
 RESERVE_S = 4.0               # kept for the final pass (integer programmes and validation)
 SEED_SLACK = 1.05             # markers up to 5 % longer than the table are seeded too: the planner tries to compress them below the limit
 MIN_POINTS, MAX_POINTS, MAX_USER_POINTS = 5, 7, 12
 MIN_RUN_S = 3.0
+DISCLAIMER = ("Mỗi giá trị là mức tối thiểu chắc chắn đạt từ một lượt chạy ngắn; chạy đầy đủ thường cao hơn khoảng 1 đến 3 điểm. "
+              "Chênh lệch dưới 1 điểm nằm trong sai số nên không được coi là lợi.")
 
 
 # ------------------------------------------------------------------ text helpers (Vietnamese number format: 1.234,5)
@@ -40,7 +42,7 @@ def up10(x: float) -> float: return float(math.ceil(x / 10 - 1e-9) * 10)
 def recommend(points: list[dict], current_mm: float | None, min_single_mm: float | None = None, noise: float = NOISE_POINTS) -> dict:
     """Plain-Vietnamese advice from computed points only. Never mentions a length that has no value."""
     ok = [p for p in points if p.get("efficiency") is not None and p.get("valid")]
-    out = {"text": "", "worth_changing": False, "recommended_mm": None, "best_mm": None, "delta_points": None, "delta_fabric_m": None, "noise_points": noise}
+    out = {"text": "", "worth_changing": False, "recommended_mm": None, "best_mm": None, "delta_points": None, "delta_fabric_m": None, "noise_points": noise, "disclaimer": DISCLAIMER}
     if not ok:
         out["text"] = "Chưa có điểm nào tính xong, chưa thể khuyến nghị."; return out
     best = max(p["efficiency"] for p in ok)
@@ -51,16 +53,16 @@ def recommend(points: list[dict], current_mm: float | None, min_single_mm: float
     caveat = " (giá trị chắc chắn đạt, chưa giác riêng cho chiều dài này)" if any(p["source"] == "floor" for p in (rec, cur) if p) else ""
     if cur is None:
         out["text"] = (f"Chưa có số liệu ở bàn hiện tại nên chưa so sánh được. Trong các mức đã tính, bàn {_mm(rec['length_mm'])} là mức ngắn nhất "
-                       f"còn trong {_n(noise, 1)} điểm của mức tốt nhất ({_n(best, 2)}%).{caveat}")
+                       f"còn trong {_n(noise, 0)} điểm của mức tốt nhất ({_n(best, 2)}%).{caveat}")
         return out
     gap = best - cur["efficiency"]
     out["delta_points"] = round(rec["efficiency"] - cur["efficiency"], 3)
     out["delta_fabric_m"] = round(cur["fabric_m"] - rec["fabric_m"], 2)           # > 0: the recommended table saves fabric
-    if gap <= noise:
+    if gap <= noise or out["delta_points"] <= noise:
         out["text"] = (f"Không đáng đổi: bàn hiện tại {_mm(cur['length_mm'])} cho {_n(cur['efficiency'], 2)}%, {'gần bằng' if gap < .05 else 'chỉ kém'} mức tốt nhất {_n(best, 2)}% "
-                       f"{'' if gap < .05 else 'khoảng ' + _n(gap, 1) + ' điểm, '}nằm trong mức nhiễu {_n(noise, 1)} điểm.{caveat}")
+                       f"{'' if gap < .05 else 'khoảng ' + _n(gap, 1) + ' điểm, '}chênh lệch chưa vượt mức sai số {_n(noise, 1)} điểm.{caveat}")
         if rec["length_mm"] < 0.9 * cur["length_mm"]:
-            out["text"] += (f" Nếu cần bàn ngắn hơn thì {_mm(rec['length_mm'])} vẫn đạt {_n(rec['efficiency'], 2)}%, không mất hiệu suất đáng kể.")
+            out["text"] += (f" Nếu cần bàn ngắn hơn thì {_mm(rec['length_mm'])} vẫn đạt {_n(rec['efficiency'], 2)}%, trong mức sai số.")
         out["recommended_mm"] = cur["length_mm"] if rec["length_mm"] >= 0.9 * cur["length_mm"] else rec["length_mm"]
         out["delta_points"] = round(best - cur["efficiency"], 3) if rec["length_mm"] >= 0.9 * cur["length_mm"] else out["delta_points"]
         if rec["length_mm"] >= 0.9 * cur["length_mm"]: out["delta_fabric_m"] = 0.0
@@ -69,8 +71,8 @@ def recommend(points: list[dict], current_mm: float | None, min_single_mm: float
     fabric = f"tiết kiệm khoảng {_n(saved, 1)} m vải" if saved > 0 else f"tốn thêm khoảng {_n(-saved, 1)} m vải"
     out["worth_changing"] = True
     out["text"] = (f"Nên dùng bàn {_mm(rec['length_mm'])}: hiệu suất {_n(rec['efficiency'], 2)}% so với {_n(cur['efficiency'], 2)}% ở bàn hiện tại "
-                   f"{_mm(cur['length_mm'])} (hơn {_n(out['delta_points'], 1)} điểm), {fabric} cho cả đơn hàng.{caveat}")
-    if rec["length_mm"] > cur["length_mm"]: out["text"] += f" Bàn dài hơn nữa chỉ hơn thêm tối đa {_n(max(best - rec['efficiency'], 0), 1)} điểm."
+                   f"{_mm(cur['length_mm'])} (hơn {_n(out['delta_points'], 1)} điểm, vượt mức sai số {_n(noise, 0)} điểm), {fabric} cho cả đơn hàng.{caveat}")
+    if rec["length_mm"] > cur["length_mm"]: out["text"] += f" Bàn dài hơn nữa chỉ hơn thêm tối đa {_n(max(best - rec['efficiency'], 0), 1)} điểm, chưa đáng kể."
     if min_single_mm and cur["length_mm"] < 1.5 * min_single_mm: out["text"] += " Bàn hiện tại gần mức chỉ vừa một bộ nên mất nhiều."
     return out
 
@@ -169,9 +171,10 @@ class _Curve:
         return chosen
 
 
-def _weight(b: float, floor: float) -> float:
-    """Longer tables hold more sets, so they get more of the budget (1 to 4 times the share of the shortest)."""
-    return min(4.0, max(1.0, b / floor)) if floor else 1.0
+def _weight(b: float, floor: float, focus: list[float]) -> float:
+    """Share of the budget: longer tables hold more sets (1 to 3 times), and the current length and the lengths where 1..3 sets start to fit get double."""
+    w = min(3.0, max(1.0, b / floor)) if floor else 1.0
+    return w * (2.0 if any(abs(b - f) < .5 for f in focus) else 1.0)
 
 
 def _reference(job: Job, job_id: str) -> tuple[dict | None, float | None]:
@@ -204,6 +207,7 @@ def run(job: Job):
     job.say(f"Tính {len(lengths)} chiều dài bàn: " + ", ".join(f"{b:.0f}" for b in lengths) + " mm")
     cv.publish()
     floor = cv.min_single or 0
+    focus = [t["length_mm"] for t in cv.thresholds] + ([cv.current] if cv.current else [])
     runnable = [b for b in lengths if b >= floor - 1e-9]
     for b in lengths:
         if b < floor - 1e-9: cv.points[b] = {"length_mm": b, "status": "infeasible", "efficiency": None, "fabric_m": None, "longest_marker_mm": None, "n_markers": None,
@@ -211,7 +215,7 @@ def run(job: Job):
     deadline = job.t0 + job.budget - RESERVE_S
     for i, b in enumerate(runnable):
         if job.stop_flag: break
-        left = deadline - time.time(); share = left * _weight(b, floor) / sum(_weight(x, floor) for x in runnable[i:])
+        left = deadline - time.time(); share = left * _weight(b, floor, focus) / sum(_weight(x, floor, focus) for x in runnable[i:])
         if share < MIN_RUN_S and i: share = max(1.0, share)
         job.phase = f"Giác với bàn {b:.0f} mm ({i + 1}/{len(runnable)})"; cv.publish(running=b)
         p = Planner(job.o, job.mode, {**cv.base_lim, "max_length": b}, job.prot, max(1.0, share), seed=i + 1)

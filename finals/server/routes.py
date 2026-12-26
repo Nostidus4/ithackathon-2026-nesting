@@ -76,7 +76,7 @@ def create_job(body: JobRequest, request: Request) -> dict[str, str]:
 @router.get("/jobs", tags=["Lượt tính"], summary="Lịch sử lượt tính của bạn, mới nhất trước (không kèm hình học)", response_model=list[JobSummary],
             description="Chỉ thấy lượt tính của chính trình duyệt này. Tổng số có trong header `X-Total-Count`.")
 def my_jobs(request: Request, response: Response, limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), order_id: int | None = None,
-            kind: str | None = Query(None, pattern="^(plan|marker|renest)$")) -> list[dict]:
+            kind: str | None = Query(None, pattern="^(plan|marker|renest|table_curve)$")) -> list[dict]:
     workspace = _workspace(request)
     rows, total = _service(request).store.list_jobs(workspace, limit, offset, order_id, kind) if workspace else ([], 0)
     _page(response, total); return rows

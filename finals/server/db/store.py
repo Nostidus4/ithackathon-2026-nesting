@@ -86,8 +86,9 @@ class Store:
             if state["preview"] and not state["plans"]:
                 try: plan = plan_from_checkpoint(req, state)
                 except Exception: plan = None             # a damaged checkpoint must not stop the server from starting
-            state.update(plans=[plan] if plan else [], status="done" if plan else "error", phase="Bị gián đoạn", progress=1.0, outcome="interrupted", interrupted=True,
-                         error=None if plan else INTERRUPTED_TEXT)
+            has_curve = bool((state.get("curve") or {}).get("points"))        # a table_curve job keeps the points it had computed
+            state.update(plans=[plan] if plan else [], status="done" if plan or has_curve else "error", phase="Bị gián đoạn", progress=1.0, outcome="interrupted", interrupted=True,
+                         error=None if plan or has_curve else INTERRUPTED_TEXT)
             with self.db.write() as c: jobs_repo.write_state(c, job_id, state, None, time.time(), with_plans=True)
         return len(ids)
 

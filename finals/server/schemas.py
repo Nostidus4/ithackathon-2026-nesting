@@ -118,7 +118,7 @@ class JobRequest(BaseModel):
     @model_validator(mode="after")
     def _kind_specific(self):
         if self.kind == "table_curve":
-            if "time_budget_s" not in self.model_fields_set: self.time_budget_s = 75.0
+            if "time_budget_s" not in self.model_fields_set: self.time_budget_s = 150.0
             if any(not 0 < x <= 1_000_000 for x in self.lengths or []): raise ValueError("lengths phải là các chiều dài dương (mm)")
         if self.kind == "renest":
             if not self.placements: raise ValueError("sơ đồ trống, không có chi tiết để giác lại")

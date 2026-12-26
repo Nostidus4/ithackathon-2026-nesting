@@ -30,7 +30,7 @@ export interface TableCurve {
   current_mm: number | null; current_source?: "user" | "job" | "auto"; min_single_set_mm: number | null;
   thresholds: { sets: number; length_mm: number; measured: boolean }[]; noise_points: number; points: CurvePoint[];
   pending_mm: number[]; running_mm: number | null; done: boolean;
-  recommendation: { text: string; worth_changing: boolean; recommended_mm: number | null; best_mm: number | null; delta_points: number | null; delta_fabric_m: number | null };
+  recommendation: { text: string; worth_changing: boolean; recommended_mm: number | null; best_mm: number | null; delta_points: number | null; delta_fabric_m: number | null; disclaimer?: string };
 }
 interface Props { curve: TableCurve | null | undefined; running?: boolean; onUseLength?: (mm: number) => void; onStop?: () => void; className?: string }
 
@@ -118,6 +118,7 @@ export default function TableAdvisor({ curve, running = false, onUseLength, onSt
         <div className="mb-3 rounded-[var(--r-2)] border border-line bg-surface2 p-3" aria-live="polite" data-testid="advisor-reco">
           {rec.worth_changing && <div className="mb-1"><Badge kind="warn">Nên đổi</Badge></div>}
           <p className="text-[13.5px] leading-snug">{rec.text}</p>
+          <p className="mt-2 text-[12px] leading-snug text-muted" data-testid="advisor-disclaimer">{rec.disclaimer ?? "Mỗi giá trị là mức tối thiểu chắc chắn đạt từ một lượt chạy ngắn; chạy đầy đủ thường cao hơn."}</p>
           {useLen != null && onUseLength && <Button variant="primary" className="mt-2.5" onClick={() => onUseLength(useLen)}>Dùng bàn {mm(useLen)}</Button>}
         </div>
       )}
@@ -139,7 +140,7 @@ export default function TableAdvisor({ curve, running = false, onUseLength, onSt
               {g.xt.map((v) => <text key={v} x={g.X(v)} y={H - B + 16} textAnchor="middle" fontSize="11" style={{ fill: "var(--muted)" }}>{v.toLocaleString("vi-VN")}</text>)}
               <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="11" style={{ fill: "var(--muted)" }}>Chiều dài bàn cắt (mm)</text>
               {/* noise band around the best value */}
-              {(() => { const best = Math.max(...pts.map((p) => p.efficiency as number)), nz = curve?.noise_points ?? .3; return <rect x={L} width={W - L - R} y={g.Y(Math.min(g.y1, best))} height={Math.max(2, g.Y(best - nz) - g.Y(best))} style={{ fill: "var(--accent-soft)" }} opacity={.8}><title>Trong {fmtN(nz, 1)} điểm của mức tốt nhất: coi như bằng nhau</title></rect>; })()}
+              {(() => { const best = Math.max(...pts.map((p) => p.efficiency as number)), nz = curve?.noise_points ?? 1; return <rect x={L} width={W - L - R} y={g.Y(Math.min(g.y1, best))} height={Math.max(2, g.Y(best - nz) - g.Y(best))} style={{ fill: "var(--accent-soft)" }} opacity={.8}><title>Trong {fmtN(nz, 0)} điểm của mức tốt nhất: coi như bằng nhau (sai số của lượt chạy ngắn)</title></rect>; })()}
               {cur != null && cur <= g.x1 && <g><line x1={g.X(cur)} x2={g.X(cur)} y1={T} y2={H - B} strokeDasharray="4 4" strokeWidth="1.5" style={{ stroke: "var(--ink)" }} />
                 <text x={g.X(cur)} y={T - 4} textAnchor={g.X(cur) > W - 60 ? "end" : "middle"} fontSize="11" fontWeight="600" style={{ fill: "var(--ink)" }}>Hiện tại</text></g>}
               <path className="tadv-line" d={pts.map((p, i) => `${i ? "L" : "M"}${g.X(p.length_mm).toFixed(1)},${g.Y(p.efficiency as number).toFixed(1)}`).join(" ")} fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" style={{ stroke: "var(--accent)" }} />
@@ -165,7 +166,7 @@ export default function TableAdvisor({ curve, running = false, onUseLength, onSt
             <li className="flex items-center gap-1.5"><svg width="12" height="12" aria-hidden><circle cx="6" cy="6" r="4.5" strokeWidth="2" style={{ stroke: "var(--accent)", fill: "var(--accent)" }} /></svg>đã giác riêng</li>
             <li className="flex items-center gap-1.5"><svg width="12" height="12" aria-hidden><circle cx="6" cy="6" r="4.5" strokeWidth="2" style={{ stroke: "var(--accent)", fill: "var(--surface)" }} /></svg>mức chắc chắn đạt</li>
             {curve?.min_single_set_mm ? <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-2.5 w-4 rounded-sm" style={{ background: "var(--warn-soft)" }} />không vừa một bộ (dưới {mm(curve.min_single_set_mm)})</li> : null}
-            <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-2.5 w-4 rounded-sm" style={{ background: "var(--accent-soft)" }} />trong nhiễu {fmtN(curve?.noise_points ?? .3, 1)} điểm so với tốt nhất</li>
+            <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-2.5 w-4 rounded-sm" style={{ background: "var(--accent-soft)" }} />trong sai số {fmtN(curve?.noise_points ?? 1, 0)} điểm so với tốt nhất</li>
           </ul>
         </div>
       ) : (
