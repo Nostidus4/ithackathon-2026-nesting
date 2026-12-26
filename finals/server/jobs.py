@@ -85,8 +85,9 @@ class JobService:
     def delete_job(self, workspace_id: int, job_id: str) -> Optional[bool]:
         """None = not yours / not found, False = still queued or running (stop it first), True = deleted."""
         live = self.queue.live(job_id)
-        if live is not None and live.workspace_id == workspace_id: return False
-        if self.store.job_status(workspace_id, job_id) is None: return None
+        if live is not None and live.workspace_id == workspace_id and not live.finished: return False
+        if live is not None and live.workspace_id == workspace_id: self.queue.forget(job_id)
+        if self.store.job_status(workspace_id, job_id) is None: return None if live is None else True
         return self.store.delete_job(workspace_id, job_id)
 
     def delete_order(self, workspace_id: int, order_id: int) -> Optional[bool]:

@@ -68,8 +68,8 @@ class Store:
         return True
 
     @best_effort
-    def finish(self, job) -> bool:
-        state = job.state()
+    def finish(self, job, status: str) -> bool:
+        state = {**job.state(), "status": status, "progress": 1.0}
         with self.db.write() as c: jobs_repo.write_state(c, job.id, state, job.t0, job.t1, with_plans=True)
         return True
 
@@ -138,7 +138,8 @@ class Store:
             if row is None: return None
             job = c.execute("SELECT order_id, kind, mode, max_layers, max_sets, max_length, created_at FROM jobs WHERE id=?", (row["job_id"],)).fetchone()
             order = c.execute("SELECT name, cloth_width FROM orders WHERE id=?", (job["order_id"],)).fetchone()
-            return {"plan": plans_repo.full(c, row), "order": {"name": order["name"], "W": order["cloth_width"], "order": {s: q for s, q in orders_repo._quantities(c, [job["order_id"]])[job["order_id"]].items() if q > 0}},
+            shown = {k: v for k, v in plans_repo.full(c, row).items() if k != "job_id"}            # a shared link reveals the plan, not where it came from
+            return {"plan": shown, "order": {"name": order["name"], "W": order["cloth_width"], "order": {s: q for s, q in orders_repo._quantities(c, [job["order_id"]])[job["order_id"]].items() if q > 0}},
                     "job": {"kind": job["kind"], "mode": job["mode"], "limits": {k: job[k] for k in ("max_layers", "max_sets", "max_length")}, "created_at": job["created_at"]}}
 
     # ---- writes for the API

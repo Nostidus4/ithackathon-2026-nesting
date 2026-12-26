@@ -30,11 +30,13 @@ class Database:
         if repair: migrate.run(self._writer, self.path)
 
     # ---- connections
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self, writer: bool = True) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=BUSY_TIMEOUT_MS / 1000, check_same_thread=False, isolation_level=None)
         conn.row_factory = sqlite3.Row
+        conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+        if not writer: conn.execute("PRAGMA query_only=ON"); return conn          # readers only read: no pragma that could wait for a lock
         conn.execute("PRAGMA auto_vacuum=INCREMENTAL")           # only takes effect on a new file; lets retention give space back
-        conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}"); conn.execute("PRAGMA foreign_keys=ON"); conn.execute("PRAGMA secure_delete=ON")
+        conn.execute("PRAGMA foreign_keys=ON"); conn.execute("PRAGMA secure_delete=ON")
         conn.execute("PRAGMA journal_mode=WAL"); conn.execute("PRAGMA synchronous=NORMAL")
         return conn
 
@@ -56,7 +58,7 @@ class Database:
         """A read-only connection of the calling thread. WAL: never blocked by the writer."""
         conn = getattr(self._local, "conn", None)
         if conn is None:
-            conn = self._connect(); conn.execute("PRAGMA query_only=ON"); self._local.conn = conn
+            conn = self._connect(writer=False); self._local.conn = conn
             with self._write_lock: self._readers.append(conn)
         try: yield conn
         except sqlite3.OperationalError as e: raise StorageError(str(e)) from e
@@ -67,10 +69,12 @@ class Database:
         with self._write_lock:
             try:
                 self._writer.execute("BEGIN IMMEDIATE")
-                try: yield self._writer
+                try:
+                    yield self._writer
+                    self._writer.execute("COMMIT")
                 except BaseException:
-                    self._writer.execute("ROLLBACK"); raise
-                else: self._writer.execute("COMMIT")
+                    if self._writer.in_transaction: self._writer.execute("ROLLBACK")      # SQLite may already have rolled back (disk full)
+                    raise
             except (sqlite3.OperationalError, sqlite3.DatabaseError) as e:
                 if isinstance(e, sqlite3.IntegrityError): raise
                 self._note_failure(e); raise StorageError(str(e)) from e

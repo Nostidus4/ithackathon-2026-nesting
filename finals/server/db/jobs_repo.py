@@ -19,7 +19,7 @@ class Provenance:
 def insert_job(conn, workspace_id: int, order_id: int, job_id: str, req: dict, created_at: float, prov: Provenance, parent_job_id: Optional[str] = None):
     lim = req["limits"]
     conn.execute("INSERT INTO jobs (id, workspace_id, order_id, parent_job_id, name, kind, status, mode, max_layers, max_sets, max_length, time_budget_s, cores, app_version,"
-                 " engine_version, created_at, request_blob) VALUES (?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?)",
+                 " engine_version, created_at, request_blob) VALUES (?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
                  (job_id, workspace_id, order_id, parent_job_id, req.get("name") or "", req["kind"], req["mode"], lim.get("max_layers"), lim.get("max_sets"), lim.get("max_length"),
                   req["time_budget_s"], prov.cores, prov.app_version, prov.engine_version, created_at, codec.pack({k: v for k, v in req.items() if k != "input"})))
 
@@ -51,7 +51,7 @@ def load_state(conn, job_id: str, workspace_id: Optional[int]) -> Optional[dict]
     return {"job_id": r["id"], "kind": r["kind"], "status": r["status"], "error": r["error"], "phase": r["phase"],
             "progress": 1.0 if done else min(.99, r["elapsed_s"] / r["time_budget_s"]), "elapsed_s": r["elapsed_s"], "log": codec.unpack(r["log_blob"]) or [],
             "trace": codec.unpack(r["trace_blob"]) or [], "plans": plans_repo.algorithm_plans(conn, job_id), "ahead": 0, "preview": codec.unpack(r["preview_blob"]),
-            "mixes": codec.unpack(r["mixes_blob"]), "outcome": r["outcome"], "interrupted": bool(r["interrupted"]), "time_budget_s": r["time_budget_s"]}
+            "mixes": codec.unpack(r["mixes_blob"]), "outcome": r["outcome"], "interrupted": bool(r["interrupted"]), "time_budget_s": r["time_budget_s"], "saved": True}
 
 
 def owner(conn, job_id: str) -> Optional[int]:

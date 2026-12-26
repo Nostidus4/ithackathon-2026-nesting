@@ -25,6 +25,7 @@ class Job:
         self.log: list = []; self.trace: list = []; self.plans: list = []; self.preview = None; self.mixes = None
         self.created_at = time.time(); self.t0 = None; self.t1 = None
         self.stop_flag = False; self._stoppers: list[Callable[[], None]] = []; self._preview_at = 0.0
+        self.persist = None                                             # set by JobQueue: writes the final state, returns whether it was saved
         self.queue = None                                               # set by JobQueue.submit, answers "how many ahead of me?"
         self.check_request()
 
