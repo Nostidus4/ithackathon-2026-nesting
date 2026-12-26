@@ -1,4 +1,4 @@
-"""Benchmark: python experiments/bench.py BUDGET MODE [names] [--set attr=value ...]"""
+"""Benchmark: python experiments/bench.py BUDGET MODE [names] ['{"max_length":6000}']   (env SEED=0,1,2.. to measure noise)"""
 import sys, json, glob, time, os
 sys.path.insert(0,'.'); from server.core import *; from server.planner import *
 from server.validate import validate
@@ -7,7 +7,7 @@ B=float(sys.argv[1]); mode=sys.argv[2]; names=sys.argv[3].split(',') if len(sys.
 lim=json.loads(sys.argv[4]) if len(sys.argv)>4 else {}
 ta=tf=0
 for nm in names:
-    raw=json.load(open(f'data/{nm}.json')); o=Order.parse(raw,nm); p=Planner(o,mode,lim,budget=B); 
+    raw=json.load(open(f'data/{nm}.json')); o=Order.parse(raw,nm); p=Planner(o,mode,lim,budget=B,seed=int(os.environ.get('SEED','0'))); 
     try: p.run()
     except Infeasible as e: print(nm,'INFEASIBLE',e); continue
     us=p.usable(); y=p.ilp(us); fab=sum(us[n].L*v for n,v in y.items()); ta+=p.total_area; tf+=fab*o.W
