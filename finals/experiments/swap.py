@@ -62,17 +62,31 @@ def duals(p, us):
     ns = list(us); r = linprog([us[n].L for n in ns], A_eq=np.array(ns, float).T, b_eq=p.q, method="highs"); return r.eqlin.marginals
 
 
-def targets(o, p, us, k, rng, most=3):
-    """k (source, mix) pairs with the best predicted gain against the duals, one per mix, with some noise."""
+def source(p, us, s):
+    """(mix, length, placed) of a source: a known marker, or two markers in a row (a pair of mixes; the same mix twice = a cloned block)."""
+    if not isinstance(s[0], tuple): return s, us[s].L, us[s].placed
+    a, b = s; n = tuple(x + y for x, y in zip(a, b)); w = p.concat(us[a], us[b])[1]; return n, w["strip_width"] - .06, w["items"]
+
+
+def targets(o, p, us, k, rng, most=3, clone=False):
+    """k (source, mix) pairs with the best predicted gain against the duals, one per mix, with some noise. clone: the sources are two good blocks
+    in a row (often the same one twice), so that a good arrangement of few sets is kept in a longer marker while its sizes change."""
     A = np.array([o.kit_area[s] for s in o.sizes]); y = duals(p, us); D = sorted(((float(A @ n) / (us[n].L * o.W), n) for n in us if sum(n) > 1), reverse=True); best = {}
-    for d, n in D[:12]:
+    if clone:
+        T = [n for _, n in D if 2 <= sum(n) <= 7][:9]; D = []
+        for i, a in enumerate(T):
+            for b in T[i:]:
+                if 6 <= sum(a) + sum(b) <= 14: D.append((float(A @ a + A @ b) / ((us[a].L + us[b].L) * o.W) + (.003 if a == b else .002), (a, b)))
+        D.sort(reverse=True)
+    for d, s in D[:12]:
+        n = tuple(x + y for x, y in zip(*s)) if clone else s
         for m in itertools.product(*[range(max(0, a - most), a + most + 1) for a in n]):
             h = sum(abs(a - b) for a, b in zip(n, m)) // 2
             if sum(m) != sum(n) or h > most or any(v > q for v, q in zip(m, p.q)): continue
             L = float(A @ m) / (d * (1 - LOSS * h) * o.W)
             if m in us and us[m].L <= L * 1.0005: continue
             g = (float(y @ m) - L) / L + rng.gauss(0, .002)
-            if g > best.get(m, (-9,))[0]: best[m] = (g, n)
+            if g > best.get(m, (-9,))[0]: best[m] = (g, s)
     return [(n, m, g) for m, (g, n) in sorted(best.items(), key=lambda t: -t[1][0])[:k]]
 
 
@@ -86,8 +100,8 @@ def run(out, minutes, seed, names=None, turn_s=75.):
         y = p.ilp(p.usable()); F = sum(v * p.cols[n].L for n, v in y.items()); J.append(dict(name=name, o=o, p=p, F0=F, F=F, tries=0, hits=0, more={}))
     k = 0
     while time.time() + 2.2 * turn_s + 60 < end:
-        j = J[k % len(J)]; k += 1; o, p = j["o"], j["p"]; us = p.usable(); T = targets(o, p, us, cores, rng)
-        with ThreadPoolExecutor(cores) as x: R = list(x.map(lambda a: (a[1][1], swap(o, p, a[1][0], us[a[1][0]].L, us[a[1][0]].placed, a[1][1], turn_s, 1000 * seed + 50 * k + a[0])), enumerate(T)))
+        j = J[k % len(J)]; k += 1; o, p = j["o"], j["p"]; us = p.usable(); T = targets(o, p, us, cores - cores // 2, rng); seen = {m for _, m, _ in T}; T += [c for c in targets(o, p, us, 3 * cores, rng, clone=True) if c[1] not in seen][:cores // 2]; kind = {m: "clone" if isinstance(s[0], tuple) else "swap" for s, m, _ in T}
+        with ThreadPoolExecutor(cores) as x: R = list(x.map(lambda a: (a[1][1], swap(o, p, *source(p, us, a[1][0]), a[1][1], turn_s, 1000 * seed + 50 * k + a[0])), enumerate(T)))
         A = lambda n: sum(o.kit_area[s] * v for s, v in zip(o.sizes, n)); y0 = duals(p, us); new = []
         for m, r in R:
             j["tries"] += 1
@@ -99,7 +113,7 @@ def run(out, minutes, seed, names=None, turn_s=75.):
             if r: p.accept(m, (), r[1])
         us = p.usable(); y1 = duals(p, us); print("   nearest", [(m, round(100 * (float(y1 @ m) / us[m].L - 1), 2), j["more"].get(m, 0)) for _, m in C[:2]], flush=True)
         y = p.ilp(p.usable()); F = sum(v * p.cols[n].L for n, v in y.items()); better = F < j["F"] - 1e-3
-        print(time.strftime("%H:%M"), j["name"], "density of new mixes", [round(float(100 * A(m) / (p.cols[m].L * o.W)), 2) for _, m in sorted(new, reverse=True)[:4]], "priced in", sum(g > 0 for g, _ in new), "of", len(T), f"| plan {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (j['F0'] * o.W):.2f} -> {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (min(F, j['F']) * o.W):.3f}", "*" if better else "", flush=True)
+        print(time.strftime("%H:%M"), j["name"], "density of new mixes", [round(float(100 * A(m) / (p.cols[m].L * o.W)), 2) for _, m in sorted(new, reverse=True)[:4]], "nearest swap / clone %", *[round(100 * max([g for g, m in new if kind[m] == q] or [-1]), 2) for q in ("swap", "clone")], "in plan", [(m, kind[m]) for m in p.ilp(p.usable()) if m in kind], f"| plan {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (j['F0'] * o.W):.2f} -> {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (min(F, j['F']) * o.W):.3f}", "*" if better else "", flush=True)
         if better:
             j["F"] = F
             with open(out, "a") as f:
