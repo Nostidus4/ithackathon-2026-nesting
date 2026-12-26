@@ -1,12 +1,12 @@
 # Kết quả và chỗ còn yếu
 
-Cập nhật: 26/12/2026, 22:30. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
+Cập nhật: 27/12/2026, 00:10. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
 
 ## 1. Tóm tắt
 
-- **Gộp 11 đơn theo công thức mục 7 của đề: 89,55%, trung bình cộng 90,07%** (bản tốt nhất của từng đơn). Lúc 15:25 là 88,45%.
-- **Đơn cao nhất: dev3, 95,15%.** Có 6 đơn trên 90%; PPJ (89,53) đã sát 90.
-- **Bấm một lần:** khoảng 88,1% trên 10 đơn nhiều cỡ (140 giây, Modal 8 nhân). Con số này chưa đổi: cách mới bên dưới là một script riêng, chưa nằm trong app.
+- **Gộp 11 đơn theo công thức mục 7 của đề: 89,67%, trung bình cộng 90,18%** (bản tốt nhất của từng đơn). Lúc 15:25 là 88,45%.
+- **Đơn cao nhất: dev3, 95,15%.** Có 6 đơn trên 90%; PPJ (89,55) đã sát 90.
+- **Bấm một lần, 10 phút:** trung bình 88,74%, gộp 88,68% trên 10 đơn nhiều cỡ (Modal 8 luồng, seed 7, mỗi đơn 1 lượt, đều dưới 600 giây, 10/10 hợp lệ). Đây là con số gần nhất với một đơn mới; bảng kỷ lục là kết quả tìm nhiều giờ cho đúng các đơn này.
 - **Cách đạt kỷ lục mới:** gom sơ đồ của nhiều lần chạy, đúc thêm sơ đồ nhỏ, ghép tiếp, rồi dồn 4 nhân nén từng sơ đồ được chọn. Mất khoảng 26 phút mỗi đơn 4 cỡ trên 8 nhân (tính từ thời gian đặt cho từng bước); dev3 chỉ có 1 cỡ, đo thật 19 phút 25 giây trên Mac. Chưa so với cách cũ chạy cùng ngần ấy thời gian, nên chưa biết bao nhiêu phần tăng là nhờ chạy lâu hơn.
 
 Chạy lại và kiểm tra (trong thư mục `finals/`):
@@ -26,17 +26,17 @@ Xoay tự do, không giới hạn. Sơ đồ của cả 11 đơn lưu ở `resul
 |---|---|---|---|---|
 | dev3-105-pcs | 94,98 | **95,15** | +0,17 | chưa có |
 | Z80252 | 90,94 | **92,05** | +1,11 | 91,08 |
-| IN51 | 90,26 | **91,41** | +1,15 | 90,39 |
-| 282626 | 90,93 | **91,50** | +0,57 | 90,57 |
-| 44720 | 90,38 | **91,40** | +1,02 | 90,39 |
-| 54304 | 88,60 | **90,15** | +1,55 | 88,78 |
-| PPJ-QJM-002-100CT | 88,92 | **89,53** | +0,61 | 88,51 |
-| 232161 | 87,51 | **89,11** | +1,60 | 87,55 |
-| 228 | 86,67 | **87,21** | +0,54 | 85,31 |
-| V3207-BLUE | 85,42 | **86,96** | +1,54 | 85,08 |
-| 9968 | 84,99 | **86,25** | +1,26 | 84,69 |
-| **Gộp 11 đơn** | **88,45** | **89,55** | **+1,10** | 88,17 (10 đơn, không có dev3) |
-| **Trung bình 11 đơn** | | **90,07** | | 88,23 (10 đơn) |
+| IN51 | 90,26 | **91,44** | +1,18 | 90,39 |
+| 282626 | 90,93 | **91,54** | +0,61 | 90,57 |
+| 44720 | 90,38 | **91,61** | +1,23 | 90,39 |
+| 54304 | 88,60 | **90,30** | +1,70 | 88,78 |
+| PPJ-QJM-002-100CT | 88,92 | **89,55** | +0,63 | 88,51 |
+| 232161 | 87,51 | **89,17** | +1,66 | 87,55 |
+| 228 | 86,67 | **87,22** | +0,55 | 85,31 |
+| V3207-BLUE | 85,42 | **87,61** | +2,19 | 85,08 |
+| 9968 | 84,99 | **86,27** | +1,28 | 84,69 |
+| **Gộp 11 đơn** | **88,45** | **89,67** | **+1,22** | 88,17 (10 đơn, không có dev3) |
+| **Trung bình 11 đơn** | | **90,18** | | 88,23 (10 đơn) |
 
 Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đồ nhỏ +0,14; ghép tiếp khoảng +0,2; chặng cuối dồn 4 nhân khoảng +0,5; rút ngắn cuối khoảng +0,1 điểm.
 
@@ -80,7 +80,10 @@ Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đ�
 | Mô hình học trước | #47 | Seed 0 +0,20, seed 1 -0,43 | Loại |
 | Xoay sơ đồ tự do rồi tìm tiếp cho chế độ mỗi bộ một chiều | F33 | Từ sơ đồ tự do đã có: +1,01 điểm [0,73; 1,28] so với planner `per_set` thường 140 giây, thắng 19/20 (10 đơn x 2 seed), gộp 86,75 lên 87,78. **Cùng thời gian thì không có lợi**: Modal 8 nhân, 300 giây, 42% chạy tự do, 13% xoay, còn lại `per_set`, so với `per_set` thường 300 giây: +0,00 [-0,45; +0,65], thắng 3/10, gộp 87,38 so với 87,35 | Có trong `record.py turn`; chỉ có ích khi đã có sơ đồ tự do tốt (khoảng 26 phút mỗi đơn), không dùng cho một lần bấm |
 | Hé khe 0,05 mm rồi nén tiếp từ kỷ lục | #109 | Kỷ lục không nén tiếp được vì chi tiết chạm nhau, engine nới ra 4%. Sau khi hé khe: vòng 1 ngắn hơn ở 20/20 sơ đồ, gộp 89,26 lên 89,37; vòng 2 lên 89,40, gần cạn. Tìm lại từ đầu 11 phút x 8 nhân: 3/20 máy vượt kỷ lục | `experiments/refine.py` |
-| Thay cỡ, giữ khung: đổi vài bộ của sơ đồ tốt sang cỡ khác rồi nén lại | #115 | Từng sơ đồ, 240 giây: +1,83 điểm so với xếp từ đầu [1,58; 2,07], 10/10 đơn. Săn kỷ lục 35 phút x 8 nhân mỗi đơn: 7/10 đơn vượt kỷ lục, trung bình 89,93 lên 90,07 | `experiments/swap.py` |
+| Thay cỡ, giữ khung: đổi vài bộ của sơ đồ tốt sang cỡ khác rồi nén lại | #115 | Từng sơ đồ, 240 giây: +1,83 điểm so với xếp từ đầu [1,58; 2,07], 10/10 đơn. Săn kỷ lục 35 phút x 8 nhân mỗi đơn: 7/10 đơn vượt kỷ lục, trung bình 89,93 lên 90,07; thêm hai vòng (vòng sau có nhân bản khối) lên 90,18 | `experiments/swap.py` |
+| Beam cả sơ đồ: nhiều khung ngắn, loại dần | #118 | Từng sơ đồ ngắn hơn 0,26% [0,07; 0,46], nhưng cả đơn 10 phút hòa: −0,02 điểm [−0,34; +0,31]. Tắt | nhánh `finals/f42-beam` |
+| Học mảnh nào nằm cạnh mảnh nào | #119 | Không đoán được chiều dài trên phần giữ kín, 6 đơn. Dừng | nhánh `finals/f44-contact` |
+| Mượn khung mảnh lớn giữa các đơn giống nhau | #121 | Từng sơ đồ +0,44 điểm [0,16; 0,68], 58/80, 5 đơn quần. Cả đơn chưa đo; cần hỏi BTC trước khi đưa vào app | nhánh `finals/f46-library` |
 | Ghép răng cưa: hai chi tiết lõm lồng nhau thành một khối trước khi giác | #110 | Bấm một lần, 140 giây: +0,51 điểm trên 3 đơn có cặp như vậy, 15/18; ở 600 giây chưa rõ (+0,20, 3/6). Đã bật trong planner | `server/pairs.py` |
 | Xếp chi tiết dài theo hàng làm điểm xuất phát | #112 | Không hơn cách cũ khi đối chứng cùng thiết lập (-0,05% [-0,44; +0,35]) | nhánh `finals/f39-rows` |
 | Siết rồi thả: xoay về `per_set`, rồi thả lại cho tự do | F33 | Kém nén liên tục thường trong 4 cặp đầu, nên dừng sớm. Bằng chứng yếu | Loại |
