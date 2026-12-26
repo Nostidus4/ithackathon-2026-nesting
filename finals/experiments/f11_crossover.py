@@ -82,11 +82,11 @@ def make_children(items, W, pool, k, rng, can_turn, ncuts=6):
                     if len(left) + len(sel) != len(Pa): continue
                     lp = [polys_of(items, [Pa[j]])[0] for j in left]; sp = [polyb[j] for j in sel]
                     if not lp or not sp: continue
-                    pr = edge_profile(lp, W_, 1); pl_ = edge_profile(sp, W_, -1); s = pr + (-pl_)
+                    pr = edge_profile(lp, W_, 1); pl_ = edge_profile(sp, W_, -1); s = pr + pl_
                     s = float(np.max(s[np.isfinite(s)], initial=0.0))   # shift of B that removes all overlap (band-wise)
                     gl = [ga[j] for j in left]; tree = STRtree(gl); gs = [gb[j] for j in sel]
                     Lref = max(La, Lb)
-                    for frac in (0, .005, .01, .02, .035, .05):
+                    for frac in (0, .005, .01, .02, .035, .05, .08):
                         sh = s - frac * Lref; ov = 0.0
                         mv = [translate(g, xoff=sh) for g in gs]
                         a_, b_ = tree.query(mv, predicate="intersects")
