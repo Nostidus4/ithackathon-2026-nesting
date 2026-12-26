@@ -183,8 +183,8 @@ function SettingsSection() {
         <div className="space-y-2.5">
           {LIMITS.map((l) => { const s = settings.limits[l.k]; return (
             <div key={l.k}>
-              <div className="mb-1 flex items-center justify-between gap-2"><span className="text-[13px] font-medium">{l.label}</span>
-                <Seg size="sm" value={s.auto ? "auto" : "manual"} options={[{ v: "auto", label: "Đề xuất" }, { v: "manual", label: "Tôi nhập" }]}
+              <div className="mb-1 flex items-center justify-between gap-2"><span className="whitespace-nowrap text-[13px] font-medium">{l.label}</span>
+                <Seg size="sm" value={s.auto ? "auto" : "manual"} options={[{ v: "auto", label: "Đề xuất" }, { v: "manual", label: "Nhập" }]}
                   onChange={(v) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, auto: v === "auto" } } })} /></div>
               {!s.auto && (
                 <div className="flex items-center gap-1.5"><input className={clsx("field num font-mono", limitErrors[l.k] && "border-bad")} inputMode="numeric" placeholder={l.hint} value={s.value} aria-label={l.label}
