@@ -261,7 +261,35 @@ def filled(I, seed, T, share):
         out.append([k, 0.0, x - lo[0], y - lo[1]]); y += h + .5; w = max(w, hi[0] - lo[0])
     return {"strip_width": max(L, x + w if rest else L) + .1, "items": out}, len(rest), sum(its[k]["count"] for k in small)
 
+def pin(I, seed, T, shrink=.6):
+    """pure filling test: the large pieces of the known layout never move, all others start in the gaps where they fit (largest first) or in columns behind the marker.
+    The fixed pieces are `shrink` mm smaller all round, because the engine rounds outlines outwards and would see touching pieces as overlapping. That helps the solver a little.
+    Engine length only: the LP step would move the large pieces."""
+    big = large_types(I); its = I["items"]; rng = random.Random(seed); L = I["L_known"]; J = dict(I, items=[dict(i) for i in its]); t0 = time.time()
+    for k in big: J["items"][k]["vertices"] = [list(c) for c in max(polys(Polygon(its[k]["vertices"]).buffer(-shrink, join_style=2)), key=lambda q: q.area).exterior.coords[:-1]]
+    out = [[i, d, x, y] for i, d, x, y in I["planted"] if i in big]; gap = box(0, 0, L, I["W"]).difference(unary_union([p.buffer(.3) for p in polish._polys(items_of(I), out)])); rest = []
+    for k in sorted((k for k in range(len(its)) if k not in big), key=lambda k: -area(its[k]["vertices"])):
+        c = [shape(str(k), its[k]["vertices"], False)]; left = its[k]["count"]
+        while left:
+            r = next(((q, r) for q in sorted(polys(gap), key=lambda q: rng.random()) if (r := pieces_in(q, c, rng))), None)
+            if not r: break
+            r = r[1]; out.append([k, float(r[2][0]), r[2][1], r[2][2]]); gap = gap.difference(r[1].buffer(.3)); left -= 1
+        rest += [k] * left
+    x, y, w = L + .5, .1, 0.0
+    for k in rest:
+        v = np.array(its[k]["vertices"]); lo, hi = v.min(0), v.max(0); h = hi[1] - lo[1]
+        if y + h > I["W"] - .1: x += w + .5; y = .1; w = 0.0
+        out.append([k, 0.0, x - lo[0], y - lo[1]]); y += h + .5; w = max(w, hi[0] - lo[0])
+    w0 = (x + w if rest else L) + .1; r = MarkerRun(SimpleNamespace(W=I["W"]), items_of(J), T, 1000 + seed, 1, .5, {"strip_width": w0, "items": out}, pinned=sorted(big)); b = r.run()
+    rec = {"key": I["key"], "name": I["name"], "seed": seed, "T": T, "start": "pin", "W": I["W"], "n_pieces": sum(i["count"] for i in its), "area": tot_area(I), "area_orig": None, "L_known": L, "util_known": I.get("util"), "L_start": w0, "left_over": [len(rest)]}
+    if not b: return dict(rec, error=r.err[-300:])
+    pl = [(int(i), float(round(d)) % 360, x, y) for i, d, x, y in b[1]]
+    mv = max(min(abs(p[2] - q[2]) + abs(p[3] - q[3]) for q in out if q[0] == p[0] and q[1] % 360 == p[1]) for p in pl if p[0] in big)   # must be ~0
+    _, ov, outs = check(J, pl); Le = max(p.bounds[2] for p in polish._polys(items_of(I), pl))
+    return dict(rec, L_engine=Le, L=Le, overlap=ov, outside=outs, valid=bool(ov <= .01 and outs <= .01), util=100 * rec["area"] / (Le * I["W"]), moved=mv, t_engine=round(r.trace[-1][0], 1), wall=round(time.time() - t0, 1), placed=pl)
+
 def solve(I, seed, T, mode, slack=1.02):
+    if mode == "pin": return pin(I, seed, T)
     two = mode.startswith(("staged", "fill")); note = None
     if mode.startswith("fill"): t0 = time.time(); warm, *note = filled(I, seed, T, float(mode[4:])); return finish(I, seed, T, mode, warm, t0, two, note)
     return finish(I, seed, T, mode, None, time.time(), two, note, slack)
