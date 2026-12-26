@@ -2,6 +2,8 @@ use jagua_rs::probs::spp::entities::SPSolution;
 
 /// Trait for listeners that can receive solutions during the optimization process
 pub trait SolutionListener {
+    /// F62: called once before the first report of a periodic run; its solutions are in the wide container (see `BlockLayout::unwrapped`).
+    fn report_wrap(&mut self, _wrap: &std::sync::Arc<crate::wrap::Wrap>) {}
     fn report(&mut self, report: ReportType, solution: &SPSolution);
 
     fn report_phase(&mut self, _phase: OptimizationPhase) {}

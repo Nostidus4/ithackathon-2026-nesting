@@ -20,6 +20,7 @@ use rayon::ThreadPool;
 use std::sync::Arc; // KAS: P5
 use std::sync::atomic::{AtomicU64, Ordering}; // KAS: P7
 use crate::util::prof::ProfCounters; // KAS: P7
+use crate::wrap::Wrap;
 
 #[derive(Debug, Clone, Copy)]
 pub struct SeparatorConfig {
@@ -54,8 +55,13 @@ impl Separator {
 
     /// KAS: P5 -- like `new`, but a (shared) rayon pool may be supplied. With `n_workers == 1` no pool is
     /// created and `move_items_multi` runs sequentially on the calling thread.
-    pub fn new_with_pool(prob: SPProblem, mut rng: Xoshiro256PlusPlus, config: SeparatorConfig, shared_pool: Option<Arc<ThreadPool>>) -> Self {
-        let ct = CollisionTracker::new(prob.layout());
+    pub fn new_with_pool(prob: SPProblem, rng: Xoshiro256PlusPlus, config: SeparatorConfig, shared_pool: Option<Arc<ThreadPool>>) -> Self {
+        Self::new_wrapped(prob, rng, config, shared_pool, None)
+    }
+
+    /// F62: with `wrap` (periodic mode) `prob` must come from `Wrap::problem`.
+    pub fn new_wrapped(prob: SPProblem, mut rng: Xoshiro256PlusPlus, config: SeparatorConfig, shared_pool: Option<Arc<ThreadPool>>, wrap: Option<Arc<Wrap>>) -> Self {
+        let ct = CollisionTracker::with_wrap(prob.layout(), wrap);
         let workers = (0..config.n_workers).map(|_|
             SeparatorWorker {
                 prob: prob.clone(),
@@ -277,7 +283,7 @@ impl Separator {
             }
             None => {
                 //otherwise, rebuild it
-                self.ct = CollisionTracker::new(self.prob.layout());
+                self.ct = CollisionTracker::with_wrap(self.prob.layout(), self.ct.wrap.clone());
             }
         }
     }
@@ -289,6 +295,8 @@ impl Separator {
 
         let old_loss = self.ct.get_loss(pk);
         let old_weighted_loss = self.ct.get_weighted_loss(pk);
+
+        let d_transf = self.ct.wrap.as_ref().map_or(d_transf, |w| w.normalised(d_transf, self.prob.layout().placed_items()[pk].item(), self.prob.layout())); // F62
 
         //Remove the item from the problem
         self.prob.remove_item(pk);
@@ -312,7 +320,7 @@ impl Separator {
     /// V3-D32: replace the whole problem (fresh constructive start); rebuilds tracker and workers.
     pub fn reset_prob(&mut self, prob: SPProblem) {
         self.prob = prob;
-        self.ct = CollisionTracker::new(self.prob.layout());
+        self.ct = CollisionTracker::with_wrap(self.prob.layout(), self.ct.wrap.clone());
         self.workers.iter_mut().for_each(|opt| {
             *opt = SeparatorWorker {
                 prob: self.prob.clone(),
@@ -336,7 +344,7 @@ impl Separator {
         self.shift_to_width(new_width, split_position)?;
 
         //rebuild the collision tracker
-        self.ct = CollisionTracker::new(self.prob.layout());
+        self.ct = CollisionTracker::with_wrap(self.prob.layout(), self.ct.wrap.clone());
 
         //rebuild the workers
         self.workers.iter_mut().for_each(|opt| {
@@ -376,6 +384,17 @@ impl Separator {
                 d_transf: new_transf.decompose(),
             });
         }
+        // F62: the window has another length now: bring every piece back into it
+        if let Some(w) = self.ct.wrap.clone() {
+            let l = self.prob.layout();
+            let moved = l.placed_items().iter()
+                .map(|(k, pi)| (k, pi.d_transf(), w.normalised(pi.d_transf(), pi.item(), l)))
+                .filter(|(_, old, new)| old != new).collect_vec();
+            for (pk, _, d_transf) in moved {
+                let item_idx = self.prob.remove_item(pk).item_idx;
+                self.prob.place_item(SPPlacement { item_idx, d_transf });
+            }
+        }
         Ok(())
     }
 
@@ -383,7 +402,7 @@ impl Separator {
     fn trial_split(&mut self, base: &SPSolution, new_width: f32, split: f32) -> Option<(usize, f32)> {
         self.prob.restore(base);
         self.shift_to_width(new_width, split).ok()?;
-        let ct = CollisionTracker::new(self.prob.layout());
+        let ct = CollisionTracker::with_wrap(self.prob.layout(), self.ct.wrap.clone());
         let n = ct.pair_collisions.data.iter().filter(|e| e.loss > 0.0).count()
             + ct.container_collisions.iter().filter(|e| e.loss > 0.0).count();
         Some((n, ct.get_total_loss()))

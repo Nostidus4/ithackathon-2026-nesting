@@ -8,6 +8,7 @@ use jagua_rs::entities::{Item, Layout, PItemKey};
 use jagua_rs::geometry::geo_traits::TransformableFrom;
 use jagua_rs::geometry::primitives::SPolygon;
 use jagua_rs::geometry::DTransformation;
+use crate::wrap::{translated, Wrap};
 
 pub struct SeparationEvaluator<'a> {
     layout: &'a Layout,
@@ -17,7 +18,11 @@ pub struct SeparationEvaluator<'a> {
     loss_evaluator: CollisionLossEvaluator<'a>,
     shape_buff: SPolygon,
     n_evals: usize,
+    /// F62: periodic mode
+    wrapped: Option<Wrapped<'a>>,
 }
+
+struct Wrapped<'a> { wrap: &'a Wrap, period: f32, extent: (f32, f32), exterior: HazKey }
 
 impl<'a> SeparationEvaluator<'a> {
     pub fn new(
@@ -41,7 +46,42 @@ impl<'a> SeparationEvaluator<'a> {
             loss_evaluator: CollisionLossEvaluator::new(layout, ct, current_pk),
             shape_buff: item.shape_cd().as_ref().clone(),
             n_evals: 0,
+            wrapped: ct.wrap.as_deref().map(|wrap| Wrapped {
+                wrap,
+                period: wrap.period(layout),
+                extent: Wrap::extent(layout),
+                exterior: layout.cde().haz_key(&BasicHazardEntity::Exterior).expect("the exterior is always registered"),
+            }),
         }
+    }
+
+    /// F62: loss against the leaders and all their copies, by one query per shift of the candidate.
+    fn evaluate_wrapped(&mut self, dt: DTransformation, loss_bound: f32) -> SampleEval {
+        let w = self.wrapped.as_ref().unwrap();
+        let cde = self.layout.cde();
+        let dt = w.wrap.normalise(dt, self.item, w.period, &mut self.shape_buff);
+        self.loss_evaluator.reload(loss_bound, &self.shape_buff);
+        let shifts = Wrap::shifts(self.shape_buff.bbox(), w.period, w.extent.0, w.extent.1);
+        let mut clear = true;
+        // the unshifted query always runs: it is the one that sees the top and bottom walls
+        for k in std::iter::once(0).chain(shifts.filter(|k| *k != 0)) {
+            if k != 0 {
+                self.shape_buff.transform_from(self.item.shape_cd().as_ref(), &translated(dt, k as f32 * w.period).compose());
+                self.loss_evaluator.moved(&self.shape_buff);
+            }
+            let shape = &self.shape_buff;
+            self.collector.clear();
+            self.collector.insert(self.current_hazard.0, self.current_hazard.1);
+            if k != 0 { self.collector.insert(w.exterior, BasicHazardEntity::Exterior); }
+            let n_ignored_hazards = self.collector.len();
+            let mut should_stop = |hazard| self.loss_evaluator.add(hazard, shape);
+            if cde.collect_surrogate_collisions_until(shape, &NoFilter, &mut self.collector, &mut should_stop)
+                || cde.collect_poly_collisions_until(shape, &NoFilter, &mut self.collector, &mut should_stop) {
+                return SampleEval::Invalid;
+            }
+            clear &= self.collector.len() == n_ignored_hazards;
+        }
+        if clear { SampleEval::Clear { loss: 0.0 } } else { SampleEval::Collision { loss: self.loss_evaluator.loss() } }
     }
 }
 
@@ -58,6 +98,7 @@ impl<'a> SampleEvaluator for SeparationEvaluator<'a> {
             Some(SampleEval::Clear { .. }) => 0.0,
             _ => f32::INFINITY,
         };
+        if self.wrapped.is_some() { return self.evaluate_wrapped(dt, loss_bound); }
         let shape = self
             .shape_buff
             .transform_from(self.item.shape_cd().as_ref(), &dt.compose());

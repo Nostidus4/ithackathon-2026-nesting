@@ -12,6 +12,7 @@ use jagua_rs::geometry::DTransformation;
 use jagua_rs::probs::spp::entities::SPPlacement;
 use itertools::Itertools;
 use ordered_float::OrderedFloat;
+use crate::wrap::Wrap;
 
 /// V3-D17 M3: greedy exact left push of every item (sorted by x), `sweeps` passes. Works on `sep.prob` only.
 fn push_left(sep: &mut Separator, sweeps: usize) {
@@ -74,11 +75,12 @@ pub fn compression_phase(
     term: &impl Terminator,
     config: &CompressionConfig
 ) -> SPSolution {
-    let width_lower_bound = super::strip_width_lower_bound(&sep.prob);
+    let width_lower_bound = super::strip_width_lower_bound(&sep.prob, sep.ct.wrap.as_deref());
     let mut best_sol = init_sol.clone();
     let start = Instant::now();
     let mut n_failed_attempts = 0;
-    let kn = *crate::config::knobs();
+    let mut kn = *crate::config::knobs();
+    if sep.ct.wrap.is_some() { (kn.fit, kn.jam, kn.fit_log, kn.lns_n, kn.raster_n) = (false, false, false, 0, 0); } // F62: these know no copies
     if kn.fit { best_sol = jam_and_fit(sep, &best_sol, kn.jam); }
     let mut mult = 1.0f32; // adaptive step multiplier (KAS_ADAPT)
     let mut consec_fail = 0usize; // V3-D23: consecutive failed attempts (stall detector)
@@ -102,7 +104,7 @@ pub fn compression_phase(
     while !term.kill() && let step = shrink_step_size(n_failed_attempts) && step >= config.shrink_range.1 {
         let width = best_sol.strip_width();
         let step = if kn.adapt { step * mult } else { step };
-        let next_width = width * (1.0 - step);
+        let next_width = crate::wrap::scaled(sep.ct.wrap.as_deref(), width, 1.0 - step);
         if next_width < width_lower_bound || next_width >= width {
             info!("[CMPR] stopping at strip width lower bound: {:.3}", width_lower_bound);
             break;
@@ -152,8 +154,11 @@ fn attempt_to_compress(sep: &mut Separator, init_sol: &SPSolution, r_shrink: f32
     sep.rollback(init_sol, None);
 
     // Shrink the container by the provided amount at a random position
-    let new_width = init_sol.strip_width() * (1.0 - r_shrink);
-    let split_pos = sep.rng.random_range(0.0..sep.prob.strip_width());
+    let new_width = crate::wrap::scaled(sep.ct.wrap.as_deref(), init_sol.strip_width(), 1.0 - r_shrink);
+    let split_pos = if sep.ct.wrap.is_none() { sep.rng.random_range(0.0..sep.prob.strip_width()) } else {
+        let (x_min, x_max) = Wrap::extent(sep.prob.layout());
+        sep.rng.random_range(x_min..x_max)
+    };
     sep.change_strip_width(new_width, Some(split_pos)).ok()?;
 
     let finish = |sep: &mut Separator, sol_listener: &mut _| -> Option<SPSolution> {

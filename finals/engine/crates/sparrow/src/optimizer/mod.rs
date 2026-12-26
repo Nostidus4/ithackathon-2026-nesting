@@ -7,6 +7,7 @@ use crate::optimizer::separator::Separator;
 use crate::sample::uniform_sampler::allowed_poses;
 use crate::util::listener::{OptimizationPhase, ReportType, SolutionListener};
 use crate::util::terminator::Terminator;
+use crate::wrap::Wrap;
 use jagua_rs::geometry::geo_enums::RotationRange;
 use jagua_rs::geometry::geo_traits::TransformableFrom;
 use jagua_rs::geometry::DTransformation;
@@ -48,8 +49,8 @@ pub fn optimize(
 ) -> anyhow::Result<SPSolution> {
     let start_prob = build_start_prob(instance, &mut rng, initial_solution)?;
     let (expl_sep, final_explore_sol, _) =
-        explore_stage(start_prob, &mut rng, sol_listener, terminator, expl_config, None);
-    let (cmpr_sol, _) = compress_stage(expl_sep.prob, &final_explore_sol, &mut rng, sol_listener, terminator, cmpr_config, None);
+        explore_stage(start_prob, &mut rng, sol_listener, terminator, expl_config, None, None);
+    let (cmpr_sol, _) = compress_stage(expl_sep.prob, &final_explore_sol, &mut rng, sol_listener, terminator, cmpr_config, None, None);
     sol_listener.report(ReportType::Final, &cmpr_sol);
     Ok(cmpr_sol)
 }
@@ -87,10 +88,11 @@ pub fn explore_stage(
     terminator: &mut impl Terminator,
     expl_config: &ExplorationConfig,
     pool: Option<Arc<ThreadPool>>,
+    wrap: Option<Arc<Wrap>>,
 ) -> (Separator, SPSolution, ProfCounters) {
     sol_listener.report_phase(OptimizationPhase::Exploration);
     terminator.new_timeout(expl_config.time_limit);
-    let mut expl_separator = Separator::new_with_pool(start_prob, next_rng(rng), expl_config.separator_config, pool);
+    let mut expl_separator = Separator::new_wrapped(start_prob, next_rng(rng), expl_config.separator_config, pool, wrap);
     let solutions = exploration_phase(&mut expl_separator, sol_listener, terminator, expl_config);
     let final_explore_sol = solutions.into_iter().last().unwrap();
     let prof = expl_separator.prof;
@@ -106,10 +108,11 @@ pub fn compress_stage(
     terminator: &mut impl Terminator,
     cmpr_config: &CompressionConfig,
     pool: Option<Arc<ThreadPool>>,
+    wrap: Option<Arc<Wrap>>,
 ) -> (SPSolution, ProfCounters) {
     sol_listener.report_phase(OptimizationPhase::Compression);
     terminator.new_timeout(cmpr_config.time_limit);
-    let mut cmpr_separator = Separator::new_with_pool(prob, next_rng(rng), cmpr_config.separator_config, pool);
+    let mut cmpr_separator = Separator::new_wrapped(prob, next_rng(rng), cmpr_config.separator_config, pool, wrap);
     let cmpr_sol = compression_phase(&mut cmpr_separator, init_sol, sol_listener, terminator, cmpr_config);
     (cmpr_sol, cmpr_separator.prof)
 }
@@ -145,6 +148,15 @@ impl BlockLayout {
                 }
             }).collect(),
         }
+    }
+
+    /// F62: a layout exported from the wide container of a periodic run: `strip_width` = the period, x relative to the window.
+    pub fn unwrapped(mut self, wrap: Option<&Wrap>) -> Self {
+        if let Some(w) = wrap {
+            self.strip_width -= w.slack;
+            self.items.iter_mut().for_each(|i| i.tx -= w.margin);
+        }
+        self
     }
 
     /// External representation (for `import_solution` / JSON output). Density is not meaningful here (0).
@@ -217,20 +229,22 @@ struct BlockListener<'a, L: SolutionListener> {
     best: WidthCell,
     trace: Vec<(Duration, f32)>,
     best_layout: Option<BlockLayout>,
+    wrap: Option<Arc<Wrap>>,
 }
 
 impl<L: SolutionListener> SolutionListener for BlockListener<'_, L> {
     fn report(&mut self, report: ReportType, solution: &SPSolution) {
         if matches!(report, ReportType::ExplFeas | ReportType::CmprFeas | ReportType::Final) {
-            let w = solution.strip_width();
+            let w = solution.strip_width() - self.wrap.as_ref().map_or(0.0, |w| w.slack);
             if w < f32::from_bits(self.best.load(Ordering::Relaxed)) {
                 self.best.store(w.to_bits(), Ordering::Relaxed);
                 self.trace.push((self.t0.elapsed(), w));
-                self.best_layout = Some(BlockLayout::from_solution(solution));
+                self.best_layout = Some(BlockLayout::from_solution(solution).unwrapped(self.wrap.as_deref()));
             }
         }
         self.inner.report(report, solution);
     }
+    fn report_wrap(&mut self, wrap: &Arc<Wrap>) { self.wrap = Some(wrap.clone()); self.inner.report_wrap(wrap) }
     fn report_phase(&mut self, phase: OptimizationPhase) { self.inner.report_phase(phase) }
     fn report_separation_progress(&mut self, p: SeparationProgress) { self.inner.report_separation_progress(p) }
     fn report_separation_result(&mut self, r: SeparationResult) { self.inner.report_separation_result(r) }
@@ -254,20 +268,29 @@ pub fn run_block(
     let t0 = Instant::now();
     let best: WidthCell = Arc::new(AtomicU32::new(f32::INFINITY.to_bits()));
     let mut term = BlockTerminator { inner: terminator, best: best.clone(), target: spec.target_width.clone() };
-    let mut lis = BlockListener { inner: listener, t0, best: best.clone(), trace: vec![], best_layout: None };
+    let mut lis = BlockListener { inner: listener, t0, best: best.clone(), trace: vec![], best_layout: None, wrap: None };
 
     let mut start_prob = build_start_prob(instance, &mut rng, spec.warm.as_ref())?;
-    if spec.presep && spec.warm.is_some() {
+    let mut wrap: Option<Arc<Wrap>> = None;
+    if spec.periodic {
+        // A plain layout of length L is a periodic one with P = L, up to rounding; the separation below repairs that and any overlap of a warm start.
+        anyhow::ensure!(crate::PINNED.get().is_none_or(|p| p.is_empty()), "periodic mode does not support pinned items");
+        let w = Arc::new(Wrap::new(&start_prob)?);
+        start_prob = w.problem(&start_prob.save(), start_prob.instance())?;
+        lis.report_wrap(&w);
+        wrap = Some(w);
+    }
+    if (spec.presep && spec.warm.is_some()) || spec.periodic {
         // KAS D8: the warm start may overlap; separate it (widening the strip by 4% per failed attempt)
         term.new_timeout(spec.explore + spec.compress);
-        let mut sep = Separator::new_with_pool(start_prob, next_rng(&mut rng), cfg.expl_cfg.separator_config, spec.pool.clone());
+        let mut sep = Separator::new_wrapped(start_prob, next_rng(&mut rng), cfg.expl_cfg.separator_config, spec.pool.clone(), wrap.clone());
         let mut ok = false;
         for _ in 0..24 {
             let (sol, snap) = sep.separate(&term, &mut lis);
             if snap.get_total_loss() == 0.0 { ok = true; break; }
             if term.kill() { break; }
             sep.rollback(&sol, Some(&snap));
-            let w = sep.prob.strip_width() * 1.04;
+            let w = crate::wrap::scaled(wrap.as_deref(), sep.prob.strip_width(), 1.04);
             if sep.change_strip_width(w, None).is_err() { break; }
         }
         if !ok { anyhow::bail!("presep: could not separate the warm start"); }
@@ -278,11 +301,11 @@ pub fn run_block(
         start_prob = sep.prob;
     }
     let (expl_sep, final_explore_sol, p1) =
-        explore_stage(start_prob, &mut rng, &mut lis, &mut term, &cfg.expl_cfg, spec.pool.clone());
+        explore_stage(start_prob, &mut rng, &mut lis, &mut term, &cfg.expl_cfg, spec.pool.clone(), wrap.clone());
     let t_expl = t0.elapsed();
     structure::log_counters("explore");
     let (cmpr_sol, p2) = compress_stage(
-        expl_sep.prob, &final_explore_sol, &mut rng, &mut lis, &mut term, &cfg.cmpr_cfg, spec.pool.clone());
+        expl_sep.prob, &final_explore_sol, &mut rng, &mut lis, &mut term, &cfg.cmpr_cfg, spec.pool.clone(), wrap.clone());
     structure::log_counters("compress");
     lis.report(ReportType::Final, &cmpr_sol);
     let hit_target = term.target_hit();
@@ -290,7 +313,7 @@ pub fn run_block(
     let mut prof = p1;
     prof += p2;
     Ok(BlockResult {
-        best: BlockLayout::from_solution(&cmpr_sol),
+        best: BlockLayout::from_solution(&cmpr_sol).unwrapped(wrap.as_deref()),
         stats: RunStats {
             explore_wall: t_expl,
             compress_wall: t0.elapsed() - t_expl,
@@ -304,7 +327,8 @@ pub fn run_block(
 
 /// Conservative lower bound on strip width, including the container's inset.
 /// Leave relative slack for f32 rotation and bounding-box rounding near exact fits.
-fn strip_width_lower_bound(prob: &SPProblem) -> f32 {
+fn strip_width_lower_bound(prob: &SPProblem, wrap: Option<&Wrap>) -> f32 {
+    if let Some(w) = wrap { return w.min_period + w.slack; }
     const REL_TOL: f32 = 1e-6;
     let container = prob.layout().container().outer_cd().bbox();
     let width_inset = prob.strip_width() - container.width();

@@ -41,6 +41,12 @@ impl<'a> CollisionLossEvaluator<'a> {
         self.poles_soa.load(&_shape.surrogate().poles);
     }
 
+    /// F62: the same item at another place, keeping the loss so far.
+    pub(super) fn moved(&mut self, _shape: &SPolygon) {
+        #[cfg(feature = "simd")]
+        self.poles_soa.load(&_shape.surrogate().poles);
+    }
+
     pub(super) fn add(&mut self, hazard: BasicHazardEntity, shape: &SPolygon) -> bool {
         // An unbounded evaluation stays unbounded even if accumulated loss overflows.
         let remaining = if self.loss_bound == f32::INFINITY {

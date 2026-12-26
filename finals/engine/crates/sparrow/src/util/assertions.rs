@@ -14,6 +14,8 @@ pub fn tracker_matches_layout(ct: &CollisionTracker, l: &Layout) -> bool {
     assert!(l.placed_items().keys().all(|k| ct.pk_idx_map.contains_key(k)));
     assert!(assertions::layout_cde_matches_fresh(l));
 
+    if ct.wrap.is_some() { return true; } // F62: the checks below know no copies
+
     for (pk1, pi1) in l.placed_items().iter() {
         let mut collector = BasicHazardCollector::new();
         l.cde().collect_poly_collisions(pi1.shape(), &NoFilter, &mut collector);

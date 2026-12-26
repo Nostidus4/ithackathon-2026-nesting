@@ -10,7 +10,10 @@ use jagua_rs::collision_detection::hazards::collector::BasicHazardCollector;
 use jagua_rs::collision_detection::hazards::BasicHazardEntity;
 use jagua_rs::collision_detection::hazards::filter::NoFilter;
 use jagua_rs::entities::{Layout, PItemKey};
-use jagua_rs::geometry::geo_traits::CollidesWith;
+use jagua_rs::geometry::geo_traits::{CollidesWith, TransformableFrom};
+use jagua_rs::geometry::primitives::SPolygon;
+use jagua_rs::geometry::DTransformation;
+use crate::wrap::{translated, Wrap};
 use jagua_rs::probs::spp::entities::SPSolution;
 use jagua_rs::Instant;
 use log::{debug, info, warn};
@@ -51,7 +54,7 @@ struct KickState { t: f64, before: f32, relaxed: f32, target: f32 }
 pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionListener, term: &impl Terminator, config: &ExplorationConfig) -> Vec<SPSolution> {
     let start = Instant::now();
     let initial_eval_count = sep.total_evals;
-    let width_lower_bound = super::strip_width_lower_bound(&sep.prob);
+    let width_lower_bound = super::strip_width_lower_bound(&sep.prob, sep.ct.wrap.as_deref());
     let mut current_width = sep.prob.strip_width();
     let mut best_width = current_width;
 
@@ -69,7 +72,7 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
     if let Some(path) = collog {
         collog_write(path, &format!("{{\"event\":\"start\",\"pid\":{},\"n_items\":{},\"width\":{:.3}}}", std::process::id(), sep.prob.layout().placed_items().len(), current_width));
     }
-    let kcfg = kick_cfg();
+    let kcfg = kick_cfg().filter(|_| sep.ct.wrap.is_none());
     let mut kick: Option<KickState> = None;
     let mut n_kicks = 0usize;
     let mut n_regained = 0usize;
@@ -135,7 +138,7 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
             }
             // Shrink the strip width and clear the infeasible solution pool
             ev_since_shrink = 0;
-            let next_width = current_width * (1.0 - shrink_step);
+            let next_width = crate::wrap::scaled(sep.ct.wrap.as_deref(), current_width, 1.0 - shrink_step);
             if next_width < width_lower_bound || next_width >= current_width {
                 info!("[EXPL] stopping at strip width lower bound: {:.3}", width_lower_bound);
                 break;
@@ -259,7 +262,7 @@ pub fn exploration_phase(sep: &mut Separator, sol_listener: &mut impl SolutionLi
 /// the swapped pairs as (tracker idx 1, type 1, tracker idx 2, type 2) for the V3-D31 collision log).
 fn disrupt_solution(sep: &mut Separator, config: &ExplorationConfig) -> (bool, Vec<(usize, usize, usize, usize)>) {
     let kn = crate::config::knobs();
-    if kn.lns_n > 0 && rand::RngExt::random::<f32>(&mut sep.rng) < kn.struct_p_expl() {
+    if kn.lns_n > 0 && sep.ct.wrap.is_none() && rand::RngExt::random::<f32>(&mut sep.rng) < kn.struct_p_expl() {
         if super::structure::lns_perturb(sep, kn.lns_n) {
             info!("[EXPL] disrupting by group ruin-and-recreate ({} neighbours)", kn.lns_n);
             super::structure::LNS_EXPL_TRIED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -376,6 +379,11 @@ fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig, touched: &[PIte
 
     let pk1 = sep.move_item(pk1, dt1_new);
     let pk2 = sep.move_item(pk2, dt2_new);
+    if let Some(wrap) = sep.ct.wrap.clone() {
+        carry_contained(sep, &wrap, pk1, pk2, dt1_old);
+        carry_contained(sep, &wrap, pk2, pk1, dt2_old);
+        return Some((swap_rec, (pk1, pk2)));
+    }
 
 
     // Step 4: Move all items that are practically contained by one of the swapped items to the "empty space" created by the moved item.
@@ -419,6 +427,27 @@ fn disrupt_once(sep: &mut Separator, config: &ExplorationConfig, touched: &[PIte
         }
     }
     Some((swap_rec, (pk1, pk2)))
+}
+
+/// F62: step 4 of `disrupt_once` for the swapped piece `pk`, which was at `old`; copies of `pk` contain pieces across the seam.
+fn carry_contained(sep: &mut Separator, wrap: &Wrap, pk: PItemKey, other: PItemKey, old: DTransformation) {
+    let l = sep.prob.layout();
+    let (pi, p, (x_min, x_max)) = (&l.placed_items()[pk], wrap.period(l), Wrap::extent(l));
+    let mut done = vec![pk, other];
+    let mut moves = vec![];
+    let mut shape = pi.shape().as_ref().clone();
+    for k in Wrap::shifts(pi.shape().bbox(), p, x_min, x_max) {
+        let at = translated(pi.d_transf(), k as f32 * p);
+        shape.transform_from(pi.item().shape_cd().as_ref(), &at.compose());
+        let to_old = at.compose().inverse().transform(&old.compose());
+        for c in contained_in(l, &shape) {
+            if done.contains(&c) { continue; }
+            done.push(c);
+            let c_pi = &l.placed_items()[c];
+            moves.push((c, convert_sample_to_closest_feasible(c_pi.d_transf().compose().transform(&to_old).decompose(), c_pi.item())));
+        }
+    }
+    for (c, dt) in moves { sep.move_item(c, dt); }
 }
 
 /// V3-D31: path of the collision log, `None` when KAS_COLLOG is unset.
@@ -495,10 +524,16 @@ fn collog_attempt(sep: &Separator, attempt: usize, wall: f64, evals: usize, widt
 
 /// Collects all items which point of inaccessibility (POI) is contained by pk_c's shape.
 fn practically_contained_items(layout: &Layout, pk_c: PItemKey) -> Vec<PItemKey> {
-    let pi_c = &layout.placed_items()[pk_c];
+    let mut v = contained_in(layout, layout.placed_items()[pk_c].shape());
+    v.retain(|pk| *pk != pk_c); // Ensure we don't include the item itself
+    v
+}
+
+/// All items (not pinned) whose POI lies in `shape`.
+fn contained_in(layout: &Layout, shape: &SPolygon) -> Vec<PItemKey> {
     // Detect all collisions with the item pk_c's shape.
     let mut collector = BasicHazardCollector::new();
-    layout.cde().collect_poly_collisions(pi_c.shape(), &NoFilter, &mut collector);
+    layout.cde().collect_poly_collisions(shape, &NoFilter, &mut collector);
 
     // Filter out the items that have their POI contained by pk_c's shape.
     collector.iter()
@@ -508,11 +543,11 @@ fn practically_contained_items(layout: &Layout, pk_c: PItemKey) -> Vec<PItemKey>
                 _ => None
             }
         })
-        .filter(|pk| *pk != pk_c && !crate::is_pinned(layout.placed_items()[*pk].item().idx())) // Ensure we don't include the item itself
+        .filter(|pk| !crate::is_pinned(layout.placed_items()[*pk].item().idx()))
         .filter(|pk| {
             // Check if the POI of the item is contained by pk_c's shape
             let poi = layout.placed_items()[*pk].shape().poi();
-            pi_c.shape().collides_with(&poi.center)
+            shape.collides_with(&poi.center)
         })
         .collect_vec()
 }

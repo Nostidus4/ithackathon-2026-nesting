@@ -8,6 +8,9 @@ use jagua_rs::collision_detection::hazards::filter::NoFilter;
 use jagua_rs::entities::{Layout, PItemKey};
 use ordered_float::Float;
 use slotmap::SecondaryMap;
+use std::sync::Arc;
+use crate::wrap::{translated, Wrap};
+use jagua_rs::geometry::geo_traits::TransformableFrom;
 
 /// Tracker of both collisions between pair of items and collisions with the container.
 /// It also stores the weights for every pair of hazards and is used as a cache for collisions.
@@ -17,12 +20,16 @@ pub struct CollisionTracker {
     pub pk_idx_map: SecondaryMap<PItemKey, usize>,
     pub pair_collisions: PairMatrix,
     pub container_collisions: Vec<CTEntry>,
+    /// F62: periodic mode (`None` = plain strip)
+    pub wrap: Option<Arc<Wrap>>,
 }
 
 pub type CTSnapshot = CollisionTracker;
 
 impl CollisionTracker {
-    pub fn new(l: &Layout) -> Self {
+    pub fn new(l: &Layout) -> Self { Self::with_wrap(l, None) }
+
+    pub fn with_wrap(l: &Layout, wrap: Option<Arc<Wrap>>) -> Self {
         let size = l.placed_items().len();
 
         // Create the tracker
@@ -33,6 +40,7 @@ impl CollisionTracker {
                 .collect(),
             pair_collisions: PairMatrix::new(size),
             container_collisions: vec![CTEntry { weight: 1.0, loss: 0.0 }; size],
+            wrap,
         };
 
         // Recompute the loss for all items
@@ -59,6 +67,8 @@ impl CollisionTracker {
             self.pair_collisions[(idx, i)].loss = 0.0;
         }
         self.container_collisions[idx].loss = 0.0;
+
+        if let Some(wrap) = self.wrap.clone() { return self.recompute_wrapped(pk, l, &wrap); }
 
         // Compute which hazards are currently colliding with the item
         let mut collector = BasicHazardCollector::with_capacity(l.placed_items().len() + 1);
@@ -89,6 +99,37 @@ impl CollisionTracker {
                     self.container_collisions[idx].loss = loss;
                 }
                 _ => unimplemented!("unsupported hazard entity"),
+            }
+        }
+    }
+
+    /// F62: as `recompute_loss_for_item` (losses already reset), against the leaders and all their copies.
+    fn recompute_wrapped(&mut self, pk: PItemKey, l: &Layout, wrap: &Wrap) {
+        let idx = self.pk_idx_map[pk];
+        let pi = &l.placed_items()[pk];
+        let p = wrap.period(l);
+        let (x_min, x_max) = Wrap::extent(l);
+        let mut buf = pi.shape().as_ref().clone();
+        for k in Wrap::shifts(pi.shape().bbox(), p, x_min, x_max) {
+            if k != 0 { buf.transform_from(pi.item().shape_cd().as_ref(), &translated(pi.d_transf(), k as f32 * p).compose()); }
+            let shape = if k == 0 { pi.shape().as_ref() } else { &buf };
+            let mut collector = BasicHazardCollector::with_capacity(l.placed_items().len() + 1);
+            l.cde().collect_poly_collisions(shape, &NoFilter, &mut collector);
+            for (_, haz) in collector.iter() {
+                match haz {
+                    // A piece on its own copy counts too (on the diagonal). `Wrap::min_period` keeps this from happening; no move could repair it.
+                    BasicHazardEntity::PlacedItem { pk: other_pk, .. } if k != 0 || *other_pk != pk => {
+                        let loss = quantify_collision_poly_poly(shape, l.placed_items()[*other_pk].shape());
+                        assert!(loss > 0.0, "loss for a collision should be > 0.0");
+                        let idx_other = self.pk_idx_map[*other_pk];
+                        self.pair_collisions[(idx, idx_other)].loss += loss;
+                    }
+                    // top and bottom only: the container is wide enough for every piece in the window
+                    BasicHazardEntity::Exterior if k == 0 => {
+                        self.container_collisions[idx].loss = quantify_collision_poly_container(shape, l.container().outer_cd().bbox());
+                    }
+                    _ => {}
+                }
             }
         }
     }
