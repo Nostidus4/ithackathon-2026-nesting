@@ -11,6 +11,11 @@ Server layout (`finals/server/`): `app.py` wiring, `routes.py` endpoints, `schem
 Tests: `pip install -r requirements-dev.txt && python -m pytest tests` (fake engine, about 1 minute); real-engine demo flow: `CUTPLAN_E2E=1 python experiments/with_lock.py python -m pytest tests/test_e2e_demo.py -s`.
 
 Benchmark: `../.venv/bin/python experiments/bench.py SECONDS MODE [names] ['{"max_length":6000}']` (takes a machine-wide lock).
+Experiment matrix (WSL/Linux/macOS; 300 s, 8 processes per run, 2 runs at a time; resumable, results in `runs/<tag>/`):
+
+    python experiments/run_matrix.py --tag base --tier quick|val|full    # 4 dev sets | all 10 | 10 x 3 modes x 3 seeds
+    python experiments/report.py runs/base [runs/new]                     # exam-style score; two folders = A/B
+
 Workflow: experiments = issue → branch → results on the issue → merge; UI/UX = straight to main.
 
 Database: `DATABASE.md` (design, privacy, retention). Backup: `python -m server.db backup FILE`, also `check` and `stats`.
