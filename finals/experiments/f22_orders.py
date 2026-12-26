@@ -58,8 +58,8 @@ def one(raw, name, mode, limits, budget, seed):
         from server.kinds import plan
         def make(*a, **k): seen.append(planner.Planner(*a, seed=seed, **k)); return seen[-1]
         assign = plan._choose_layer_assignments
-        def choose(p, usable):                            # the first call is before the final shortening
-            picks = assign(p, usable)
+        def choose(p, usable, *limit):                    # the first call is before the final shortening
+            picks = assign(p, usable, *limit)
             if picks: before.append(sum(usable[n].L * v for n, v in picks[0][1].items()))
             return picks
         plan.Planner, plan._choose_layer_assignments = make, choose

@@ -28,7 +28,7 @@ class Stub:
     def run(self):
         t = time.time(); self.event.wait(self.T * self.speed)
         with LOCK: LOG.append((self.seed, tuple((i.size, i.piece["id"], len(i.slots)) for i in self.items), self.warm is None, t, time.time()))
-        if self.fail(self.seed): return None
+        if self.fail(self.seed): self.err = ""; return None       # no layout in time, as opposed to an engine error (Planner.diagnose)
         gap = 20 * random.Random(self.seed).random(); x, out = 0.0, []
         for i, it in enumerate(self.items):
             w = max(v[0] for v in it.piece["vertices"])
