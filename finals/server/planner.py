@@ -238,6 +238,41 @@ class Planner:
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None; self.ptab = None
         self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.belief = {k: Gain(*CFG[k + "_gain"], GAIN_WEIGHT) for k in ("merge", "cont")}; self.law = {}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
+        self.decisions: list[dict] = []; self.dec_n: dict[str, int] = {}      # what the model said before each job and what came out (see dec_open); a plain log, it never feeds back
+
+    # ---- log of the model's predictions (shown to the user as "AI đã học gì?"; reads only, draws nothing from rng or r)
+    DEC_CAP = 300
+
+    def dec_open(self, kd, n, T, before=None):
+        """Called under the lock when a job starts. A fresh job: what the model expects for mix n (posterior mean and sd of the utilisation,
+        same features as Model.add). Merge, cont, end: the length (mm) to beat. Returns the entry, or None: a failure here never reaches the search."""
+        try:
+            e = {"t": round(self.elapsed(), 1), "kind": kd, "mix": {s: int(v) for s, v in zip(self.S, n) if v}, "predicted": None, "sd": None,
+                 "actual": None, "better": None, "before": None if before is None else round(float(before), 1), "after": None}
+            if kd == "fresh":
+                m = self.model; x = m.x(n, T / float(self.pc @ n)); y = np.linalg.solve(m.P, x)        # one solve: mean = x C b, variance = x C x
+                mean = float(y @ m.b); sd = math.sqrt(max(0.0, float(x @ y)) + m.noise ** 2)
+                if math.isfinite(mean) and math.isfinite(sd): e["predicted"], e["sd"] = round(min(1.0, max(0.0, mean)), 4), round(sd, 4)
+            self.dec_n[kd] = self.dec_n.get(kd, 0) + 1; self.decisions.append(e)
+            if len(self.decisions) > self.DEC_CAP: del self.decisions[0]
+            return e
+        except Exception as ex:
+            self.last_err = self.last_err or f"decisions {ex!r}"; return None
+
+    def dec_close(self, e, n, res, ok):
+        """The job ended: res = (length, placed) or None (cut, failed)."""
+        if e is None: return
+        try:
+            e["better"] = bool(ok)
+            if res:
+                L = float(res[0]); e["after"] = round(L, 1)
+                if e["kind"] == "fresh": e["actual"] = round(self.util(n, L), 4)
+        except Exception as ex: self.last_err = self.last_err or f"decisions {ex!r}"
+
+    def decisions_report(self):
+        """Compact log for the API: None when nothing was recorded. `counts` stay right when the list was cut."""
+        if not self.dec_n: return None
+        return {"items": [dict(e) for e in list(self.decisions)], "counts": dict(self.dec_n), "cap": self.DEC_CAP}
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
@@ -460,6 +495,7 @@ class Planner:
                 elif pw: run = pairs.PairRun(self, n, fl, T, jid * 7919 % 100003, self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]); self.stats["pair"] = self.stats.get("pair", 0) + 1
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
                 self.running[jid] = (run, n)
+                dec = self.dec_open(kd, n, T, expect[0] if expect else None)
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
             try: res = run.run() if bw or not self.on_layout else run.run(self.follower(jid, n, fl))
             finally: kill.cancel()
@@ -470,6 +506,7 @@ class Planner:
             g = self.realised(n, fl, res, ok, expect[0]) if CFG["learn_gain"] == 2 and expect and not self.stop_flag else None        # exact geometry, so outside the lock
             with self.lock:
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
+                self.dec_close(dec, n, res, ok)
                 if g is not None: self.believe(kd, g, expect[1])
                 elif expect and not run.stopped: self.learn(kd, expect, res[0] if res else None)
                 if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))

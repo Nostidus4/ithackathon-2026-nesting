@@ -237,6 +237,7 @@ class JobState(BaseModel):
     wait_estimate_s: Optional[int] = Field(None, description="Rough wait until this job starts, from the budgets ahead")
     time_budget_s: Optional[float] = None
     saved: bool = Field(True, description="False: the server could not write this job to disk (it still computes and answers while it runs)")
+    decisions: Optional[dict[str, Any]] = Field(None, description="kind=plan, finished jobs only: what the model predicted before each job and what came out, see API.md")
     curve: Optional[dict[str, Any]] = Field(None, description="kind=table_curve: points, thresholds and recommendation, see API.md")
 
 

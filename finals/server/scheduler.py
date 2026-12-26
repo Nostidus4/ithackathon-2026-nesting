@@ -15,6 +15,7 @@ from .db import Store
 log = logging.getLogger("cutplan.queue")
 CHECKPOINT_EVERY_S = 5.0
 SHUTDOWN_WAIT_S = 20.0
+KEEP_DECISIONS = 30           # finished plan jobs whose log of model predictions stays in memory (not in the database; gone after a restart)
 KEEP_UNSAVED = 20             # finished jobs the disk refused stay readable from memory (newest kept)
 
 
@@ -27,6 +28,7 @@ class JobQueue:
         self.settings, self.store = settings, store
         self._lock = threading.Condition(); self._waiting: collections.deque[Job] = collections.deque()
         self._live: dict[str, Job] = {}; self._unsaved: collections.OrderedDict[str, Job] = collections.OrderedDict(); self._running: Optional[Job] = None; self._closing = False
+        self.decisions: collections.OrderedDict[str, dict] = collections.OrderedDict()
         self._worker = threading.Thread(target=self._work, name="job-worker", daemon=True); self._worker.start()
         self._saver = threading.Thread(target=self._checkpoint_loop, name="job-checkpoint", daemon=True); self._saver.start()
 
@@ -100,6 +102,9 @@ class JobQueue:
             kill_engine_children(core.ENGINE)              # before the next job starts, or it would kill that job's engines
             with self._lock:
                 self._live.pop(job.id, None); self._running = None
+                if job.decisions and not job.discard:
+                    self.decisions[job.id] = job.decisions
+                    while len(self.decisions) > KEEP_DECISIONS: self.decisions.popitem(last=False)
                 if not job.saved and not job.discard: self._unsaved[job.id] = job; self._unsaved.move_to_end(job.id)
                 while len(self._unsaved) > KEEP_UNSAVED: self._unsaved.popitem(last=False)
             self._retry_unsaved()

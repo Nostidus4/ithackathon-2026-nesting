@@ -78,6 +78,7 @@ class JobService:
         live = self.queue.live(job_id)
         if live is not None: return live if live.workspace_id == workspace_id else None
         state = self.store.job_state(job_id, workspace_id)
+        if state and job_id in self.queue.decisions and "decisions" not in state: state = {**state, "decisions": self.queue.decisions[job_id]}      # kept in memory only: no schema change
         return StoredJob(state, self.store) if state else None
 
     def stop(self, job: Job | StoredJob) -> dict:

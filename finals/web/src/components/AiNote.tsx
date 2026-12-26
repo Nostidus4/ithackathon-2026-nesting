@@ -24,6 +24,7 @@ export function AiNoteButton({ open, setOpen }: { open: boolean; setOpen: (b: bo
               <li data-testid="ai-data-note">{ai
                 ? "Trợ lý hỏi đáp: khi bật công tắc AI, câu bạn gõ và số liệu kế hoạch (hiệu suất, số mét vải, số sơ đồ, số lớp) được gửi tới Google Gemini. Hình dạng rập và tên file không được gửi. Tắt công tắc thì không có gì rời khỏi máy chủ."
                 : "Trợ lý hỏi đáp đang ở chế độ cơ bản: câu hỏi được đọc bằng quy tắc có sẵn trên máy chủ, không có dữ liệu nào gửi ra ngoài."}</li>
+              <li>Mô hình đoán gì và thực tế ra sao: sau mỗi lượt tính có thẻ «AI đã học gì?» ngay dưới các phương án, với số đoán, số thật và nhật ký tải về được.</li>
               <li>Thuật toán tối ưu xếp chi tiết lên khổ vải; mô hình thống kê chỉ gợi ý thứ tự thử các tỷ lệ cỡ.</li>
               <li>Bảng chỉ tiêu và hình vẽ được tính từ tọa độ đỉnh của từng chi tiết, không dùng số cài sẵn.</li>
               <li>Khi chỉnh tay, phần mềm tính lại chiều dài và chỉ tiêu ngay tại máy, rồi nhờ máy chủ kiểm tra lại toàn bộ phương án.</li>

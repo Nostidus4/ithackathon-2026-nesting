@@ -40,6 +40,9 @@ export interface JobRequest {
   time_budget_s: number; from_job_id?: string; lengths?: number[]; counts?: Record<SizeName, number> | null; placements?: Placement[]; locked?: number[];
 }
 export interface Mix { counts: Record<SizeName, number>; sets: number; length_mm: number; efficiency: number; mm_per_set: number; chosen: boolean }
+/** What the planner's online model predicted before each job and what came out (server: Planner.decisions_report). */
+export interface Decision { t: number; kind: "fresh" | "merge" | "cont" | "end"; mix: Record<SizeName, number>; predicted: number | null; sd: number | null; actual: number | null; better: boolean | null; before: number | null; after: number | null }
+export interface Decisions { items: Decision[]; counts: Record<string, number>; cap: number }
 export interface JobState {
   job_id: string; kind: JobKind; status: "queued" | "running" | "done" | "error" | "infeasible";
   error?: string; outcome?: string | null; phase: string; progress: number; elapsed_s: number;
@@ -47,6 +50,7 @@ export interface JobState {
   ahead?: number; mixes?: Mix[] | null;
   curve?: import("./components/TableAdvisor").TableCurve | null;
   time_budget_s?: number;
+  decisions?: Decisions | null;
   preview?: { counts: Record<SizeName, number>; length_mm: number; efficiency: number; placements: Placement[] } | null;
 }
 export interface ResultFile {

@@ -22,7 +22,7 @@ class Job:
         self.piece_rot = req["piece_rot"] if self.mode == "free" else []
         self.prot = {(r["size"], r["id"]): int(r["angle"]) for r in self.piece_rot}
         self.status = "queued"; self.phase = "Đang chờ máy tính rảnh"; self.error = None; self.outcome = None
-        self.log: list = []; self.trace: list = []; self.plans: list = []; self.preview = None; self.mixes = None; self.curve = None
+        self.log: list = []; self.trace: list = []; self.plans: list = []; self.preview = None; self.mixes = None; self.curve = None; self.decisions = None
         self.created_at = time.time(); self.t0 = None; self.t1 = None
         self.last_seen = time.time(); self.hidden_poll = False          # when the web app last asked about this job (see JobQueue.reap_orphans)
         self.stop_flag = False; self._stoppers: list[Callable[[], None]] = []; self._preview_at = 0.0
@@ -83,6 +83,7 @@ class Job:
                "progress": 1.0 if self.finished else min(.99, self.elapsed() / self.budget), "elapsed_s": round(self.elapsed(), 1),
                "log": self.log[-200:], "trace": self.trace, "plans": self.plans, "ahead": 0, "preview": self.preview, "mixes": self.mixes,
                "outcome": self.outcome, "interrupted": False, "time_budget_s": self.budget, "saved": self.saved, "curve": self.curve}
+        if self.finished and self.decisions: out["decisions"] = self.decisions        # only when finished: the list is long for a poll
         if self.status == "queued" and self.queue:
             out.update(self.queue.position_info(self))
         return out

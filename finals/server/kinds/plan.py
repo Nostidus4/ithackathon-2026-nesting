@@ -27,6 +27,7 @@ def run(job: Job):
         from ..pool import pooled_run
         pooled_run(planner, CFG["islands"], job)
     else: planner.run()
+    job.decisions = planner.decisions_report()
     job.phase = "Chọn số lớp và kiểm tra"
     usable = planner.usable()
     job.say(f"Đã giác {planner.jobs} lượt, có {len(usable)} sơ đồ hợp lệ. Giải quy hoạch nguyên để chọn số lớp")

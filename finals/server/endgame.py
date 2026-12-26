@@ -34,12 +34,12 @@ def run(planner, seconds: float) -> int:
             started.add(n)
             planner.jobs += 1; key = planner.jobs; planner.stats["end"] = planner.stats.get("end", 0) + 1
             job = MarkerRun(planner.o, planner.items(n, c.flips), T, key * 7919 % 100003, WORKERS, .2, {"strip_width": c.L + .05, "items": planner.shifted(c)})
-            flips = c.flips; planner.running[key] = (job, n)
+            flips = c.flips; planner.running[key] = (job, n); dec = planner.dec_open("end", n, T, c.L)
         kill = threading.Timer(max(.5, min(T + 2, end - time.time())), job.stop); kill.start()
         try: found = job.run(planner.follower(key, n, flips)) if planner.on_layout else job.run()
         finally: kill.cancel()
         shorter = bool(found) and planner.accept(n, flips, found[1])
-        with planner.lock: planner.running.pop(key, None); done.add(n); planner.cols[n].seconds += T * WORKERS
+        with planner.lock: planner.running.pop(key, None); done.add(n); planner.cols[n].seconds += T * WORKERS; planner.dec_close(dec, n, found, shorter)
         if shorter: better.append(n); planner.improved("end", n)
 
     def safe(n):

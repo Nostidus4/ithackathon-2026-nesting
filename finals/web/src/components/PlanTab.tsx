@@ -24,6 +24,7 @@ import { planLabel } from "../planLabel";
 /** The server writes 84.31%; the page shows 84,31%. */
 const viNumbers = (s: string) => s.replace(/(\d)\.(\d+)(?=\s?(?:%|m\b|s\b|mm\b))/g, "$1,$2");
 const ExportDialog = lazy(() => import("./ExportDialog"));
+const AiLearning = lazy(() => import("./AiLearning"));
 
 function LogList({ st, h = "h-[150px]" }: { st: JobState | null; h?: string }) {
   const ref = useRef<HTMLOListElement>(null); const n = st?.log.length ?? 0;
@@ -201,6 +202,7 @@ export function PlanTab() {
             <Compare plans={plans} selectedId={selectedId} onSelect={setSelectedId} edited={edited} />
           </details>
         </div>)}
+      {sel && !running && st?.decisions?.items?.length ? <Suspense fallback={null}><AiLearning st={st} /></Suspense> : null}
       {sel && !running && <AdvisorSlot />}
       {!running && <ScenarioTable />}
       {sel && !running && <div key={sel.id} className="nep-fade"><PlanDetail plan={sel} /></div>}
