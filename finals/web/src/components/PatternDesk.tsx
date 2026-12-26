@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { LayoutGrid, Scan, Ruler } from "lucide-react";
 import { area, bbox } from "../geometry";
 import { useApp } from "../store";
 import type { InPiece } from "../types";
-import { fmt, fmtInt } from "./ui";
+import { AnimatedNumber, fmt, fmtInt } from "./ui";
 import { sum } from "../metrics";
 
 function Drawing({piece}: {piece: InPiece}) {
@@ -15,18 +15,20 @@ function Drawing({piece}: {piece: InPiece}) {
   const points = piece.vertices.map(([x,y]) => [left+(x-b.x0)*k, top+(b.y1-y)*k].join(",")).join(" ");
   return <div className="drawing">
     <svg viewBox="0 0 640 370" role="img" aria-label={`${piece.id}, rộng ${fmt(w)} mm, cao ${fmt(h)} mm`}>
+      <g key={piece.id + points.length + Math.round(w)} className="draw-in">
       <path stroke="currentColor" strokeDasharray="4 5" opacity=".5" fill="none"
         d={`M${left} ${bottom+25}V${top}H${right+25}M${right+25} ${bottom}H${left}M${right} ${top}V${bottom+25}`}/>
-      <polygon stroke="currentColor" strokeWidth="2" fill="var(--accent)" fillOpacity=".13" points={points}/>
-      <path stroke="currentColor" fill="none"
+      <polygon className="draw-shape" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill="var(--accent)" fillOpacity=".13" points={points}/>
+      <path className="draw-dim" pathLength={1} stroke="currentColor" fill="none"
         d={`M${left} ${bottom+20}H${right} M${left} ${bottom+15}v10 M${right} ${bottom+15}v10
           M${right+20} ${top}V${bottom} M${right+15} ${top}h10 M${right+15} ${bottom}h10`}/>
-      <g textAnchor="middle" fill="currentColor" fontSize="15">
+      <g className="draw-text" textAnchor="middle" fill="currentColor" fontSize="15">
         <text x="300" y={bottom+44}>{fmt(w,1)} mm</text>
         <text transform={`translate(${right+43} 165) rotate(-90)`}>{fmt(h,1)} mm</text>
       </g>
+      </g>
     </svg>
-    <footer><strong>{piece.id}</strong><span>{piece.quantity} chi tiết/bộ</span><span>{fmt(area(piece.vertices)/100,1)} cm²</span></footer>
+    <footer><strong>{piece.id}</strong><span>{piece.quantity} chi tiết/bộ</span><span><AnimatedNumber value={area(piece.vertices)/100} decimals={1} duration={400} /> cm²</span></footer>
   </div>;
 }
 
@@ -34,7 +36,7 @@ export function PatternDesk() {
   const { input, inputName } = useApp();
   const [chosen, choose] = useState("");
   const [index, select] = useState(0);
-  const [grid, setGrid] = useState(false);
+  const [grid, setGrid] = useState(false); const list = useRef<HTMLDivElement>(null);
   if (!input) return null;
   const sizes = Object.keys(input.order);
   const size = sizes.includes(chosen) ? chosen : sizes[0];
@@ -53,7 +55,13 @@ export function PatternDesk() {
     {!active ? <p>Chưa có rập cho cỡ này.</p> :
     <div className={grid ? "desk-grid" : "desk-split"}>
       {!grid && <Drawing piece={active}/>}
-      <div className="pieces" aria-label="Bộ rập">
+      <div className="pieces" ref={list} aria-label="Bộ rập (phím mũi tên để chuyển chi tiết)" onKeyDown={(e) => {
+          const k = e.key; const next = k === "ArrowDown" || k === "ArrowRight" ? 1 : k === "ArrowUp" || k === "ArrowLeft" ? -1 : 0;
+          if (!next && k !== "Home" && k !== "End") return; e.preventDefault();
+          const i = k === "Home" ? 0 : k === "End" ? pieces.length - 1 : Math.max(0, Math.min(pieces.length - 1, pieces.indexOf(active) + next));
+          select(i); setGrid(false);
+          requestAnimationFrame(() => { const b = list.current?.querySelectorAll<HTMLElement>("button")[i]; b?.focus({ preventScroll: true }); b?.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+        }}>
         {pieces.map((piece,i) => {
           const b = bbox(piece.vertices);
           return <button key={i} aria-pressed={!grid && active === piece} onClick={() => { select(i); setGrid(false); }}>
