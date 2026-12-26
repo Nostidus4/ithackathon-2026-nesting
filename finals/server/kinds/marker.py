@@ -6,6 +6,7 @@ from ..core import MarkerRun, Order, to_placements
 from ..job import Job
 from ..plans import mix_text
 from ..planner import PROCS, Column, Infeasible, Planner
+from ..polish import polish_columns
 
 
 def run(job: Job):
@@ -74,10 +75,12 @@ class _MarkerSearch:
     def run(self) -> Column | None:
         if not self.job.stop_flag:
             with ThreadPoolExecutor(PROCS) as pool: list(pool.map(self._worker, range(PROCS)))
+            self.job.phase = "Rút ngắn lần cuối"
+            if polish_columns(self.planner, [self.mix], max(2.0, self.job.budget - self.job.elapsed() - 1.0)): self._record_improvement()
         return self.planner.cols.get(self.mix) or self.best.get(self.mix)
 
     def _worker(self, index: int):
-        job, planner, mix, budget = self.job, self.planner, self.mix, self.job.budget
+        job, planner, mix, budget = self.job, self.planner, self.mix, self.job.budget - min(5.0, .08 * self.job.budget)       # the rest is for the final shortening
         round_ = 0
         while job.elapsed() < budget - 1.5 and not job.stop_flag:
             left = budget - job.elapsed(); current = self.best.get(mix)
