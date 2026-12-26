@@ -10,6 +10,7 @@ import { TraceChart } from "./TraceChart";
 import { PlanDetail } from "./PlanDetail";
 import { Answer, ScenarioTable } from "./Answer";
 import { MarkerViewer } from "./MarkerViewer";
+import { bbox } from "../geometry";
 import { fitSummary, useUx } from "../ux";
 import { OrderPreview, Present } from "./Showcase";
 
@@ -63,14 +64,14 @@ function RunPanel({ st, stopping, onStop, total, plans }: { st: JobState | null;
             {hasPv && <span className="num text-[13px] text-muted">{Object.entries(pv!.counts).filter(([, n]) => n > 0).map(([s, n]) => `${s} x${n}`).join(" · ")} · dài <b className="text-fg">{fmt(pv!.length_mm / 1000)} m</b> · hiệu suất <b className="text-fg">{fmt(pv!.efficiency)}%</b></span>}</div>
           {hasPv ? <div data-testid="preview"><MarkerViewer className="h-[clamp(220px,calc(100vh-470px),500px)] rounded-md" placements={pv!.placements} W={input!.W} length={pv!.length_mm} colorBy="size" labels live compact fitKey={Math.round(pv!.length_mm / 200)} /></div>
             : <div className="relative grid h-[clamp(220px,calc(100vh-470px),500px)] place-items-center overflow-hidden rounded-md border border-line bg-surface2" data-testid="preview-wait">
-                <Skeleton className="absolute inset-0 rounded-none opacity-60" />
-                <div className="relative text-center"><div className="mx-auto mb-2 h-9 w-9 rounded-full border-2 border-line-strong border-t-accent nep-spin" /><div className="text-[14px] font-semibold">{stages[stages.length - 1]?.name || "Đang chuẩn bị"}...</div><div className="mt-0.5 max-w-sm text-[13px] text-muted">{last || "Sơ đồ đầu tiên sẽ hiện ở đây ngay khi máy chủ giác xong."}</div></div></div>}
+                <PieceGhosts input={input!} />
+                <div className="relative rounded-md bg-surface2/90 px-5 py-3 text-center"><div className="mx-auto mb-2 h-9 w-9 rounded-full border-2 border-line-strong border-t-accent nep-spin" /><div className="text-[14px] font-semibold">{stages[stages.length - 1]?.name || "Đang chuẩn bị"}...</div><div className="mt-0.5 max-w-sm text-[13px] text-muted">{last || "Sơ đồ đầu tiên sẽ hiện ở đây ngay khi máy chủ giác xong."}</div></div></div>}
         </div>
         <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1 xl:grid-rows-3">
           <div className="rounded-md border border-line p-3"><div className="h-sec">Hiệu suất tốt nhất hiện có</div><div className="mt-0.5 text-[34px] font-semibold leading-tight tracking-tight">{best == null ? <Skeleton className="mt-2 h-8 w-28" /> : <><AnimatedNumber value={best} decimals={2} /><span className="ml-1 text-[15px] font-normal text-muted">%</span></>}</div></div>
           <div className="rounded-md border border-line p-3"><div className="h-sec">Vải đã tiết kiệm</div>
-            <div className="mt-0.5 text-[26px] font-semibold leading-tight tracking-tight">{saved == null ? <span className="text-[15px] font-normal text-muted">Chờ kết quả đầu tiên</span> : <><AnimatedNumber value={saved} decimals={2} /><span className="ml-1 text-[14px] font-normal text-muted">m</span></>}</div>
-            <div className="mt-0.5 text-[12.5px] text-muted">{first.current.fab != null ? <>so với kết quả đầu tiên ({fmt(first.current.fab)} m)</> : "so với kết quả đầu tiên"}</div></div>
+            <div className="mt-0.5 text-[26px] font-semibold leading-tight tracking-tight"><><AnimatedNumber value={saved ?? 0} decimals={2} /><span className="ml-1 text-[14px] font-normal text-muted">m</span></></div>
+            <div className="mt-0.5 text-[12.5px] text-muted">{first.current.fab != null ? <>so với phương án đầu tiên ({fmt(first.current.fab)} m)</> : "tính khi có phương án hoàn chỉnh đầu tiên, rồi mỗi lần tìm được cách tốt hơn"}</div></div>
           <div className="rounded-md border border-line p-3"><div className="h-sec">Phương án đã có</div><div className="mt-0.5 text-[26px] font-semibold leading-tight"><AnimatedNumber value={plans.length} /></div></div>
         </div>
       </div>
@@ -80,6 +81,21 @@ function RunPanel({ st, stopping, onStop, total, plans }: { st: JobState | null;
       </div>
     </div>
   );
+}
+
+/** Faint outlines of the order's real pieces (smallest size, one set) shown before the first live preview. */
+function PieceGhosts({ input }: { input: NonNullable<ReturnType<typeof useApp>["input"]> }) {
+  const sizes = Object.keys(input.order).filter((k) => input.order[k] > 0);
+  const size = sizes[0]; const ps = input.pieces.filter((q) => q.size === size).slice(0, 24);
+  const cols = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(ps.length * 1.8)))); const rows = Math.ceil(ps.length / cols) || 1;
+  const cw = 100 / cols, ch = 100 / rows;
+  return <svg className="absolute inset-0 h-full w-full text-accent" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden>
+    {ps.map((q, i) => {
+      const b = bbox(q.vertices); const w = b.x1 - b.x0 || 1, h = b.y1 - b.y0 || 1; const k = Math.min(cw * 0.78 / w, ch * 0.78 / h);
+      const ox = (i % cols) * cw + (cw - w * k) / 2, oy = Math.floor(i / cols) * ch + (ch - h * k) / 2;
+      return <polygon key={i} className="ghost-piece" style={{ animationDelay: `${i * 40}ms` }} points={q.vertices.map(([x, y]) => `${(ox + (x - b.x0) * k).toFixed(2)},${(oy + (b.y1 - y) * k).toFixed(2)}`).join(" ")} fill="currentColor" fillOpacity=".07" stroke="currentColor" strokeOpacity=".3" strokeWidth=".35" strokeLinejoin="round" />;
+    })}
+  </svg>;
 }
 
 function Compare({ plans, selectedId, onSelect, edited }: { plans: Plan[]; selectedId: string | null; onSelect: (id: string) => void; edited: Set<string> }) {
