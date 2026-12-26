@@ -45,15 +45,21 @@ for e in plans:
     for n, w in pk:
         ws.append(w / tot_w); first_seen.setdefault(n, e[1])
 res["w_mean_per_draw"] = float(np.mean(ws)) if ws else None; res["w_median"] = float(np.median(ws)) if ws else None
-lag = []; never = 0
-for n, t in first_seen.items():
-    st = first_start.get(n)
-    if st is None or st < t: lag.append(0 if st is not None else None)
-    if st is None: never += 1
-    elif st >= t: lag.append(njob_at(st) - njob_at(t))
-lag = [x for x in lag if x is not None]
-res["support_mixes"] = len(first_seen); res["support_never_started"] = never
-res["support_start_lag_jobs"] = {"median": float(np.median(lag)) if lag else None, "p90": float(np.percentile(lag, 90)) if lag else None, "within_8": float(np.mean([x <= 8 for x in lag])) if lag else None, "within_40": float(np.mean([x <= 40 for x in lag])) if lag else None}
+# per not-yet-owned mix that appeared in the support of a sampled plan: draws it appeared in, draws that really chose it, and the jobs until its first start
+app = {}; hit = {}; seen_at = {}
+for e in plans:
+    started = {s_[4] for s_ in starts if s_[1] <= e[1]}
+    nxt = next((s_ for s_ in starts if s_[1] >= e[1]), None)
+    for n, w in e[3]:
+        if n in started: continue
+        app[n] = app.get(n, 0) + 1; seen_at.setdefault(n, e[1])
+        if nxt is not None and nxt[4] == n: hit[n] = hit.get(n, 0) + 1
+late = [n for n, t in seen_at.items() if t < .6 * budget]            # appeared early enough to have had time
+lag = [njob_at(first_start[n]) - njob_at(seen_at[n]) for n in late if n in first_start]
+res["support_mixes"] = len(seen_at); res["support_early_mixes"] = len(late); res["support_early_never_started"] = sum(n not in first_start for n in late)
+res["empirical_w"] = sum(hit.values()) / max(1, sum(app.values())); res["appearances"] = sum(app.values())
+res["support_start_lag_jobs"] = {"median": float(np.median(lag)) if lag else None, "p90": float(np.percentile(lag, 90)) if lag else None}
+res["miss_after_40_draws_if_w"] = (1 - res["empirical_w"]) ** 40
 
 # ---- F49 (b): finished markers that the final plan does not use
 used = {list(us)[i] for i in y0}; own = [n for n, c in p.cols.items() if c.placed]
@@ -97,4 +103,4 @@ for i, s_ in enumerate(T):
     if float(np.dot(T[i - 1][4], n)) <= lmin(np.array(n)) and e: fil += e[1] - s_[1]; cnt_f += 1
 res["f50_filter"] = {"fresh_jobs_with_duals": cnt, "filtered_jobs": cnt_f, "filtered_thread_sec_share": fil / tot}
 res["f50"] = {"thread_sec": tot, "started_at_bound": used_at_start / tot, "ended_at_bound": at_end / tot, "bound_util_below_final_eff_minus_2pts": low / tot, "final_eff": fin}
-json.dump(res, open(out, "w"), indent=1, default=str); print(json.dumps(res, indent=1, default=str))
+json.dump(T, open(out + ".trace", "w"), default=str); json.dump(res, open(out, "w"), indent=1, default=str); print(json.dumps(res, indent=1, default=str))
