@@ -11,7 +11,9 @@ MarkerSpec = tuple[dict, int, list]
 PLAN_TITLES = {"fabric": ("Tiết kiệm vải nhất", "Tổng lượng vải ít nhất tìm được."),
                "markers": ("Ít sơ đồ nhất", "Ưu tiên ít sơ đồ khác nhau, dễ tổ chức cắt hơn."),
                "spreads": ("Ít bàn trải nhất", "Ưu tiên ít lần trải vải."),
-               "alt": ("Phương án thay thế", "Tổ hợp sơ đồ khác, lượng vải gần với phương án tốt nhất.")}
+               "alt": ("Phương án thay thế", "Tổ hợp sơ đồ khác, lượng vải gần với phương án tốt nhất."),
+               "layout": ("Cách xếp khác", "Cùng tỷ lệ cỡ và số lớp như phương án \"{base}\", nhưng {n} sơ đồ ({mixes}) xếp chi tiết theo cách khác. {cost}"),
+               "thin": ("Chồng vải thấp hơn", "Cùng các sơ đồ và lượng vải như phương án tốt nhất, nhưng mỗi bàn trải tối đa {cap} lớp thay vì {before}; đổi lại phải trải {spreads} bàn thay vì {spreads_before}.")}
 
 
 def split_layers(y: int, cap: int) -> list[int]:
@@ -37,9 +39,10 @@ def _marker_json(marker_id: int, order: Order, counts: dict, layers: int, placem
 
 
 def build_plan(order: Order, req: dict, limits: dict, mode: str, piece_rot: list, specs: list[MarkerSpec], *,
-               plan_id: str, name: str, description: str, recommended: bool, whole_order: bool, minutes: float) -> dict:
-    """`whole_order`: the plan must produce exactly the ordered quantities (kind=plan); otherwise it is validated against what its markers make."""
-    W = order.W; cap = limits["max_layers"] or DEFAULT_LAYERS
+               plan_id: str, name: str, description: str, recommended: bool, whole_order: bool, minutes: float, layer_cap: int | None = None) -> dict:
+    """`whole_order`: the plan must produce exactly the ordered quantities (kind=plan); otherwise it is validated against what its markers make.
+    `layer_cap`: layers per spread of this plan, when lower than the limit."""
+    W = order.W; cap = layer_cap or limits["max_layers"] or DEFAULT_LAYERS
     markers = [_marker_json(i + 1, order, counts, y, pl, cap) for i, (counts, y, pl) in enumerate(specs)]
     fabric = sum(m["length_mm"] * m["layers"] for m in markers)
     used_area = sum(sum(order.kit_area[s] * m["counts"][s] for s in order.sizes) * m["layers"] for m in markers)
