@@ -249,7 +249,7 @@ def probe(items, placed, W, edge=1.0, table=None):
         if L.box(k)[2] > E - edge:
             r["edge"] += 1; p = L.find(k, rest, E, "left", rnd)
             gain = E - (p[1] + L.sh.bounds(i, p[0])[2]) if p else 0
-            for m in (1, 5, 10): r[f"in{m}"] += gain >= m
+            for m in (1, 5, 10): r[f"in{m}"] += int(gain >= m)
         for a in items[i].angles:
             a = int(a) % 360; g = L.free_region(k, a, rest, E); u, v = L.sh.bounds(i, d), L.sh.bounds(i, a)
             here = (x + (u[0] + u[2] - v[0] - v[2]) / 2, y + (u[1] + u[3] - v[1] - v[3]) / 2)     # same bounding-box centre at angle a
