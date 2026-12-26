@@ -1,8 +1,10 @@
 {
-  "team_name": "",
+  "team_name": "Mất Lý Trí Vì Quá Bá Khí",
   "members": [
-    { "name": "", "student_id": "" },
-    { "name": "", "student_id": "" },
-    { "name": "", "student_id": "" }
+    { "name": "Nguyễn Đỗ Minh Anh", "student_id": "K234141632" },
+    { "name": "Đỗ Ngọc Tân", "student_id": "2353072" },
+    { "name": "Nguyễn Minh Quang", "student_id": "2352972" },
+    { "name": "Nguyễn Thị Ánh Ngọc", "student_id": "K234141660" },
+    { "name": "Liêu Hoài Phúc", "student_id": "K224141735" }
   ]
 }
