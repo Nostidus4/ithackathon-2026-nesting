@@ -362,3 +362,11 @@ def test_key_never_in_status_or_errors(client, monkeypatch):
     monkeypatch.setattr(A, "_post", fail)
     r1 = client.get("/api/assistant/status").text; r2 = client.post("/api/assistant/settings", json={"text": "bàn cắt 8 m", "current": CTX}).text
     assert "SECRET-KEY-123" not in r1 + r2
+
+
+def test_basic_assistant_asks_again_on_a_negative_number():
+    from server.assistant import parse_settings_basic, finalize
+    for text in ("bàn cắt -5 mét", "ban cat -5m", "số lớp -10", "tối đa -3 bộ"):
+        out = finalize(parse_settings_basic(text), {})
+        assert out["question"] and "âm" in out["question"] and not out["changes"], text
+    out = finalize(parse_settings_basic("bàn cắt 5 mét"), {}); assert out["changes"] and not out["question"]

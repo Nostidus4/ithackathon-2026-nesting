@@ -3,12 +3,14 @@ import { FileUp, FileCheck2, ShieldCheck, Check, X as XIcon, Crosshair } from "l
 import clsx from "clsx";
 import { useApp } from "../store";
 import { api } from "../api";
-import { checkInput } from "../inputCheck";
+import { checkInput, stripBom } from "../inputCheck";
+import { checkResult } from "../resultCheck";
 import { area, sizesOf } from "../geometry";
 import type { Input, Mode, Placement, ResultFile, Validation } from "../types";
 import { Badge, Button, EmptyState, Seg, Skeleton, fmt } from "./ui";
 import { MarkerViewer } from "./MarkerViewer";
 import { sum } from "../metrics";
+import { maxOf } from "../safe";
 
 const RULES: { id: string; title: string; codes: string[] }[] = [
   { id: "file", title: "File kết quả đúng định dạng", codes: ["bad_schema", "bad_input", "bad_mode", "bad_limits", "bad_piece_rot", "duplicate_marker", "bad_spreads", "unknown_marker", "empty_marker", "internal_error"] },
@@ -20,6 +22,18 @@ const RULES: { id: string; title: string; codes: string[] }[] = [
   { id: "order", title: "Số sản phẩm từng cỡ đúng bằng đơn hàng", codes: ["order_mismatch", "order"] },
   { id: "limit", title: "Theo giới hạn bàn cắt, số lớp, số bộ", codes: ["limit_length", "limit_layers", "limit_sets"] },
 ];
+
+const CODE_VI: Record<string, string> = {
+  bad_schema: "File sai định dạng", bad_input: "Dữ liệu đầu vào sai", bad_mode: "Chế độ chiều sai", bad_limits: "Giới hạn sai", bad_piece_rot: "Góc chi tiết sai", duplicate_marker: "Sơ đồ bị lặp",
+  bad_spreads: "Số lớp sai", unknown_marker: "Sơ đồ không có trong danh sách", empty_marker: "Sơ đồ trống", internal_error: "Lỗi khi kiểm tra", unknown_size: "Cỡ không có trong đơn", unknown_piece: "Chi tiết không có trong rập",
+  bad_vertex_count: "Sai số đỉnh", bad_shape: "Sai hình dạng", reflected: "Chi tiết bị lật", orientation: "Sai chiều hướng", piece_rot: "Sai góc cố định", outside: "Ra ngoài vải", overlap: "Chồng lên nhau", overlap_check_failed: "Không kiểm tra được chồng lấn",
+  incomplete_set: "Bộ thiếu chi tiết", mixed_size_set: "Bộ lẫn nhiều cỡ", order_mismatch: "Sai số lượng đơn hàng", order: "Sai số lượng đơn hàng", limit_length: "Quá chiều dài bàn", limit_layers: "Quá số lớp", limit_sets: "Quá số bộ",
+  too_many_errors: "Còn nhiều lỗi khác", bad_file: "File không đọc được",
+};
+/** The validator writes numbers with a point; the app uses a decimal comma. */
+/** A number that cannot fit a card is shown as a range instead of 40 digits. */
+const big = (n: number) => (n >= 1e9 ? "hơn 1 tỷ" : fmt(n));
+const viNum = (s: string) => s.replace(/(\d)\.(\d)/g, "$1,$2");
 
 function Drop({ label, name, onText }: { label: string; name: string | null; onText: (t: string, n: string) => void }) {
   const ref = useRef<HTMLInputElement>(null); const [over, setOver] = useState(false);
@@ -40,15 +54,17 @@ export function CheckTab() {
   const [useApp_, setUseApp] = useState(true); const [mode, setMode] = useState<Mode>(settings.mode);
   const [errs, setErrs] = useState<string[]>([]); const [val, setVal] = useState<Validation | null>(null); const [busy, setBusy] = useState(false); const [netErr, setNetErr] = useState<string | null>(null);
   const input = useApp_ && appInput ? appInput : inp?.input ?? null;
-  const loadIn = (t: string, name: string) => { try { const r = checkInput(JSON.parse(t)); if (r.input) { setInp({ input: r.input, name }); setErrs(r.errors); setUseApp(false); } else setErrs(["File đầu vào: " + r.errors.join(" ")]); } catch (e) { setErrs(["File đầu vào không phải JSON: " + (e as Error).message]); } };
+  const loadIn = (t: string, name: string) => {
+    let raw: unknown;
+    try { raw = JSON.parse(stripBom(t)); } catch { setErrs(["File đầu vào không đọc được: không phải JSON hợp lệ (có thể file bị cắt cụt hoặc hỏng)."]); setInp(null); setVal(null); return; }
+    const r = checkInput(raw); if (r.input) { setInp({ input: r.input, name }); setErrs(r.errors); setUseApp(false); setVal(null); } else { setErrs(["File đầu vào: " + r.errors.join(" ")]); setInp(null); setVal(null); }
+  };
   const loadRes = (t: string, name: string) => {
-    try {
-      const o = JSON.parse(t); const bad: string[] = [];
-      if (!o || !Array.isArray(o.markers)) bad.push("Thiếu danh sách markers.");
-      if (!o || !Array.isArray(o.placements)) bad.push("Thiếu danh sách placements.");
-      if (bad.length) { setErrs(["File kết quả: " + bad.join(" ")]); return; }
-      setRes({ file: o, name }); setVal(null); setErrs([]);
-    } catch (e) { setErrs(["File kết quả không phải JSON: " + (e as Error).message]); }
+    let raw: unknown;
+    try { raw = JSON.parse(stripBom(t)); } catch { setRes(null); setVal(null); setErrs(["File kết quả không đọc được: không phải JSON hợp lệ (có thể file bị cắt cụt hoặc hỏng)."]); return; }
+    const r = checkResult(raw);
+    if (!r.file) { setRes(null); setVal(null); setErrs(["File kết quả sai cấu trúc:", ...r.errors]); return; }
+    setRes({ file: r.file, name }); setVal(null); setNetErr(null); setErrs([]);
   };
   const run = async () => {
     if (!input || !res) return; setBusy(true); setNetErr(null); setVal(null);
@@ -95,9 +111,9 @@ export function CheckTab() {
       {!val && !busy && !res && !netErr && <EmptyState icon={<ShieldCheck size={28} />} title="Chưa có file để kiểm tra">Thả file kết quả (JSON) vào ô bên trên. Phần mềm kiểm tra độc lập với thuật toán, theo từng điều kiện của đề.</EmptyState>}
       {busy && <div className="card space-y-2 p-4" aria-busy="true" aria-label="Đang kiểm tra"><Skeleton style={{ height: 22, width: "40%" }} />{RULES.map((r) => <Skeleton key={r.id} style={{ height: 18 }} />)}</div>}
       {val && !busy && (
-        <div className="card p-4" data-testid="check-result">
+        <div className="card min-w-0 p-4 [overflow-wrap:anywhere]" data-testid="check-result">
           <div className="mb-2 flex flex-wrap items-center gap-3">{val.ok ? <Badge kind="good">Hợp lệ</Badge> : <Badge kind="bad">Không hợp lệ ({val.errors.length} lỗi)</Badge>}
-            <span className="num text-[13px] text-muted">Chồng lấn lớn nhất <b className="text-fg">{fmt(val.max_overlap_mm)} mm</b> · Lọt ngoài vải lớn nhất <b className="text-fg">{fmt(val.max_outside_mm)} mm</b> · Sai số cho phép 0,01 mm</span></div>
+            <span className="num text-[13px] text-muted">Chồng lấn lớn nhất <b className="text-fg">{big(val.max_overlap_mm)} mm</b> · Lọt ngoài vải lớn nhất <b className="text-fg">{big(val.max_outside_mm)} mm</b> · Sai số cho phép 0,01 mm</span></div>
           <ul className="mb-3 grid gap-1 md:grid-cols-2" data-testid="rules" aria-label="Từng điều kiện của đề">
             {RULES.map((r, ri) => { const bad = val.errors.filter((e) => r.codes.includes(e.code)); const first = bad.find((e) => e.piece_index != null || e.marker_id != null);
               return <li key={r.id} style={{ ["--i" as string]: ri * 0.55 }} data-state={bad.length ? "fail" : "pass"} className={clsx("nep-rise flex items-start gap-2 rounded border px-2.5 py-1.5 text-[13px]", bad.length ? "border-bad/40 bg-bad-soft text-bad" : "border-line")}>
@@ -106,17 +122,17 @@ export function CheckTab() {
               </li>; })}
           </ul>
           {val.ok ? <p className="text-[13px] text-good">Kết quả thỏa mọi điều kiện hợp lệ của đề thi.</p> : (
-            <table className="tbl"><thead><tr><th>Mã lỗi</th><th>Sơ đồ</th><th>Bộ</th><th>Mô tả</th></tr></thead>
-              <tbody>{val.errors.map((e, i) => <tr key={i} className={clsx((e.piece_index != null || e.marker_id != null) && "cursor-pointer hover:bg-surface2")} onClick={() => jump(e)} title={e.piece_index != null || e.marker_id != null ? "Bấm để xem chỗ lỗi trên hình" : undefined}><td className="font-mono text-[12px]">{e.code}</td><td className="num">{e.marker_id ?? ""}</td><td className="num">{e.set_id ?? ""}</td><td>{e.message}</td></tr>)}</tbody></table>)}
+            <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>Mã lỗi</th><th>Sơ đồ</th><th>Bộ</th><th>Mô tả</th></tr></thead>
+              <tbody>{val.errors.map((e, i) => <tr key={i} className={clsx((e.piece_index != null || e.marker_id != null) && "cursor-pointer hover:bg-surface2")} onClick={() => jump(e)} title={e.piece_index != null || e.marker_id != null ? "Bấm để xem chỗ lỗi trên hình" : undefined}><td className="text-[12.5px]" title={e.code}>{CODE_VI[e.code] ?? e.code}</td><td className="num">{e.marker_id ?? ""}</td><td className="num">{e.set_id ?? ""}</td><td className="break-words">{viNum(e.message)}</td></tr>)}</tbody></table></div>)}
         </div>)}
       {res && input && byMarker.size > 0 && (
         <div className="space-y-3">
           <h3 className="h-sec">Hình vẽ từ file kết quả</h3>
           {[...byMarker.entries()].sort((a, b) => a[0] - b[0]).map(([id, pl]) => {
-            const len = Math.max(...pl.flatMap((p) => p.vertices.map((v) => v[0])), 1); const a = sum(pl.map((p) => area(p.vertices)));
+            const len = Math.max(maxOf(pl.flatMap((p) => p.vertices.map((v) => v[0]))), 1); const a = sum(pl.map((p) => area(p.vertices)));
             const sp = res.file.markers.find((m) => m.marker_id === id)?.spreads ?? [];
             return (
-              <div key={id} id={"chk-marker-" + id} className="card"><div className="num border-b border-line px-3 py-2 text-[13px]"><b>Sơ đồ {id}</b> · {sizesOf(input).map((s) => { const n = new Set(pl.filter((p) => p.size === s).map((p) => p.set_id)).size; return n ? `${s}: ${n} bộ` : null; }).filter(Boolean).join(", ")} · dài {fmt(len / 1000)} m · hiệu suất {fmt((a / (len * input.W)) * 100)}% · lớp {sp.join(" + ") || "?"}</div>
+              <div key={id} id={"chk-marker-" + id} className="card min-w-0 overflow-hidden [overflow-wrap:anywhere]"><div className="num border-b border-line px-3 py-2 text-[13px]"><b>Sơ đồ {id}</b> · {sizesOf(input).map((s) => { const n = new Set(pl.filter((p) => p.size === s).map((p) => p.set_id)).size; return n ? `${s}: ${n} bộ` : null; }).filter(Boolean).join(", ")} · dài {big(len / 1000)} m · hiệu suất {fmt((a / (len * input.W)) * 100)}% · lớp {sp.join(" + ") || "?"}</div>
                 <MarkerViewer className="h-[200px] border-0" placements={pl} W={input.W} length={len} colorBy="size" labels compact fitKey={id + "" + len} focusIdx={focus?.marker === id && focus.idx >= 0 ? focus.idx : null} focusKey={focus?.marker === id ? focus.key : undefined} /></div>);
           })}
         </div>)}

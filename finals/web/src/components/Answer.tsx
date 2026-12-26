@@ -1,3 +1,4 @@
+import { numOrNull, parseNum } from "../numParse";
 import { PlanHero } from "./PlanInsights";
 import { useState } from "react";
 import { AlertTriangle, Check, RotateCcw, X } from "lucide-react";
@@ -9,6 +10,7 @@ import { sizeColor } from "../colors";
 import type { MarkerT, Plan } from "../types";
 import { clock, fitSummary, useUx, type Scenario } from "../ux";
 import { Badge, SizeSwatch, fmt, fmtInt } from "./ui";
+import { maxOf, minOf } from "../safe";
 
 /** The answer first: efficiency, fabric, exact order, validity, and whether every marker fits the cutting table. */
 export function Answer({ plan }: { plan: Plan }) {
@@ -42,7 +44,7 @@ export function LimitsPanel({ plan }: { plan: Plan }) {
   const { rerunWithLimit } = useUx(); const { planJob } = useApp();
   const [edit, setEdit] = useState<null | "max_layers" | "max_sets" | "max_length">(null); const [draft, setDraft] = useState("");
   const items = [["max_sets", "Số bộ tối đa trên một sơ đồ", "bộ"], ["max_length", "Chiều dài bàn cắt", "mm"], ["max_layers", "Số lớp tối đa trên một bàn trải", "lớp"]] as const;
-  const bad = (k: string) => { const v = Number(draft.replace(",", ".")); return !(isFinite(v) && v > 0 && (k === "max_length" || Number.isInteger(v))); };
+  const bad = (k: string) => { const r = parseNum(draft, { integer: k !== "max_length", min: 1e-9 }); return !("value" in r); };
   return (
     <section data-testid="limits-panel">
       <h3 className="h-sec mb-1.5">Số bộ, bàn cắt và số lớp đã dùng</h3>
@@ -51,7 +53,7 @@ export function LimitsPanel({ plan }: { plan: Plan }) {
           <div key={k} className="rounded border border-line bg-white p-2.5">
             <div className="flex items-center justify-between gap-2"><span className="text-[12.5px] text-muted">{label}</span>{user ? <Badge kind="info">bạn nhập</Badge> : <Badge kind="good">phần mềm đề xuất</Badge>}</div>
             {edit === k ? (
-              <form className="mt-1 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (!bad(k)) { rerunWithLimit(k, Number(draft.replace(",", "."))); setEdit(null); } }}>
+              <form className="mt-1 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (!bad(k)) { rerunWithLimit(k, numOrNull(draft) as number); setEdit(null); } }}>
                 <input autoFocus onFocus={(e) => e.currentTarget.select()} className={clsx("field num w-24 font-mono", draft && bad(k) && "border-bad")} inputMode="numeric" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={label} />
                 <span className="text-[12px] text-muted">{unit}</span>
                 <button className="btn btn-primary btn-sm" type="submit" disabled={bad(k) || planJob.busy}>Tính lại</button>
@@ -122,7 +124,7 @@ export function SpreadFlow({ plan }: { plan: Plan }) {
 export function ScenarioTable() {
   const { scenarios, openScenario } = useUx(); const { planJob } = useApp(); const cur = planJob.state?.job_id;
   if (scenarios.length < 2) return null;
-  const minFab = Math.min(...scenarios.map((s) => s.best.metrics.total_fabric_m)); const maxEff = Math.max(...scenarios.map((s) => s.best.metrics.efficiency));
+  const minFab = minOf(scenarios.map((s) => s.best.metrics.total_fabric_m)); const maxEff = maxOf(scenarios.map((s) => s.best.metrics.efficiency));
   const lim = (s: Scenario, k: "max_sets" | "max_length" | "max_layers") => { const v = s.best.suggested[k]; const u = s.best.suggested_source[k] === "user"; return <span>{v == null ? "–" : k === "max_length" ? `${fmt(v / 1000)} m` : fmtInt(v)}<span className="ml-1 text-[11px] text-muted">{u ? "nhập" : "đề xuất"}</span></span>; };
   return (
     <section data-testid="scenarios">
@@ -130,7 +132,7 @@ export function ScenarioTable() {
       <div className="card overflow-x-auto">
         <table className="tbl">
           <thead><tr><th>Lần chạy</th><th>Bàn cắt</th><th>Số bộ tối đa</th><th>Số lớp tối đa</th><th className="text-right">Hiệu suất (%)</th><th className="text-right">Tổng vải (m)</th><th className="text-right">So với ít vải nhất</th><th className="text-right">Sơ đồ</th><th className="text-right">Bàn trải</th><th className="text-right">Sơ đồ dài nhất (m)</th><th /></tr></thead>
-          <tbody>{scenarios.map((s) => { const m = s.best.metrics; const longest = Math.max(...s.best.markers.map((k) => k.length_mm)); const d = m.total_fabric_m - minFab; return (
+          <tbody>{scenarios.map((s) => { const m = s.best.metrics; const longest = maxOf(s.best.markers.map((k) => k.length_mm)); const d = m.total_fabric_m - minFab; return (
             <tr key={s.id} className={clsx(s.id === cur && "bg-accent-soft")}>
               <td className="font-semibold">Lần {s.n} <span className="font-normal text-muted">({clock(s.at)})</span>{s.id === cur && <span className="ml-1 text-[11px] font-normal text-accent">(đang xem)</span>}</td>
               <td className="num">{lim(s, "max_length")}</td><td className="num">{lim(s, "max_sets")}</td><td className="num">{lim(s, "max_layers")}</td>

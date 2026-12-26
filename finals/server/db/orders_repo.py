@@ -30,8 +30,10 @@ def _view(row, quantities: dict) -> dict:
             "last_used": row["last_used"], "n_jobs": row["n_jobs"], "best_efficiency": row["best_efficiency"]}
 
 
-_SELECT = ("SELECT o.*, (SELECT COUNT(*) FROM jobs j WHERE j.order_id = o.id) AS n_jobs, "
-           "(SELECT MAX(p.efficiency) FROM plans p JOIN jobs j ON j.id = p.job_id WHERE j.order_id = o.id AND p.valid = 1) AS best_efficiency FROM orders o ")
+# "tốt nhất" counts whole-plan runs only: a single marker (or a re-nest from the editor) is one part of a plan and always looks better than a whole order.
+# Re-nest runs started from the hand editor are scratch work and are not counted as runs of the order.
+_SELECT = ("SELECT o.*, (SELECT COUNT(*) FROM jobs j WHERE j.order_id = o.id AND j.kind <> 'renest') AS n_jobs, "
+           "(SELECT MAX(p.efficiency) FROM plans p JOIN jobs j ON j.id = p.job_id WHERE j.order_id = o.id AND j.kind = 'plan' AND p.valid = 1) AS best_efficiency FROM orders o ")
 
 
 def list_orders(conn, workspace_id: int, limit: int, offset: int) -> tuple[list[dict], int]:

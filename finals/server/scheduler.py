@@ -112,6 +112,21 @@ class JobQueue:
                 if self._closing: return
                 self._lock.wait(CHECKPOINT_EVERY_S); job = self._running
             if job is not None and not job.finished: self._save(job, final=False)
+            self.reap_orphans()
+
+    def reap_orphans(self, now: float | None = None):
+        """Stop jobs nobody has asked about for `orphan_s` seconds (the tab was closed): a running one ends early and keeps its best result, a waiting one is cancelled.
+        A reload or a short network loss is far shorter than the limit, so the same job is simply picked up again. A poll from a background tab allows `orphan_hidden_s`."""
+        limit, hidden = self.settings.orphan_s, self.settings.orphan_hidden_s
+        if limit <= 0: return
+        now = time.time() if now is None else now
+        with self._lock: jobs = list(self._live.values())
+        for job in jobs:
+            if job.finished or job.stop_flag: continue
+            if now - job.last_seen > (max(limit, hidden) if job.hidden_poll else limit):
+                log.info("job %s: nobody watching for %.0fs, stopping", job.id, now - job.last_seen)
+                job.say("Dừng vì không còn ai theo dõi lượt tính này (đã đóng trang). Kết quả tốt nhất được giữ lại.")
+                self.stop(job)
 
     def _retry_unsaved(self):
         """When the disk works again, write the finished jobs that only memory had."""

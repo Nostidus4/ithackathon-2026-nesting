@@ -1,6 +1,7 @@
 import type { Plan } from "./types";
+import { maxOf } from "./safe";
 
-const longest = (p: Plan) => Math.max(...p.markers.map((m) => m.length_mm), 0);
+const longest = (p: Plan) => Math.max(maxOf(p.markers.map((m) => m.length_mm)), 0);
 
 /** The server calls every non-best plan "Phương án thay thế". Say what really differs from the best one, and only when it is true. */
 export function planLabel(p: Plan, plans: Plan[]): string {

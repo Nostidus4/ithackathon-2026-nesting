@@ -117,6 +117,8 @@ class JobRequest(BaseModel):
 
     @model_validator(mode="after")
     def _kind_specific(self):
+        if self.kind == "marker" and self.counts is not None and not any(v > 0 for v in self.counts.values()):
+            raise ValueError("số bộ của sơ đồ đang bằng 0 ở mọi cỡ. Hãy chọn ít nhất 1 bộ cho một cỡ, hoặc bỏ trống để phần mềm tự chọn")
         if self.kind == "table_curve":
             if "time_budget_s" not in self.model_fields_set: self.time_budget_s = 150.0
             if any(not 0 < x <= 1_000_000 for x in self.lengths or []): raise ValueError("lengths phải là các chiều dài dương (mm)")
@@ -248,6 +250,10 @@ def vietnamese_errors(errors: list[dict], limit: int = 5) -> str:
             try: text = _TYPE_TEXT[e["type"]].format(**ctx)
             except (KeyError, IndexError): text = _TYPE_TEXT[e["type"]].split(" {")[0]
         else: text = e["msg"]
+        if e["type"] == "literal_error":
+            expected = str((e.get("ctx") or {}).get("expected", "")).replace("'", "").replace('"', "").replace(" or ", " hoặc ")
+            text = "tên cỡ không hợp lệ, chỉ dùng S, M, L hoặc XL" if "XL" in expected else f"giá trị không hợp lệ (cho phép: {expected})"
+            where = ".".join(str(x) for x in e.get("loc", ()) if x not in ("body",) and not (isinstance(x, str) and x == "[key]"))   # a bad key of `order` names the key
         parts.append(f"{where}: {text}" if where else text)
     more = f" (và {len(errors) - limit} lỗi khác)" if len(errors) > limit else ""
     return "Dữ liệu không hợp lệ. " + "; ".join(parts) + more

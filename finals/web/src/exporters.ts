@@ -8,7 +8,8 @@ export function download(name: string, text: string, mime: string) {
   const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-export const safeName = (s: string) => s.replace(/[^\w.-]+/g, "_");
+/** A file name from a Vietnamese title: "Đơn hàng" -> "Don_hang". Marks are removed (đ and Đ do not decompose, so they are mapped by hand). */
+export const safeName = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "ket_qua";
 
 export function resultJson(plan: Plan): string { return JSON.stringify(toResultFile(plan.markers)); }
 

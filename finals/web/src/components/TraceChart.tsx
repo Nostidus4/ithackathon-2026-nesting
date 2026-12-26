@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { JobState } from "../types";
 import { niceStep } from "../exporters";
 import { fmt } from "./ui";
+import { maxOf, minOf } from "../safe";
 
 /** Efficiency over time. The curve draws itself on first appearance, then grows with the data. */
 export function TraceChart({ trace, total }: { trace: JobState["trace"]; total?: number }) {
@@ -11,7 +12,7 @@ export function TraceChart({ trace, total }: { trace: JobState["trace"]; total?:
       <svg className="absolute inset-0 h-full w-full opacity-40" preserveAspectRatio="none" viewBox="0 0 100 40" aria-hidden><path d="M2 34 C 25 30, 40 20, 98 8" fill="none" stroke="var(--line-strong)" strokeWidth="1.2" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" /></svg>
       <span className="relative">Đường hiệu suất sẽ vẽ dần khi có kết quả đầu tiên.</span></div>);
   const tmax = Math.max(total ?? 0, trace[trace.length - 1].t, 1);
-  const ys = trace.map((p) => p.efficiency); let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const ys = trace.map((p) => p.efficiency); let y0 = minOf(ys), y1 = maxOf(ys);
   const pad = Math.max((y1 - y0) * 0.2, 1); y0 = Math.max(0, y0 - pad); y1 = Math.min(100, y1 + pad); if (y1 - y0 < 2) y1 = y0 + 2;
   const X = (v: number) => l + (v / tmax) * (w - l - r), Y = (v: number) => t + (1 - (v - y0) / (y1 - y0)) * (h - t - b);
   const pts = trace.map((p) => `${X(p.t).toFixed(1)},${Y(p.efficiency).toFixed(1)}`);

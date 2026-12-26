@@ -10,6 +10,7 @@ import { Hero } from "./Hero";
 import { planLabel } from "../planLabel";
 import { MarkerViewer } from "./MarkerViewer";
 import "./insights.css";
+import { maxOf, minOf } from "../safe";
 
 /** The answer as a statement: efficiency and fabric on the dark panel, the marker drawing at full width right under it. */
 export function PlanHero({plan}: {plan: Plan}) {
@@ -54,12 +55,12 @@ export function PlanHero({plan}: {plan: Plan}) {
 export function PlanInsights({plan}: {plan: Plan}) {
   const { plans, setSelectedId, edited } = useApp();
   if (!plans.length) return null;
-  const minimum = Math.min(...plans.map(p => p.metrics.total_fabric_m));
+  const minimum = minOf(plans.map(p => p.metrics.total_fabric_m));
   let shown = plans.slice(0, 3); if (!shown.some(p => p.id === plan.id)) shown = [...shown.slice(0, 2), plan];
   const rest = plans.filter(p => !shown.some(q => q.id === p.id));
-  const effSpread = Math.max(...plans.map(p => p.metrics.efficiency)) - Math.min(...plans.map(p => p.metrics.efficiency));
-  const fabSpread = Math.max(...plans.map(p => p.metrics.total_fabric_m)) - minimum;
-  const longestOf = (p: Plan) => Math.max(...p.markers.map(m => m.length_mm), 0) / 1000;
+  const effSpread = maxOf(plans.map(p => p.metrics.efficiency)) - minOf(plans.map(p => p.metrics.efficiency));
+  const fabSpread = maxOf(plans.map(p => p.metrics.total_fabric_m)) - minimum;
+  const longestOf = (p: Plan) => Math.max(maxOf(p.markers.map(m => m.length_mm)), 0) / 1000;
   const same = plans.length > 1 && fabSpread / Math.max(minimum, 1) < 0.01;
   const join = (f: (p: Plan) => string) => shown.map(f).join(" / ");
   const diffs = [`số sơ đồ (${join(p => String(p.metrics.n_markers))})`, `số bàn trải (${join(p => String(p.metrics.n_spreads))})`, `sơ đồ dài nhất (${join(p => fmt(longestOf(p)))} m)`];

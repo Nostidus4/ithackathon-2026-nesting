@@ -12,6 +12,8 @@ import { MarkerViewer } from "./MarkerViewer";
 import { AnimatedNumber, Badge, Modal, Seg, fmt, useToast } from "./ui";
 import { dbApi } from "../dbApi";
 import { useJob } from "../jobs";
+import { noDot } from "../errors";
+import { maxOf, minOf } from "../safe";
 
 interface Item { uid: number; p: Placement; locked: boolean }
 interface Snap { items: Item[]; removed: Item[] }
@@ -118,7 +120,7 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
     if (settings.mode === "per_set") { const sets = new Set(targets.map((t) => t.p.set_id)); groups = [...sets].map((s) => items.filter((i) => i.p.set_id === s)); if (groups.some((g) => g.some((i) => i.locked))) { setMsg("Bộ có chi tiết đã khóa nên không xoay được cả bộ."); return; } }
     else { groups = targets.map((t) => [t]); const fx = targets.filter((t) => rotFixed(t.p)); if (fx.length) { setMsg(`Chi tiết ${fx[0].p.piece_id} đã được đặt cố định ${settings.pieceRot[fx[0].p.size + "|" + fx[0].p.piece_id]}° trong cài đặt, không xoay được.`); groups = groups.filter((g) => !rotFixed(g[0].p)); if (!groups.length) return; } }
     const repl = new Map<number, Placement>();
-    for (const g of groups) { const bb = g.map((i) => bbox(i.p.vertices)); const u = { x0: Math.min(...bb.map((b) => b.x0)), y0: Math.min(...bb.map((b) => b.y0)), x1: Math.max(...bb.map((b) => b.x1)), y1: Math.max(...bb.map((b) => b.y1)) }; const c = bboxCenter(u);
+    for (const g of groups) { const bb = g.map((i) => bbox(i.p.vertices)); const u = { x0: minOf(bb.map((b) => b.x0)), y0: minOf(bb.map((b) => b.y0)), x1: maxOf(bb.map((b) => b.x1)), y1: maxOf(bb.map((b) => b.y1)) }; const c = bboxCenter(u);
       for (const i of g) repl.set(i.uid, { ...i.p, vertices: rot180(i.p.vertices, c).map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000] as Pt), rotation: (i.p.rotation ?? 0) === 0 ? 180 : 0 }); }
     commit({ items: items.map((i) => (repl.has(i.uid) ? { ...i, p: repl.get(i.uid)! } : i)), removed: cur.removed }, "Xoay 180°");
   };
@@ -159,7 +161,7 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
     if (jobId) {
       dbApi.saveVersion(jobId, plan.id, { markers: [{ marker_id: marker.marker_id, placements: pls.map((p) => ({ ...p, marker_id: marker.marker_id })) }], name: vName.trim() || undefined, note: vNote.trim() || undefined })
         .then((v) => { window.dispatchEvent(new CustomEvent("versions:changed")); toast(v.validation.ok ? `Đã lưu bản ${v.id}, máy chủ kiểm tra: hợp lệ.` : `Đã lưu bản ${v.id} nhưng máy chủ báo ${v.validation.errors.length} lỗi, bản này chưa hợp lệ.`, v.validation.ok ? "good" : "bad"); })
-        .catch((e) => toast("Chưa lưu được lên máy chủ: " + (e as Error).message + ". Bản chỉnh vẫn còn trong trình duyệt.", "bad"));
+        .catch((e) => toast("Chưa lưu được lên máy chủ: " + noDot((e as Error).message) + ". Bản chỉnh vẫn còn trong trình duyệt.", "bad"));
     }
   };
   const cancel = () => { if (dirty && !confirm("Bỏ các chỉnh sửa chưa lưu?")) return; onClose(); };
@@ -185,6 +187,9 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
   const removedGroups = useMemo(() => { const m = new Map<number, Item[]>(); for (const r of cur.removed) { const g = m.get(r.p.set_id) ?? []; g.push(r); m.set(r.p.set_id, g); } return [...m.entries()]; }, [cur.removed]);
   const vanished = useMemo(() => { const present = new Set(items.map((x) => x.p.set_id)); return removedGroups.filter(([sid]) => !present.has(sid)).map(([sid, g]) => ({ sid, size: g[0].p.size, uids: g.map((x) => x.uid) })); }, [removedGroups, items]);
   const blockReason = vanished.length ? `Bộ ${vanished.map((v) => `${v.sid} (cỡ ${v.size})`).join(", ")} đã bị xóa hết chi tiết, đơn hàng sẽ thiếu bộ. Hãy thêm lại.` : null;
+  // savings are claimed only for a layout that is valid and complete: nothing outside or overlapping, every set whole, no set gone
+  const problems = [items.length === 0 && "đã xóa hết chi tiết", (vanished.length > 0 && items.length > 0) && "có bộ bị xóa hết chi tiết", missing.length > 0 && "có bộ chưa đủ chi tiết", overlapCount > 0 && "có chi tiết chồng lên nhau", outsideCount > 0 && "có chi tiết nằm ngoài vải"].filter(Boolean) as string[];
+  const valid = problems.length === 0;
   const one = selItems.length === 1 ? selItems[0] : null;
   const rs = renest.state;
 
@@ -194,7 +199,7 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
         <h2 className="whitespace-nowrap text-[15px] font-semibold">Chỉnh tay: sơ đồ {marker.marker_id}</h2>
         <span className="hidden text-[12.5px] text-muted sm:inline">Phương án: {plan.name}</span>
         {dirty && <Badge kind="warn">Có thay đổi chưa lưu</Badge>}
-        {dirty && missing.length === 0 && Math.abs(dFab) > 0.0005 && <Badge kind={dFab < 0 ? "good" : "bad"}><span data-testid="saved-chip">{dFab < 0 ? "Tiết kiệm " : "Tốn thêm "}<AnimatedNumber value={Math.abs(dFab) * 100} decimals={0} duration={500} /> cm vải cả đơn</span></Badge>}
+        {dirty && valid && Math.abs(dFab) > 0.0005 && <Badge kind={dFab < 0 ? "good" : "bad"}><span data-testid="saved-chip">{dFab < 0 ? "Tiết kiệm " : "Tốn thêm "}<AnimatedNumber value={Math.abs(dFab) * 100} decimals={0} duration={500} /> cm vải cả đơn</span></Badge>}
         <div className="ml-auto flex gap-2">
           <button className="btn whitespace-nowrap" onClick={cancel}><X size={14} />Đóng không lưu</button>
           <button className="btn btn-primary whitespace-nowrap" onClick={save} disabled={!dirty || !!blockReason} title={blockReason ?? undefined} data-testid="save-edit"><Check size={14} />Lưu và kiểm tra lại</button>
@@ -282,7 +287,7 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
           </div>
           <div data-testid="delta">
             <div className="h-sec mb-1">So với kết quả thuật toán</div>
-            {missing.length > 0 ? <div className="text-[12.5px] text-muted">Chưa so sánh được vì còn thiếu chi tiết (sơ đồ ngắn hơn chỉ do thiếu rập). Hãy thêm lại hoặc bấm giác lại.</div> : <>
+            {!valid ? <div className="text-[12.5px] text-muted" data-testid="delta-na">Chưa so sánh được vì {problems.join(", ")}. Sơ đồ chỉ được tính là tiết kiệm khi hợp lệ và đủ bộ.</div> : <>
             <dl className="num grid grid-cols-2 gap-x-3 gap-y-0.5">
               <dt className="text-muted">Dài thuật toán</dt><dd className="text-right">{fmt(algo.length_mm / 1000, 3)} m</dd>
               <dt className="text-muted">Chênh chiều dài</dt><dd className={clsx("text-right font-semibold", dLen > 0.5 ? "text-bad" : dLen < -0.5 ? "text-good" : "")}>{sgn(dLen, 1)} mm</dd>
@@ -293,7 +298,7 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
           </div>
           <div data-testid="missing-list">
             <div className="h-sec mb-1">Kiểm tra đủ bộ</div>
-            {missing.length === 0 ? <div className="flex items-center gap-1 text-good"><Check size={14} />Mọi bộ đều đủ chi tiết.</div> : (
+            {missing.length === 0 && vanished.length === 0 && items.length > 0 ? <div className="flex items-center gap-1 text-good"><Check size={14} />Mọi bộ đều đủ chi tiết.</div> : missing.length === 0 ? <div className="text-bad">{items.length === 0 ? "Đã xóa hết chi tiết." : "Có bộ đã bị xóa hết chi tiết, xem phần cảnh báo phía trên."}</div> : (
               <ul className="space-y-1.5">
                 {missing.map((s) => (
                   <li key={s.set_id} className="rounded border border-bad/40 bg-bad-soft p-1.5 text-bad">

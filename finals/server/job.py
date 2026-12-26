@@ -24,6 +24,7 @@ class Job:
         self.status = "queued"; self.phase = "Đang chờ máy tính rảnh"; self.error = None; self.outcome = None
         self.log: list = []; self.trace: list = []; self.plans: list = []; self.preview = None; self.mixes = None; self.curve = None
         self.created_at = time.time(); self.t0 = None; self.t1 = None
+        self.last_seen = time.time(); self.hidden_poll = False          # when the web app last asked about this job (see JobQueue.reap_orphans)
         self.stop_flag = False; self._stoppers: list[Callable[[], None]] = []; self._preview_at = 0.0
         self.persist = None                                             # set by JobQueue: writes the final state, returns whether it was saved
         self.queue = None                                               # set by JobQueue.submit, answers "how many ahead of me?"
@@ -58,6 +59,10 @@ class Job:
     def make_plan(self, order: Order, specs: list[MarkerSpec], plan_id: str, name: str, description: str, recommended: bool, whole_order: bool = True) -> dict:
         return build_plan(order, self.req, self.lim, self.mode, self.piece_rot, specs, plan_id=plan_id, name=name, description=description,
                           recommended=recommended, whole_order=whole_order, minutes=self.elapsed() / 60)
+
+    def touch(self, hidden: bool = False):
+        """Somebody is watching this job. `hidden`: the poll came from a background tab, whose timers the browser slows down."""
+        self.last_seen = time.time(); self.hidden_poll = hidden
 
     # ---- stopping
     def add_stopper(self, stop: Callable[[], None]):

@@ -12,6 +12,7 @@ import json, math, os, re, threading, time, unicodedata, urllib.error, urllib.re
 from collections import defaultdict, deque
 from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Request
+from .proxy import client_address
 
 SIZES = ("S", "M", "L", "XL")
 MODES = ("one_way", "per_set", "free")
@@ -164,6 +165,10 @@ def parse_settings_basic(text: str, ctx: dict | None = None) -> dict:
             if k in P["values"]:
                 if not P["question"]: P["question"] = f"Bạn nhập {LABELS[k].lower()} cụ thể nhưng cũng muốn để máy tự đề xuất. Chọn cách nào?"
             elif k not in P["auto"]: P["auto"].append(k)
+    neg = re.search(r"(?:^|[\s(:=])-\s?(\d[\d.,]*)", n)          # "ban cat -5 met" must not be read as 5 m
+    if neg and (P["values"] or P["sets_per_size"] or P["order"] or tv or re.search(r"\b(?:ban|lop|bo|chieu dai|phut|giay)\b", n)):
+        P["question"] = f"Số âm (-{neg.group(1)}) không dùng được: chiều dài bàn cắt, số lớp, số bộ và thời gian đều phải lớn hơn 0. Bạn muốn nhập số nào?"
+        P["values"] = {}; P["auto"] = []; P["mode"] = None
     return P
 
 
@@ -517,8 +522,7 @@ def ai_allowed(client: str, now: float | None = None) -> bool:
 
 
 def client_id(req: Request) -> str:
-    xf = req.headers.get("x-forwarded-for", "")
-    return (xf.split(",")[0].strip() if xf else (req.client.host if req.client else "?"))[:64]
+    return client_address(req.client.host if req.client else None, req.headers.get("x-forwarded-for", ""))[:64]
 
 
 # ---------------------------------------------------------------- HTTP
