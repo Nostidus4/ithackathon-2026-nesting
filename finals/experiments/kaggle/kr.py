@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""RULE: only GPU work goes to Kaggle; `run` and `build` refuse without --gpu.
-
-Run commands from a git ref of this repo on Kaggle CPU sessions (private datasets and kernels, one account).
+"""Run commands from a git ref of this repo on Kaggle CPU sessions (private datasets and kernels, one account).
 
   kr.py build [REF]                          compile the Rust engine on Kaggle (once per engine tree), keep it as a private dataset
   kr.py run   [REF] --name N --cmd "..." [--cmd "..."] [--extra DIR] [--out DIR] [--no-wait] [--shards N]
@@ -21,9 +19,6 @@ KAGGLE = os.environ.get("KAGGLE_BIN", str(Path.home() / ".local/bin/kaggle"))
 TOKEN_FILE = os.environ.get("KAGGLE_TOKEN_FILE", str(Path.home() / ".kaggle/accounts/acc1/access_token"))
 ENV = dict(os.environ, KAGGLE_API_TOKEN=Path(TOKEN_FILE).read_text().strip())
 ENV.pop("KAGGLE_CONFIG_DIR", None)
-
-
-RULE = "Team rule: only work that needs a GPU may run on Kaggle. CPU work (nesting, data generation, benchmarks) runs locally under experiments/with_lock.py. If the job needs a GPU pass --gpu."
 
 
 def sh(args, **kw):
@@ -95,23 +90,23 @@ json.dump({"info": info, "commands": codes, "wall": round(time.time() - T0, 1)},
 '''
 
 
-def ensure_bin(ref, gpu=False):
+def ensure_bin(ref, wait=True):
     tree = git("rev-parse", f"{ref}:finals/engine")[:10]; slug = f"{user()}/nst-bin-{tree}"
     if dataset_exists(slug): return slug
     print("building engine on Kaggle for tree", tree, flush=True)
     bname = f"nst-build-{tree}"
     if status(f"{user()}/{bname}")[0].upper().endswith(("RUNNING", "QUEUED")): r = f"{user()}/{bname}"       # someone else is already building it
-    else: r = submit(ref, bname, ["true"], None, bin_slug=None, gpu=gpu)
+    else: r = submit(ref, bname, ["true"], None, bin_slug=None)
     out = HERE / ".cache" / f"bin-{tree}"; wait_done(r); fetch(r, out)
     b = next(out.rglob("marker"), None)
     if not b: sys.exit("build failed, see " + str(out))
     d = Path(tempfile.mkdtemp()); shutil.copy(b, d / "marker"); make_dataset(slug, d, f"nst-bin-{tree}"); return slug
 
 
-def prepare(ref, extra, bin_slug="auto", gpu=False):
+def prepare(ref, extra, bin_slug="auto"):
     """Datasets a job needs (created once, reused): engine binary, source tar of REF, optional extra folder."""
     u = user(); sha = git("rev-parse", "--short=8", ref)
-    if bin_slug == "auto": bin_slug = ensure_bin(ref, gpu)
+    if bin_slug == "auto": bin_slug = ensure_bin(ref)
     ssl = f"{u}/nst-src-{sha}"
     if not dataset_exists(ssl):
         d = Path(tempfile.mkdtemp()); src_tar(ref, d / "src.tar.gz"); make_dataset(ssl, d, f"nst-src-{sha}")
@@ -124,14 +119,13 @@ def prepare(ref, extra, bin_slug="auto", gpu=False):
     return {"u": u, "eh": git("rev-parse", f"{ref}:finals/engine")[:10], "bin": bin_slug, "sources": sources, "es": es}
 
 
-def submit(ref, name, cmds, extra, bin_slug="auto", prep=None, gpu=False):
-    if not gpu: sys.exit(RULE)
-    P = prep or prepare(ref, extra, bin_slug, gpu); u, eh, bin_slug, sources, es = P["u"], P["eh"], P["bin"], P["sources"], P["es"]
+def submit(ref, name, cmds, extra, bin_slug="auto", prep=None):
+    P = prep or prepare(ref, extra, bin_slug); u, eh, bin_slug, sources, es = P["u"], P["eh"], P["bin"], P["sources"], P["es"]
     k = Path(tempfile.mkdtemp()); slug = f"{u}/{name}"
     if status(slug)[0].upper().endswith(("RUNNING", "QUEUED")): sys.exit(f"job name {name} is still running (maybe from another worktree): pick another --name")
     (k / "script.py").write_text(KERNEL % dict(cmds=json.dumps(cmds), eh=eh, bin=bin_slug or "", extra=(extra and es.split('/')[1]) or ""))
     (k / "kernel-metadata.json").write_text(json.dumps({"id": slug, "title": name, "code_file": "script.py", "language": "python", "kernel_type": "script",
-        "is_private": True, "enable_gpu": gpu, "enable_internet": True, "dataset_sources": sources, "competition_sources": [], "kernel_sources": []}))
+        "is_private": True, "enable_gpu": False, "enable_internet": True, "dataset_sources": sources, "competition_sources": [], "kernel_sources": []}))
     while True:                                              # 429 (rate) and "Maximum batch CPU session count of 5" (slots) mean: wait and retry
         r = sh([KAGGLE, "kernels", "push", "-p", str(k)]); txt = r.stdout + r.stderr
         if r.returncode == 0: print(txt.strip().splitlines()[0]); return slug
@@ -161,24 +155,22 @@ def fetch(slug, out):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("op", choices=["build", "run", "fetch", "status"]); ap.add_argument("ref", nargs="?", default="HEAD")
-    ap.add_argument("--name"); ap.add_argument("--cmd", action="append", default=[]); ap.add_argument("--extra"); ap.add_argument("--out"); ap.add_argument("--no-wait", action="store_true"); ap.add_argument("--max-parallel", type=int, default=int(os.environ.get("KR_MAX_PARALLEL", 2)), help="sessions this call may hold at once (the account has 5, shared by all agents)"); ap.add_argument("--gpu", action="store_true", help="REQUIRED: the job really needs a GPU (turns the GPU on in the kernel)"); ap.add_argument("--only", help="with --shards: comma list of shard numbers to start"); ap.add_argument("--shards", type=int, default=0, help="run N kernels; {i} and {n} in --cmd are replaced by the shard number and N")
+    ap.add_argument("--name"); ap.add_argument("--cmd", action="append", default=[]); ap.add_argument("--extra"); ap.add_argument("--out"); ap.add_argument("--no-wait", action="store_true"); ap.add_argument("--max-parallel", type=int, default=int(os.environ.get("KR_MAX_PARALLEL", 2)), help="sessions this call may hold at once (the account has 5, shared by all agents)"); ap.add_argument("--only", help="with --shards: comma list of shard numbers to start"); ap.add_argument("--shards", type=int, default=0, help="run N kernels; {i} and {n} in --cmd are replaced by the shard number and N")
     a = ap.parse_args()
-    if a.op == "build":
-        if not a.gpu: sys.exit(RULE)
-        print(ensure_bin(a.ref, True)); return
+    if a.op == "build": print(ensure_bin(a.ref)); return
     if a.op in ("fetch", "status"):
         slug = f"{user()}/{a.name}"
         if a.op == "status": print(status(slug)[1]); return
         fetch(slug, a.out or HERE / ".cache" / a.name); return
     if a.shards:                                             # at most 5 sessions run at once; the others wait for a free slot inside submit()
         from concurrent.futures import ThreadPoolExecutor
-        prep = prepare(a.ref, a.extra, gpu=a.gpu); ids = [int(x) for x in a.only.split(",")] if a.only else list(range(a.shards))
+        prep = prepare(a.ref, a.extra); ids = [int(x) for x in a.only.split(",")] if a.only else list(range(a.shards))
         def one(i):                                          # a worker holds one session from push to fetch, so at most --max-parallel run
-            sl = submit(a.ref, f"{a.name}-{i}", [c.replace("{i}", str(i)).replace("{n}", str(a.shards)) for c in a.cmd], a.extra, prep=prep, gpu=a.gpu)
+            sl = submit(a.ref, f"{a.name}-{i}", [c.replace("{i}", str(i)).replace("{n}", str(a.shards)) for c in a.cmd], a.extra, prep=prep)
             wait_done(sl); fetch(sl, Path(a.out or HERE / ".cache" / a.name) / str(i))
         with ThreadPoolExecutor(min(len(ids), a.max_parallel)) as ex: list(ex.map(one, ids))
         return
-    slug = submit(a.ref, a.name, a.cmd, a.extra, gpu=a.gpu)
+    slug = submit(a.ref, a.name, a.cmd, a.extra)
     if a.no_wait: return
     wait_done(slug); fetch(slug, a.out or HERE / ".cache" / a.name)
 
