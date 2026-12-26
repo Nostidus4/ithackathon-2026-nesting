@@ -12,6 +12,7 @@ import { AiNoteButton } from "./components/AiNote";
 import { Assistant } from "./components/Assistant";
 import { UxProvider } from "./ux";
 import { TeamButton } from "./components/Team";
+import { ToastProvider } from "./components/ui";
 
 const TABS = [{ id: "plan", label: "Kế hoạch cắt" }, { id: "ratio", label: "Giác theo cỡ" }, { id: "check", label: "Kiểm tra file" }] as const;
 
@@ -50,4 +51,4 @@ function Shell() {
     </>
   );
 }
-export function App() { return <AppProvider><UxProvider><Shell /></UxProvider></AppProvider>; }
+export function App() { return <AppProvider><UxProvider><ToastProvider><Shell /></ToastProvider></UxProvider></AppProvider>; }
