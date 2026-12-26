@@ -40,7 +40,7 @@ Model: gain = mean over n runs of new minus mean over n runs of old, runs indepe
 | 3 | 0.40 | 0.32 | 0.16 | 0.12 |
 | 5 | 0.31 | 0.25 | 0.12 | 0.10 |
 
-Seeds needed (paired runs per arm) to detect +0.2 points: dev MDE rule 1, 2-sigma rule 1; all 10 MDE rule 1, 2-sigma rule 1
+Seeds needed (paired runs per arm) to detect +0.2 points: dev MDE rule 12, 2-sigma rule 8; all 10 MDE rule 2, 2-sigma rule 2
 
 ### Other modes / limits (one seed each)
 

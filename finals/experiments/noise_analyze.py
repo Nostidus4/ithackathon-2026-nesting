@@ -48,7 +48,7 @@ print('| n seeds | dev (sigma=%s) MDE | dev 2-sigma | all 10 (sigma=%s) MDE | al
 for n in (1, 3, 5):
     f = lambda s, z: pct(z * s * math.sqrt(2 / n))
     print(f'| {n} | {f(sdd,2.49)} | {f(sdd,2)} | {f(sda,2.49)} | {f(sda,2)} |')
-print('\nSeeds needed (paired runs per arm) to detect +0.2 points: ' + '; '.join(f'{nm} MDE rule {math.ceil(2*(2.49*sg)**2/0.04)}, 2-sigma rule {math.ceil(2*(2*sg)**2/0.04)}' for nm, sg in (('dev', sdd), ('all 10', sda))))
+print('\nSeeds needed (paired runs per arm) to detect +0.2 points: ' + '; '.join(f'{nm} MDE rule {math.ceil(2*(2.49*sg*100)**2/0.04)}, 2-sigma rule {math.ceil(2*(2*sg*100)**2/0.04)}' for nm, sg in (('dev', sdd), ('all 10', sda))))
 # 4. other modes
 print('\n### Other modes / limits (one seed each)\n\n| mode | limits | seed | dataset | eff % | markers | valid |\n|---|---|---|---|---|---|---|')
 oth = [r for r in R if key(r) != ('free', '{}')]
