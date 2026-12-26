@@ -70,7 +70,7 @@ export function PlanInsights({plan}: {plan: Plan}) {
     {same && <p className="picker-note" data-testid="plans-close">Các phương án gần như bằng nhau: hiệu suất chỉ chênh {fmt(effSpread)} điểm phần trăm, vải chênh {fmt(fabSpread)} m (dưới 1%). Điểm khác nhau thật là {diffs.join("; ")}.</p>}
     <div className="picker-row">
       {shown.map(p => <button key={p.id} className="pick" aria-pressed={plan.id === p.id} data-testid="plan-pick" onClick={() => setSelectedId(p.id)}>
-        <span className="pick-name"><span className="truncate">{planLabel(p, plans)}</span>{p.recommended && <span className="pick-tag">Đề xuất</span>}</span>
+        <span className="pick-name flex-wrap !justify-start"><span className="min-w-0 break-words">{planLabel(p, plans)}</span>{p.recommended && <span className="pick-tag shrink-0 ml-auto">Đề xuất</span>}</span>
         <span className="pick-eff"><AnimatedNumber value={p.metrics.efficiency} decimals={2} /><small>%</small></span>
         <small className="line">{fmt(p.metrics.total_fabric_m)} m · {extra(p)}</small>
         <small className="line">{p.metrics.n_markers} sơ đồ · {p.metrics.n_spreads} bàn trải · dài nhất {fmt(longestOf(p))} m{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</small>

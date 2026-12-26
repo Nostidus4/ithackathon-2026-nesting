@@ -71,12 +71,16 @@ function MarkerCard({ plan, idx, onEdit }: { plan: Plan; idx: number; onEdit: ()
         <div className="text-[13px] text-muted">{sizes.map((s) => <span key={s} className="mr-2"><SizeSwatch size={s} />{s}: <b className="text-fg">{m.counts[s]}</b> bộ</span>)}</div>
         <div className="num text-[13px] text-muted">Dài <b className="text-fg">{fmt(m.length_mm / 1000)} m</b> · Hiệu suất <b className="text-fg">{fmt(m.efficiency)}%</b> · {m.placements.length} chi tiết · {m.spreads.join(" + ")} lớp</div>
         {tb.mm != null && (fits(m, tb.mm) ? <Badge kind="good"><Check size={12} />{tb.kind === "user" ? `Vừa bàn cắt, dư ${fmt((tb.mm - m.length_mm) / 1000)} m` : "Vừa bàn đề xuất"}</Badge> : <Badge kind="bad"><X size={12} />Vượt bàn cắt {fmt((m.length_mm - tb.mm) / 1000)} m</Badge>)}
-        <div className="no-print ml-auto flex flex-wrap items-center gap-1.5">
-          <Seg size="sm" value={colorBy} options={[{ v: "size", label: "Màu theo cỡ" }, { v: "set", label: "Màu theo bộ" }]} onChange={setColorBy} />
-          <button className={"btn btn-sm " + (labels ? "btn-on" : "")} onClick={() => setLabels(!labels)}>Nhãn</button>
-          <button className="btn btn-sm" onClick={() => download(base + ".svg", markerSvg(m, input.W, { colorBy }), "image/svg+xml")}><Download size={13} />SVG</button>
-          <button className="btn btn-sm" onClick={() => download(base + ".dxf", markerDxf(m, input.W), "application/dxf")}><Download size={13} />DXF</button>
-          <button className="btn btn-sm btn-primary" onClick={onEdit} title="Di chuyển, khóa chi tiết, rồi để phần mềm giác lại phần còn lại" data-testid="edit-marker"><Pencil size={13} />Chỉnh sơ đồ</button>
+        <div className="no-print flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Seg size="sm" value={colorBy} options={[{ v: "size", label: "Màu theo cỡ" }, { v: "set", label: "Màu theo bộ" }]} onChange={setColorBy} />
+            <button className={"btn btn-sm " + (labels ? "btn-on" : "")} aria-pressed={labels} onClick={() => setLabels(!labels)}>Nhãn</button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button className="btn btn-sm" onClick={() => download(base + ".svg", markerSvg(m, input.W, { colorBy }), "image/svg+xml")}><Download size={13} />SVG</button>
+            <button className="btn btn-sm" onClick={() => download(base + ".dxf", markerDxf(m, input.W), "application/dxf")}><Download size={13} />DXF</button>
+            <button className="btn btn-sm btn-primary" onClick={onEdit} title="Di chuyển, khóa chi tiết, rồi để phần mềm giác lại phần còn lại" data-testid="edit-marker"><Pencil size={13} />Chỉnh sơ đồ</button>
+          </div>
         </div>
       </div>
       <MarkerViewer className="h-[300px]" placements={m.placements} W={input.W} length={m.length_mm} colorBy={colorBy} labels={labels} compact limitLength={tb.mm} limitKind={tb.kind} fitKey={plan.id + m.marker_id + m.length_mm.toFixed(0)} />

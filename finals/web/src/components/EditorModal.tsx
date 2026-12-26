@@ -242,7 +242,7 @@ export function EditorModal({ plan, markerIdx, onClose: onCloseNow }: { plan: Pl
           {(msg || renest.error) && (
             <div className="absolute left-12 right-12 top-8 z-20 flex items-start justify-between gap-3 rounded border border-bad/50 bg-bad-soft px-3 py-1.5 text-[13px] text-bad shadow" role="alert" data-testid="editor-msg">
               <span>{msg || renest.error}</span><button className="shrink-0 underline" onClick={() => setMsg(null)}>Ẩn</button></div>)}
-          <MarkerViewer className="h-full" fillHeight={2.2} placements={pls} W={W} length={Math.max(len, 1)} colorBy={colorBy} labels={labels} editable
+          <MarkerViewer className="h-full" fillHeight={2.8} placements={pls} W={W} length={Math.max(len, 1)} colorBy={colorBy} labels={labels} editable
             locked={lockedIdx} selected={dragSel.size && drag ? dragSel : selIdx} overlap={liveOverlap.overlap} outside={liveOverlap.outside}
             dragOffset={drag ? drag.off : null} overlapPairs={liveOverlap.pairs} guides={guides} animateChanges={glide} onSelect={select} onDragMove={(dx, dy, s) => onDragMove(dx, dy, s)} onDragEnd={onDragEnd}
             canDrag={(i) => !items[i].locked} limitLength={plan.suggested.max_length} limitKind={plan.suggested_source.max_length} fitKey={plan.id + marker.marker_id} />
