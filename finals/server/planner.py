@@ -45,7 +45,8 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # issue #99, off: learn_gain = 2 (one draw of the mean gain per decision, almost no luck per pair); end_replan = 1: endgame that solves the
        # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
        "end_replan": 0, "islands": 1,
-       "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
+       "gap_cont": 0.0,     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
+       "end_fill": 0}       # 1: the last marker of the endgame takes all the time left, and lanes that finish early go on with another round (issue F37, F53)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
