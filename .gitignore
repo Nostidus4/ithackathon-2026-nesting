@@ -27,10 +27,14 @@ node_modules/
 kas/target/
 kas/tests/fixtures/parity/
 results/bench/dev200/bin_*/
-web-react/dist/
 .claude/worktrees/
 
 # finals
 finals/engine/target/
 finals/web/dist/
 finals/runs/
+
+# secrets
+.env
+.env.*
+!.env.example

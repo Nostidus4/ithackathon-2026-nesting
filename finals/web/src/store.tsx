@@ -1,14 +1,18 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Input, JobKind, JobRequest, Limits, Plan, PieceRot, Placement, Settings, SizeName, Validation, Mode } from "./types";
 import { useJob, type JobHandle } from "./jobs";
 import { api } from "./api";
 import { toResultFile } from "./metrics";
 
 export const DEFAULT_SETTINGS: Settings = {
-  mode: "one_way", pieceRot: {},
+  mode: "free", pieceRot: {},
   limits: { max_layers: { auto: true, value: "" }, max_sets: { auto: true, value: "" }, max_length: { auto: true, value: "" } },
   timeBudget: 3,
 };
+
+const KEY = "cutplan.session.v1";
+interface Saved { input: Input | null; inputName: string; settings: Settings; planJob: string | null; ratioJob: string | null }
+function loadSaved(): Saved | null { try { const t = sessionStorage.getItem(KEY); return t ? (JSON.parse(t) as Saved) : null; } catch { return null; } }
 
 interface Ctx {
   input: Input | null; inputName: string; loadInput: (i: Input, name: string) => void; clearInput: () => void;
@@ -28,19 +32,33 @@ const C = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(C);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [input, setInput] = useState<Input | null>(null); const [inputName, setInputName] = useState("");
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const saved = useRef<Saved | null | undefined>(undefined); if (saved.current === undefined) saved.current = loadSaved();   // survives a page reload (same tab)
+  const [input, setInput] = useState<Input | null>(saved.current?.input ?? null); const [inputName, setInputName] = useState(saved.current?.inputName ?? "");
+  const [settings, setSettings] = useState<Settings>(saved.current?.settings ?? DEFAULT_SETTINGS);
   const planJob = useJob(), ratioJob = useJob();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, Plan>>({});
   const [validating, setValidating] = useState<Set<string>>(new Set()); const [validateError, setValidateError] = useState<string | null>(null);
   const [report, setReport] = useState(false); const [runKey, setRunKey] = useState(0);
 
+  const planId = planJob.state?.job_id ?? planJob.jobId(), ratioId = ratioJob.state?.job_id ?? ratioJob.jobId();
+  const ids = useRef<{ plan: string | null; ratio: string | null }>({ plan: saved.current?.planJob ?? null, ratio: saved.current?.ratioJob ?? null });
+  if (planId) ids.current.plan = planId; if (ratioId) ids.current.ratio = ratioId;
+  useEffect(() => {   // resume the jobs that were running or finished before the reload
+    const sv = saved.current; if (!sv?.input) return;
+    if (sv.planJob) void planJob.attach(sv.planJob).catch(() => {});
+    if (sv.ratioJob) void ratioJob.attach(sv.ratioJob).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    try { sessionStorage.setItem(KEY, JSON.stringify({ input, inputName, settings, planJob: ids.current.plan, ratioJob: ids.current.ratio } satisfies Saved)); } catch { /* storage full or blocked: skip */ }
+  }, [input, inputName, settings, planId, ratioId]);
+
   const loadInput = useCallback((i: Input, name: string) => {
-    planJob.reset(); ratioJob.reset(); setEdits({}); setSelectedId(null); setInput(i); setInputName(name);
+    planJob.reset(); ratioJob.reset(); ids.current = { plan: null, ratio: null }; setEdits({}); setSelectedId(null); setInput(i); setInputName(name);
     setSettings((s) => ({ ...s, pieceRot: {} })); setRunKey((k) => k + 1);
   }, [planJob, ratioJob]);
-  const clearInput = useCallback(() => { planJob.reset(); ratioJob.reset(); setEdits({}); setSelectedId(null); setInput(null); setInputName(""); }, [planJob, ratioJob]);
+  const clearInput = useCallback(() => { planJob.reset(); ratioJob.reset(); ids.current = { plan: null, ratio: null }; setEdits({}); setSelectedId(null); setInput(null); setInputName(""); }, [planJob, ratioJob]);
   const patchSettings = useCallback((p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p })), []);
 
   const parsed = useMemo(() => {

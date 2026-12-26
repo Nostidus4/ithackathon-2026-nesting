@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { Maximize, Maximize2, Minimize, Minus, Plus } from "lucide-react";
 import type { Placement } from "../types";
 import { bbox, centroid, pointInPoly, type BBox } from "../geometry";
-import { setColor, sizeColor } from "../colors";
+import { setColor, sizeColor, sizePattern } from "../colors";
 import { niceStep } from "../exporters";
 
 export interface ViewerProps {
   placements: Placement[]; W: number; length: number;
   colorBy: "size" | "set"; labels: boolean;
   locked?: Set<number>; selected?: Set<number>; overlap?: Set<number>; outside?: Set<number>;
-  editable?: boolean; compact?: boolean; limitLength?: number | null;
+  editable?: boolean; compact?: boolean; limitLength?: number | null; limitKind?: "user" | "auto"; live?: boolean;
   dragOffset?: [number, number] | null;
   onSelect?: (idx: number | null, additive: boolean) => void;
   onDragMove?: (dx: number, dy: number, scale: number) => void;
@@ -18,7 +18,8 @@ export interface ViewerProps {
   className?: string; fitKey?: string | number;
 }
 interface View { s: number; tx: number; ty: number }
-const RULER_T = 22, RULER_L = 44;
+const RULER_T = 22, RULER_L = 44, DIM_B = 40;
+const fmtM = (mm: number) => (mm / 1000).toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function MarkerViewer(p: ViewerProps) {
   const wrap = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null);
@@ -31,14 +32,28 @@ export function MarkerViewer(p: ViewerProps) {
   const boxesRef = useRef(boxes); boxesRef.current = boxes;
   const drag = useRef<null | { kind: "pan" | "piece"; x: number; y: number; vx: number; vy: number; idx: number; moved: boolean }>(null);
   const hatch = useRef<CanvasPattern | null>(null); const userMoved = useRef(false);
+  const pats = useRef<Record<string, CanvasPattern | null>>({}); const anim = useRef(0); const [full, setFull] = useState(false);
 
   const fit = useCallback(() => {
     const { w, h } = size.current; const q = props.current;
-    const L = Math.max(q.length, 100);
-    const aw = w - RULER_L - 12, ah = h - RULER_T - 12;
+    const L = Math.max(q.length, q.limitLength ?? 0, 100);
+    const aw = w - RULER_L - 16, ah = h - RULER_T - 12 - DIM_B;
     const s = Math.max(1e-4, Math.min(aw / L, ah / q.W));
     view.current = { s, tx: RULER_L + 4, ty: RULER_T + 4 + (ah - q.W * s) / 2 };
   }, []);
+
+  const patternFor = (ctx: CanvasRenderingContext2D, size: string) => {
+    const kind = sizePattern(size); if (kind === "none") return null;
+    if (pats.current[kind] === undefined) {
+      const pc = document.createElement("canvas"); pc.width = pc.height = 8; const g = pc.getContext("2d")!;
+      g.strokeStyle = "rgba(15,26,34,.55)"; g.fillStyle = "rgba(15,26,34,.6)"; g.lineWidth = 1;
+      if (kind === "lines") { g.beginPath(); g.moveTo(0, 2.5); g.lineTo(8, 2.5); g.moveTo(0, 6.5); g.lineTo(8, 6.5); g.stroke(); }
+      else if (kind === "dots") { g.beginPath(); g.arc(2, 2, 1.1, 0, 7); g.arc(6, 6, 1.1, 0, 7); g.fill(); }
+      else { g.beginPath(); g.moveTo(0.5, 0); g.lineTo(0.5, 8); g.moveTo(0, 0.5); g.lineTo(8, 0.5); g.stroke(); }
+      pats.current[kind] = ctx.createPattern(pc, "repeat");
+    }
+    return pats.current[kind];
+  };
 
   const draw = useCallback(() => {
     raf.current = 0;
@@ -71,6 +86,7 @@ export function MarkerViewer(p: ViewerProps) {
       ctx.closePath();
       const col = q.colorBy === "set" ? setColor(pl.set_id) : sizeColor(pl.size);
       ctx.globalAlpha = bad ? 0.85 : 0.55; ctx.fillStyle = bad ? "#d64545" : col; ctx.fill(); ctx.globalAlpha = 1;
+      if (!bad && q.colorBy === "size") { const pt = patternFor(ctx, pl.size); if (pt) { ctx.fillStyle = pt; ctx.fill(); } }
       if (q.locked?.has(i) && hatch.current) { ctx.fillStyle = hatch.current; ctx.fill(); }
       ctx.lineWidth = bad ? 1.8 : 1; ctx.strokeStyle = bad ? "#8b1111" : "#25303b"; ctx.stroke();
       if (sel?.has(i)) post.push(i);
@@ -88,20 +104,39 @@ export function MarkerViewer(p: ViewerProps) {
       const moving = !!(off && sel && sel.has(i)); const ox = moving ? off![0] : 0, oy = moving ? off![1] : 0;
       if (b.x1 + ox < vx0 || b.x0 + ox > vx1 || b.y1 + oy < vy0 || b.y0 + oy > vy1) continue;
       const pl = q.placements[i]; const c = centroid(pl.vertices); const cx = sx(c[0] + ox), cy = sy(c[1] + oy);
-      const L2 = Math.min(bw * 0.4, 34); const dirR = (pl.rotation ?? 0) === 0;
+      const L2 = Math.min(bw * 0.4, Math.max(34, Math.min(bw, bh) * 0.35)); const dirR = (pl.rotation ?? 0) === 0;
       ctx.strokeStyle = "#111"; ctx.fillStyle = "#111"; ctx.lineWidth = 1.2;
       const ay = cy + (q.labels && bh > 30 ? 8 : 0);
       ctx.beginPath(); ctx.moveTo(cx - L2 / 2, ay); ctx.lineTo(cx + L2 / 2, ay); ctx.stroke();
       const hx = dirR ? cx + L2 / 2 : cx - L2 / 2, d = dirR ? -1 : 1;
       ctx.beginPath(); ctx.moveTo(hx, ay); ctx.lineTo(hx + d * 5, ay - 3); ctx.lineTo(hx + d * 5, ay + 3); ctx.closePath(); ctx.fill();
       if (q.labels && bh > 30 && bw > 36) {
-        ctx.font = "600 11px 'Inter Variable', system-ui, sans-serif";
-        ctx.fillStyle = "#0e151b"; ctx.fillText(bw > 70 ? `${pl.piece_id} · ${pl.size} #${pl.set_id}` : pl.piece_id, cx, cy - 4);
+        const cand = [`${pl.size} · ${pl.piece_id} · bộ ${pl.set_id}`, pl.piece_id]; let txt = ""; let fs = 10;
+        const maxFs = Math.min(17, bh / 3.2);
+        for (const c of cand) { ctx.font = "700 10px 'Inter Variable', system-ui, sans-serif"; const f = Math.min(maxFs, (bw * 0.88 / ctx.measureText(c).width) * 10); if (f >= (c === pl.piece_id ? 8 : 10)) { txt = c; fs = f; break; } }
+        if (!txt) continue;
+        ctx.font = `700 ${fs.toFixed(1)}px 'Inter Variable', system-ui, sans-serif`;
+        ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.strokeText(txt, cx, cy - 4);
+        ctx.fillStyle = "#0e151b"; ctx.fillText(txt, cx, cy - 4);
       }
     }
-    // cloth outline + limit
+    // cloth outline, table (bàn cắt) end and dimension lines
     ctx.lineWidth = 1.5; ctx.strokeStyle = "#16202a"; ctx.strokeRect(sx(0), sy(q.W), L * s, q.W * s);
-    if (q.limitLength && q.limitLength > 0) { ctx.setLineDash([6, 4]); ctx.strokeStyle = "#b3261e"; ctx.beginPath(); ctx.moveTo(sx(q.limitLength), sy(q.W) - 6); ctx.lineTo(sx(q.limitLength), sy(0) + 6); ctx.stroke(); ctx.setLineDash([]); }
+    const yb = sy(0) + 16;
+    const dim = (x0: number, x1: number, y: number, label: string, col: string) => {
+      ctx.strokeStyle = col; ctx.lineWidth = 1.3; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.moveTo(x0, y - 5); ctx.lineTo(x0, y + 5); ctx.moveTo(x1, y - 5); ctx.lineTo(x1, y + 5); ctx.stroke();
+      ctx.font = "600 12px 'Inter Variable', system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+      const tw = ctx.measureText(label).width; const cxm = Math.max(RULER_L + tw / 2 + 6, Math.min((x0 + x1) / 2, w - tw / 2 - 6));
+      ctx.fillStyle = "#eef0f2"; ctx.fillRect(cxm - tw / 2 - 3, y - 8, tw + 6, 16); ctx.fillStyle = col; ctx.fillText(label, cxm, y);
+    };
+    dim(sx(0), sx(L), yb, `Sơ đồ dài ${fmtM(L)} m`, "#16202a");
+    if (q.limitLength && q.limitLength > 0) {
+      const T = q.limitLength; const fits = L <= T + 0.5; const col = fits ? "#1b6f47" : "#b3261e";
+      if (fits && T > L) { ctx.fillStyle = "rgba(27,111,71,.10)"; ctx.fillRect(sx(L), sy(q.W), (T - L) * s, q.W * s); }
+      ctx.setLineDash([7, 4]); ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(sx(T), sy(q.W) - 8); ctx.lineTo(sx(T), sy(0) + 8); ctx.stroke(); ctx.setLineDash([]);
+      dim(sx(0), sx(T), yb + 22, `Bàn cắt ${fmtM(T)} m${q.limitKind === "user" ? " (bạn nhập)" : " (đề xuất)"}` + (fits ? ` · còn dư ${fmtM(T - L)} m, sơ đồ vừa bàn` : ` · vượt ${fmtM(L - T)} m, KHÔNG vừa`), col);
+    }
     // rulers
     ctx.fillStyle = "#f8f9fa"; ctx.fillRect(0, 0, w, RULER_T); ctx.fillRect(0, 0, RULER_L, h);
     ctx.strokeStyle = "#b9c0c7"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, RULER_T + 0.5); ctx.lineTo(w, RULER_T + 0.5); ctx.moveTo(RULER_L + 0.5, 0); ctx.lineTo(RULER_L + 0.5, h); ctx.stroke();
@@ -144,8 +179,38 @@ export function MarkerViewer(p: ViewerProps) {
 
   function zoomAt(mx: number, my: number, f: number) {
     const v = view.current; const ns = Math.min(40, Math.max(0.005, v.s * f)); const k = ns / v.s;
-    view.current = { s: ns, tx: mx - (mx - v.tx) * k, ty: my - (my - v.ty) * k }; userMoved.current = true; schedule();
+    cancelAnimationFrame(anim.current); view.current = { s: ns, tx: mx - (mx - v.tx) * k, ty: my - (my - v.ty) * k }; userMoved.current = true; schedule();
   }
+  function animateTo(t: View) {
+    cancelAnimationFrame(anim.current); const a = { ...view.current }; const t0 = performance.now(); userMoved.current = true;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 180), e = 1 - Math.pow(1 - k, 3);
+      view.current = { s: a.s * Math.pow(t.s / a.s, e), tx: a.tx + (t.tx - a.tx) * e, ty: a.ty + (t.ty - a.ty) * e }; draw();
+      if (k < 1) anim.current = requestAnimationFrame(step);
+    };
+    anim.current = requestAnimationFrame(step);
+  }
+  function zoomSmooth(mx: number, my: number, f: number) {
+    const v = view.current; const ns = Math.min(40, Math.max(0.005, v.s * f)); const k = ns / v.s;
+    animateTo({ s: ns, tx: mx - (mx - v.tx) * k, ty: my - (my - v.ty) * k });
+  }
+  function refit() {
+    const keep = view.current; fit(); const t = view.current; view.current = keep; userMoved.current = false; animateTo(t); userMoved.current = false;
+  }
+  const toggleFull = () => { const el = wrap.current; if (!el) return; if (document.fullscreenElement) void document.exitFullscreen(); else void el.requestFullscreen?.(); };
+  useEffect(() => {
+    const h = () => { setFull(document.fullscreenElement === wrap.current); setTimeout(() => { userMoved.current = false; fit(); schedule(); }, 60); };
+    document.addEventListener("fullscreenchange", h); return () => document.removeEventListener("fullscreenchange", h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const onKey = (e: React.KeyboardEvent) => {
+    const { w, h } = size.current; const v = view.current;
+    if (e.key === "+" || e.key === "=") { zoomSmooth(w / 2, h / 2, 1.4); e.preventDefault(); }
+    else if (e.key === "-" || e.key === "_") { zoomSmooth(w / 2, h / 2, 1 / 1.4); e.preventDefault(); }
+    else if (e.key === "0") { refit(); e.preventDefault(); }
+    else if (e.key === "f" || e.key === "F") { toggleFull(); e.preventDefault(); }
+    else if (e.key.startsWith("Arrow") && !p.editable) { const d = 80; animateTo({ ...v, tx: v.tx + (e.key === "ArrowLeft" ? d : e.key === "ArrowRight" ? -d : 0), ty: v.ty + (e.key === "ArrowUp" ? d : e.key === "ArrowDown" ? -d : 0) }); e.preventDefault(); }
+  };
   const lastLen = useRef(p.length);
   useEffect(() => { if (!userMoved.current && lastLen.current !== p.length && Math.abs(lastLen.current - p.length) > 50) { lastLen.current = p.length; fit(); } if (fitted.current !== undefined && fitted.current !== (p.fitKey ?? "init")) { fitted.current = p.fitKey ?? "init"; userMoved.current = false; fit(); } schedule(); });
 
@@ -186,14 +251,15 @@ export function MarkerViewer(p: ViewerProps) {
 
   const hp = hover && p.placements[hover.idx];
   return (
-    <div ref={wrap} className={"relative overflow-hidden bg-[#eef0f2] border border-line " + (p.className || "")}>
-      <canvas ref={cv} className={"block touch-none " + (p.editable ? "cursor-default" : "cursor-grab")} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onContextMenu={(e) => e.preventDefault()} onDoubleClick={() => { userMoved.current = false; fit(); schedule(); }} />
-      <div className="absolute right-2 bottom-2 flex gap-1">
-        <button className="vbtn" title="Phóng to" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1.5)}><Plus size={14} /></button>
-        <button className="vbtn" title="Thu nhỏ" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1 / 1.5)}><Minus size={14} /></button>
-        <button className="vbtn" title="Vừa khung (nhấp đúp vào hình cũng được)" onClick={() => { userMoved.current = false; fit(); schedule(); }}><Maximize2 size={13} /></button>
+    <div ref={wrap} tabIndex={0} onKeyDown={onKey} aria-label="Hình sơ đồ. Phím + và - để phóng thu, 0 để vừa khung, F để toàn màn hình, phím mũi tên để di chuyển" className={"relative overflow-hidden bg-[#eef0f2] border border-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent " + (p.className || "") + (full ? " !h-screen" : "")}>
+      <canvas ref={cv} className={"block touch-none " + (p.editable ? "cursor-default" : "cursor-grab")} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => setHover(null)} onContextMenu={(e) => e.preventDefault()} onDoubleClick={refit} />
+      <div className={"absolute right-2 top-[28px] flex gap-1 " + (p.live ? "hidden" : "")}>
+        <button className="vbtn" title="Phóng to (+)" aria-label="Phóng to" onClick={() => zoomSmooth(size.current.w / 2, size.current.h / 2, 1.5)}><Plus size={15} /></button>
+        <button className="vbtn" title="Thu nhỏ (-)" aria-label="Thu nhỏ" onClick={() => zoomSmooth(size.current.w / 2, size.current.h / 2, 1 / 1.5)}><Minus size={15} /></button>
+        <button className="vbtn" title="Vừa khung (0, hoặc nhấp đúp vào hình)" aria-label="Vừa khung" onClick={refit}><Maximize2 size={14} /></button>
+        <button className="vbtn" title={full ? "Thoát toàn màn hình (Esc)" : "Toàn màn hình (F)"} aria-label="Toàn màn hình" onClick={toggleFull}>{full ? <Minimize size={14} /> : <Maximize size={14} />}</button>
       </div>
-      {p.compact && <div className="absolute left-[50px] bottom-1.5 text-[10.5px] text-muted bg-white/80 px-1.5 rounded">Kéo để di chuyển, Ctrl + cuộn để phóng</div>}
+      {p.compact && !p.live && <div className="absolute left-[50px] bottom-1.5 text-[10.5px] text-muted bg-white/80 px-1.5 rounded">Kéo để di chuyển, Ctrl + cuộn để phóng, F toàn màn hình</div>}
       {hp && hover && (
         <div className="pointer-events-none absolute z-10 rounded border border-line-strong bg-white px-2 py-1.5 text-[12px] shadow-md leading-snug" style={{ left: Math.min(hover.x + 14, size.current.w - 190), top: Math.min(hover.y + 14, size.current.h - 100) }}>
           <div className="font-semibold">{hp.piece_id} <span className="font-normal text-muted">cỡ {hp.size}, bộ {hp.set_id}</span></div>

@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { X } from "lucide-react";
 import clsx from "clsx";
 import { createPortal } from "react-dom";
+import { sizeColor, sizePattern } from "../colors";
 
 export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
@@ -47,3 +48,14 @@ export function Section({ title, children, aside, id }: { title: string; childre
 
 export const fmt = (n: number, d = 2) => (isFinite(n) ? n.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
 export const fmtInt = (n: number) => n.toLocaleString("vi-VN");
+
+const PAT: Record<string, string> = {
+  none: "none",
+  lines: "repeating-linear-gradient(0deg, transparent 0 2px, rgba(15,26,34,.55) 2px 3px)",
+  dots: "radial-gradient(rgba(15,26,34,.6) 1px, transparent 1.2px) 0 0/4px 4px",
+  grid: "linear-gradient(90deg, rgba(15,26,34,.5) 1px, transparent 1px) 0 0/4px 4px, linear-gradient(rgba(15,26,34,.5) 1px, transparent 1px) 0 0/4px 4px",
+};
+/** Size swatch: colour plus a pattern, so sizes stay distinguishable without colour vision. */
+export function SizeSwatch({ size, className }: { size: string; className?: string }) {
+  return <span aria-hidden className={clsx("mr-1 inline-block h-3 w-3 border border-ink/50 align-[-1px]", className)} style={{ backgroundColor: sizeColor(size), backgroundImage: PAT[sizePattern(size)] }} />;
+}
