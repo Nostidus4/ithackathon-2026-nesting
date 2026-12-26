@@ -42,6 +42,7 @@ export interface JobState {
   job_id: string; kind: JobKind; status: "queued" | "running" | "done" | "error" | "infeasible";
   error?: string; phase: string; progress: number; elapsed_s: number;
   log: { t: number; msg: string }[]; trace: { t: number; efficiency: number }[]; plans: Plan[];
+  preview?: { counts: Record<SizeName, number>; length_mm: number; efficiency: number; placements: Placement[] } | null;
 }
 export interface ResultFile {
   markers: { marker_id: number; spreads: number[] }[];

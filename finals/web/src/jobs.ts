@@ -20,7 +20,7 @@ export async function runJob(req: JobRequest, onState: (s: JobState) => void, ca
 
 export interface JobHandle {
   state: JobState | null; error: string | null; busy: boolean; stopping: boolean;
-  start: (req: JobRequest) => Promise<JobState | null>; stop: () => Promise<void>; reset: () => void;
+  start: (req: JobRequest) => Promise<JobState | null>; stop: () => Promise<void>; reset: () => void; load: (s: JobState) => void;
 }
 export function useJob(): JobHandle {
   const [state, setState] = useState<JobState | null>(null);
@@ -44,5 +44,6 @@ export function useJob(): JobHandle {
     try { const s = await api.stop(jobId.current); setState(s); } catch (e) { setError((e as Error).message); }
   }, []);
   const reset = useCallback(() => { token.current++; setState(null); setError(null); setBusy(false); setStopping(false); }, []);
-  return { state, error, busy, stopping, start, stop, reset };
+  const load = useCallback((s: JobState) => { token.current++; jobId.current = s.job_id; setState(s); setError(null); setBusy(false); setStopping(false); }, []);
+  return { state, error, busy, stopping, start, stop, reset, load };
 }
