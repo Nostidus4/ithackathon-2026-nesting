@@ -16,7 +16,7 @@
   CUTPLAN_TRUSTED_PROXIES       comma-separated addresses / CIDR ranges of reverse proxies whose X-Forwarded-For is believed (default none; needed behind nginx, Caddy, a cloud load balancer)
   CUTPLAN_ORPHAN_S              a job nobody has polled for this long is stopped (best result kept); 0 = never   45
   CUTPLAN_ORPHAN_HIDDEN_S       same, when the last poll came from a background tab (its timers are throttled)   180
-  CUTPLAN_MAX_BUDGET_S          longest time budget a job may ask for         900
+  CUTPLAN_MAX_BUDGET_S          longest time budget a job may ask for         570 (judging: hard limit of 10 minutes)
   CUTPLAN_LOG_LEVEL             DEBUG / INFO / WARNING                        INFO
   ENGINE_BIN                    nesting engine binary                         finals/engine/target/release/marker
 """
@@ -69,7 +69,7 @@ class Settings:
             new_workspaces_per_hour=_int("CUTPLAN_NEW_WORKSPACES_PER_HOUR", 300),
             max_queued=_int("CUTPLAN_MAX_QUEUED", 12, 0),
             max_per_client=_int("CUTPLAN_MAX_PER_CLIENT", 8), max_body_bytes=_int("CUTPLAN_MAX_BODY_MB", 8) * 1024 * 1024,
-            max_budget_s=_int("CUTPLAN_MAX_BUDGET_S", 900, 5), min_budget_s=_int("CUTPLAN_MIN_BUDGET_S", 5),
+            max_budget_s=_int("CUTPLAN_MAX_BUDGET_S", 570, 5), min_budget_s=_int("CUTPLAN_MIN_BUDGET_S", 5),
             trusted_proxies=tuple(x.strip() for x in os.environ.get("CUTPLAN_TRUSTED_PROXIES", "").split(",") if x.strip()), orphan_s=_int("CUTPLAN_ORPHAN_S", 45, 0), orphan_hidden_s=_int("CUTPLAN_ORPHAN_HIDDEN_S", 180, 0),
             log_level=os.environ.get("CUTPLAN_LOG_LEVEL", "INFO").upper())
 

@@ -1,6 +1,6 @@
 """Core model for the cutting-plan problem: input parsing, engine instance building, independent validation."""
 from __future__ import annotations
-import json, math, os, subprocess, tempfile
+import json, math, os, subprocess, tempfile, threading
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -204,6 +204,8 @@ def engine_instance(o: Order, items, shapes=None):
 class MarkerRun:
     """One engine process. `best` = (length, placed) is updated live by run(); stop() ends it early, keeping `best`."""
 
+    exe = None             # a binary to use instead of ENGINE (the start-up self-test of the v3 build)
+
     def __init__(self, o, items, seconds, seed=0, workers=1, explore_frac=0.5, warm=None, pinned=()):
         self.shapes = [engine_shape(it.piece["vertices"], o.W) for it in items]; self.W = o.W
         if warm and any(self.shapes): warm = {**warm, "items": _move(self.shapes, warm["items"], o.W)}
@@ -212,7 +214,7 @@ class MarkerRun:
         self.best = None; self.proc = None; self.stopped = False; self.trace = []; self.err = ""
 
     def run(self, on_improve=None):
-        self.proc = subprocess.Popen(["nice", "-n", "5", ENGINE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.proc = subprocess.Popen(["nice", "-n", "5", self.exe or ENGINE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             if self.stopped: self.proc.kill()
             self.proc.stdin.write(json.dumps(self.job)); self.proc.stdin.close()
@@ -264,3 +266,40 @@ def max_overlap(pl, W):
                 worst = max(worst, max(max(u, v) for u, v in zip(distance(tips, P[i].boundary), distance(tips, P[j].boundary))))
     out = max(max(-min(y for _, y in q["vertices"]), max(y for _, y in q["vertices"]) - W, -min(x for x, _ in q["vertices"])) for q in pl)
     return worst, out
+
+
+# ---- engine choice at start: a build for x86-64-v3 (AVX2) next to the baseline one is +27 to +34 % search speed (issue F38, F53)
+V3_FLAGS = ("avx2", "bmi1", "bmi2", "fma", "movbe", "f16c", ("abm", "lzcnt"))        # the x86-64-v3 level; in /proc/cpuinfo lzcnt shows as abm
+
+
+def cpu_has_v3(cpuinfo="/proc/cpuinfo") -> bool:
+    import platform
+    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "AMD64"): return False
+    try:
+        for line in open(cpuinfo):
+            if line.startswith("flags"):
+                fl = set(line.split(":", 1)[1].split()); return all((f in fl) if isinstance(f, str) else any(x in fl for x in f) for f in V3_FLAGS)
+    except OSError: pass
+    return False
+
+
+def v3_runs(path: str) -> bool:
+    """The binary solves a tiny order (a crash with an illegal instruction, a hang or no layout means no)."""
+    try:
+        rect = lambda w, h: [[0, 0], [w, 0], [w, h], [0, h]]
+        o = Order.parse({"W": 500, "order": {"S": 1}, "pieces": [{"id": "a", "size": "S", "quantity": 2, "vertices": rect(200, 100)}]}, "selftest")
+        r = MarkerRun(o, build_items(o, {"S": 1}, "free"), 0.4, 0, 1, 0.5); r.exe = path
+        t = threading.Timer(20, lambda: r.proc and r.proc.kill()); t.start()
+        try: r.run()
+        finally: t.cancel()
+        return r.best is not None and r.proc.returncode == 0
+    except Exception: return False
+
+
+def choose_engine(base: str) -> str:
+    """base + '-v3' when that file is there, the CPU has the v3 flags and the binary passes the self-test; otherwise base (unchanged behaviour)."""
+    v3 = base + "-v3"
+    return v3 if os.path.isfile(v3) and os.access(v3, os.X_OK) and cpu_has_v3() and v3_runs(v3) else base
+
+
+ENGINE = choose_engine(ENGINE)
