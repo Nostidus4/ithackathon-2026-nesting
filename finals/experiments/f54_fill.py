@@ -132,6 +132,7 @@ def fill_places(o, it, small, Lc, large_pl, seed, per=4, tlim=None, d=None, move
     LP = [poly(it[int(i)].piece["vertices"], dd, x, y) for j, (i, dd, x, y) in enumerate(large_pl) if j not in mv]; B = blocked(LP, Nx, Ny)
     M = {(t, deg): mask(it[t].piece["vertices"], deg) for t in s_ for deg in (0, 180)}
     kinds = [(t, deg, *M[t, deg]) for t in s_ for deg in (0, 180)]; t0 = time.time(); cand = candidates(B, kinds, rng)
+    if move: cand = list(dict.fromkeys(cand + candidates(blocked([poly(it[int(i)].piece["vertices"], dd, x, y) for i, dd, x, y in large_pl], Nx, Ny), kinds, rng)))   # also the places that are free while every large piece stays
     demand = {t: len(it[t].slots) for t in s_}; tc = time.time() - t0; t0 = time.time()
     if move:
         cand2 = [(t, d_, x, y, None) for t, d_, x, y in cand] + [c for c, _ in LC]; sel, info = choose2(it, cand2, demand, len(mv), [0.] * len(cand) + [k for _, k in LC], tlim or TL); cand = cand2; info["moved"] = sum(1 for i in sel if cand2[i][4] is not None and cand2[i][1:4] != tuple(large_pl[mv[cand2[i][4]]][1:]))
