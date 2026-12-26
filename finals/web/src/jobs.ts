@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { navigate } from "./nav";
 import type { JobRequest, JobState } from "./types";
 
 const TERMINAL = new Set(["done", "error", "infeasible"]);
@@ -44,7 +45,7 @@ export function useJob(): JobHandle {
     const my = ++token.current; setState(null); setError(null); setBusy(true); busyRef.current = true; setStopping(false); jobId.current = null;
     try {
       const s = await runJob(req, (st) => { if (token.current === my) setState((prev) => share(prev, st)); }, () => token.current !== my, (id) => { jobId.current = id; });
-      if (token.current === my) { setBusy(false); busyRef.current = false; }
+      if (token.current === my) { busyRef.current = false; if (s && (s as JobState).status === "done") navigate(() => setBusy(false), "forward", "marker"); else setBusy(false); }
       return s;
     } catch (e) {
       if (token.current === my) { if ((e as Error).message !== "cancelled") setError((e as Error).message); setBusy(false); busyRef.current = false; }

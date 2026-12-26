@@ -215,7 +215,6 @@ button { font-family: inherit; }
 :root[data-nav=back]::view-transition-new(nep-main) { animation-name: nep-vt-in-b; }
 :root[data-nav=fade]::view-transition-old(nep-main) { animation-name: nep-vt-fade-out; }
 :root[data-nav=fade]::view-transition-new(nep-main) { animation-name: nep-vt-fade-in; }
-.vt-eff { view-transition-name: nep-eff; } .vt-marker { view-transition-name: nep-marker; }
 ::view-transition-group(nep-eff), ::view-transition-group(nep-marker) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
 :root[data-nav-pane] .nep-main { animation: nep-fade-in var(--dur) var(--ease-out); }
 :root[data-nav=forward][data-nav-pane] .nep-main { animation-name: nep-vt-in-f; }
@@ -223,3 +222,11 @@ button { font-family: inherit; }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .01ms !important; } }
 
 .nep-fade { animation: nep-fade-in var(--dur) var(--ease-out) both; }
+
+/* shared-element morphs: exactly one element carries each name at a time */
+:root[data-vt=thumb] [data-picked] .swatch { view-transition-name: nep-thumb; }
+:root[data-vt=thumb] .vt-thumb-target { view-transition-name: nep-thumb; }
+:root[data-vt=marker] .vt-marker-target { view-transition-name: nep-marker; }
+:root[data-vt=marker] [data-vt-eff] { view-transition-name: nep-eff; }
+::view-transition-group(nep-thumb) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
+::view-transition-old(nep-thumb), ::view-transition-new(nep-thumb), ::view-transition-old(nep-marker), ::view-transition-new(nep-marker), ::view-transition-old(nep-eff), ::view-transition-new(nep-eff) { height: 100%; width: 100%; object-fit: cover; mix-blend-mode: normal; }

@@ -9,7 +9,8 @@ import { bbox, sizesOf } from "../geometry";
 import { sizeColor } from "../colors";
 import type { Angle, InPiece, Input, Limits, Mode, SampleInfo } from "../types";
 import { Button, Disclosure, Field, Modal, RadioCard, Section, Seg, SizeSwatch, fmtInt } from "./ui";
-import { navigate, useUx } from "../ux";
+import { useUx } from "../ux";
+import { navigate } from "../nav";
 
 export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   const b = bbox(p.vertices); const w = b.x1 - b.x0 || 1, h = b.y1 - b.y0 || 1; const k = (size - 8) / Math.max(w, h);
@@ -17,17 +18,20 @@ export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   return <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}><polygon points={pts} fill={sizeColor(p.size)} fillOpacity={0.5} stroke="#25303b" strokeWidth={1} strokeLinejoin="round" /></svg>;
 }
 
+// the list is kept between visits, so going back to the landing shows it at once
+let samplesCache: SampleInfo[] = [];
+
 export function InputSection({landing = false}: {landing?: boolean}) {
   const { input, inputName, loadInput, clearInput } = useApp();
-  const [samples, setSamples] = useState<SampleInfo[]>([]); const [sErr, setSErr] = useState<string | null>(null);
+  const [samples, setSamples] = useState<SampleInfo[]>(samplesCache); const [sErr, setSErr] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]); const [paste, setPaste] = useState(false); const [text, setText] = useState("");
   const [over, setOver] = useState(false); const [loading, setLoading] = useState(false); const [gSize, setGSize] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  useEffect(() => { api.samples().then(setSamples).catch((e) => setSErr(e.message)); }, []);
+  useEffect(() => { if (samplesCache.length) return; api.samples().then((l) => { samplesCache = l; setSamples(l); }).catch((e) => setSErr(e.message)); }, []);
 
   const accept = (res: { input?: Input; errors: string[] }, name: string) => {
     setErrors(res.errors);
-    if (res.input) { const inp = res.input; if (landing) navigate(() => loadInput(inp, name), "forward"); else loadInput(inp, name); setGSize(null); if (!res.errors.length) { setPaste(false); setText(""); } }
+    if (res.input) { const inp = res.input; if (landing) navigate(() => loadInput(inp, name), "forward", "thumb"); else loadInput(inp, name); setGSize(null); if (!res.errors.length) { setPaste(false); setText(""); } }
   };
   const readFile = async (f: File) => {
     if (f.size > 40e6) { setErrors(["File quá lớn (hơn 40 MB)."]); return; }

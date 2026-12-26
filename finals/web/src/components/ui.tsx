@@ -127,7 +127,7 @@ export function AnimatedNumber({ value, decimals = 0, duration = 700, className,
   useEffect(() => {
     if (target == null || from.current == null || reduced() || from.current === target) { from.current = target; setShown(target); return; }
     const a = from.current, t0 = performance.now(); cancelAnimationFrame(raf.current);
-    const step = (now: number) => { const k = Math.min(1, (now - t0) / duration), e = 1 - Math.pow(1 - k, 3); const v = a + (target - a) * e; from.current = v; setShown(v); if (k < 1) raf.current = requestAnimationFrame(step); else from.current = target; };
+    const step = () => { const k = Math.max(0, Math.min(1, (performance.now() - t0) / duration)), e = 1 - Math.pow(1 - k, 3); const v = a + (target - a) * e; from.current = v; setShown(v); if (k < 1) raf.current = requestAnimationFrame(step); else from.current = target; };
     raf.current = requestAnimationFrame(step); return () => cancelAnimationFrame(raf.current);
   }, [target, duration]);
   const fin = target == null ? "–" : prefix + fmtN(target, decimals) + suffix;

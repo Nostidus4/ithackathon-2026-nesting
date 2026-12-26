@@ -23,7 +23,7 @@ export function PlanSummary({plan}: {plan: Plan}) {
   return <div className="plan-summary">
     <div className="fabric-chart">
       <div className="output-title"><h3>Hiệu suất sử dụng vải</h3><span>{fmt(m.consumption_avg_m,4)} m/sp</span></div>
-      <div className="balance"><strong><AnimatedNumber value={m.efficiency} decimals={2} suffix="%" /></strong><b><AnimatedNumber value={m.total_fabric_m} decimals={2} suffix=" m" /></b></div>
+      <div className="balance"><strong data-vt-eff><AnimatedNumber value={m.efficiency} decimals={2} suffix="%" /></strong><b><AnimatedNumber value={m.total_fabric_m} decimals={2} suffix=" m" /></b></div>
       <div className="cloth-bar" aria-hidden>
         <div style={{width: on ? Math.max(0, Math.min(100, m.efficiency))+"%" : "0%"}}/>
       </div>
@@ -96,7 +96,7 @@ export function PlanInsights({plan}: {plan: Plan}) {
         </div>
       </div>
       <MarkerViewer key={plan.id + "/" + index} placements={marker.placements} W={input.W} length={marker.length_mm}
-        colorBy="size" presentation compact labels={false} className="h-[210px] rounded-md" />
+        colorBy="size" presentation compact labels={false} className="vt-marker-target h-[210px] rounded-md" />
       <div className="plot-caption"><span>{fmt(marker.length_mm/1000,3)} m × {sum(marker.spreads)} lớp</span><b>{fmt(fabric)} m vải</b></div>
     </div>}
   </div>;

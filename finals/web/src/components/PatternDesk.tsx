@@ -13,7 +13,7 @@ function Drawing({piece}: {piece: InPiece}) {
   const left = 300 - k*w/2, top = 165 - k*h/2;
   const right = left + k*w, bottom = top + k*h;
   const points = piece.vertices.map(([x,y]) => [left+(x-b.x0)*k, top+(b.y1-y)*k].join(",")).join(" ");
-  return <div className="drawing">
+  return <div className="drawing vt-thumb-target">
     <svg viewBox="0 0 640 370" role="img" aria-label={`${piece.id}, rộng ${fmt(w)} mm, cao ${fmt(h)} mm`}>
       <g key={piece.id + points.length + Math.round(w)} className="draw-in">
       <path stroke="currentColor" strokeDasharray="4 5" opacity=".5" fill="none"
