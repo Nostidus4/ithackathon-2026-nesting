@@ -50,7 +50,7 @@ export function StylePicker() {
 }
 
 const MarkerStrip = memo(function MarkerStrip({marker, width}: {marker:MarkerT; width:number}) {
-  return <svg aria-hidden viewBox={`0 0 ${marker.length_mm} ${width}`} preserveAspectRatio="xMinYMid meet">
+  return <svg aria-hidden viewBox={`0 0 ${marker.length_mm} ${width}`} preserveAspectRatio="none" style={{ aspectRatio: `${marker.length_mm} / ${width}` }}>
     <g transform={`translate(0 ${width}) scale(1 -1)`}>
       {marker.placements.map((p,i) => <polygon key={i} fill={studioColor(p.size)} points={p.vertices.join(" ")} />)}
     </g>
@@ -65,6 +65,18 @@ export function Present({ plan }: {plan: Plan}) {
   const [focus, highlight] = useState("");
   const [labels, showLabels] = useState(true);
   const [patterns, showPatterns] = useState(false);
+  const [dir, setDir] = useState<"l" | "r" | "">("");
+  const list = useRef<HTMLDivElement>(null);
+  const go = (i: number) => { const n = plan.markers.length; const t = Math.max(0, Math.min(n - 1, i)); if (t === index) return; setDir(t > index ? "r" : "l"); highlight(""); select(t); };
+  useEffect(() => { list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [index, plan.id, open]);
+  const onKeys = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest("input,textarea,select")) return;
+    if (e.key === "ArrowRight" || e.key === "PageDown") { go(index + 1); e.preventDefault(); }
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") { go(index - 1); e.preventDefault(); }
+    else if (e.key === "Home") { go(0); e.preventDefault(); }
+    else if (e.key === "End") { go(plan.markers.length - 1); e.preventDefault(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { const k = plans.findIndex((p) => p.id === plan.id) + (e.key === "ArrowDown" ? 1 : -1); const t = plans[k]; if (t) { setDir(""); highlight(""); select(0); setSelectedId(t.id); } e.preventDefault(); }
+  };
   const m = plan.markers[index] ?? plan.markers[0];
   const metrics = plan.metrics;
   if (!input || !m) return null;
@@ -74,7 +86,7 @@ export function Present({ plan }: {plan: Plan}) {
   </>;
   return <>
     <button className="btn btn-primary" onClick={() => { show(true); dialog.current?.showModal(); }}><Presentation size={17}/>Trình chiếu</button>
-    <dialog className="stage" ref={dialog} onClose={() => {show(false); highlight("");}} aria-label="Trình chiếu kế hoạch cắt">
+    <dialog className="stage" ref={dialog} onClose={() => { show(false); highlight(""); setDir(""); }} onKeyDown={onKeys} aria-label="Trình chiếu kế hoạch cắt">
       {open && <>
         <div className="stage-heading">
           <img src="/images/nep.svg" width="80" alt="Nếp"/><h2>Đơn {inputName}</h2>
@@ -93,20 +105,22 @@ export function Present({ plan }: {plan: Plan}) {
           {plans.map(p => <button key={p.id} aria-pressed={plan.id === p.id} onClick={() => { highlight(""); select(0); setSelectedId(p.id); }}>{p.name}</button>)}
         </div>
         <div className="stage-work">
-          <div key={plan.id} className="marker-list" role="group" aria-label="Chọn sơ đồ">
+          <div key={plan.id} ref={list} className="marker-list" role="group" aria-label="Chọn sơ đồ (phím mũi tên trái và phải)">
             {plan.markers.map((a,i) => <button key={a.marker_id} aria-pressed={a === m}
-              onClick={() => { highlight(""); select(i); }}>
+              onClick={() => go(i)}>
               <b>{String(a.marker_id).padStart(2,"0")}</b>
               <MarkerStrip marker={a} width={input.W}/>
               <span className="sr-only">Sơ đồ {a.marker_id} · {fmt(a.length_mm/1000)} m</span>
             </button>)}
           </div>
           <div className="stage-sheet">
-            <section className="stage-board">
+            <section key={index} className={"stage-board" + (dir ? " slide-" + dir : "")}>
               <div className="stage-legend">
                 <strong>Sơ đồ {String(m.marker_id).padStart(2,"0")}</strong>
                 <span className="studio-dim">{fmt(m.length_mm/1000)} × {fmt(input.W/1000)} m</span>
                 <span className="studio-count">{m.placements.length} chi tiết · {sum(m.spreads)} lớp</span>
+                <span className="stage-hint" aria-hidden>← → đổi sơ đồ · ↑ ↓ đổi phương án</span>
+                <span className="sr-only" role="status" aria-live="polite">Sơ đồ {m.marker_id} trên {plan.markers.length}</span>
               </div>
               <MarkerViewer key={plan.id + '/' + index} placements={m.placements} W={input.W} length={m.length_mm} colorBy="size"
                 presentation sideTools={tools} patterns={patterns} highlightSize={focus} labels={labels} className="stage-canvas" />
