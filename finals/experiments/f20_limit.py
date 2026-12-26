@@ -3,6 +3,7 @@
   python experiments/f20_limit.py orders OUT.json --names 228,9968 --k 1,1,1,1            real orders as instances
   python experiments/f20_limit.py plant BASE.jsonl ORDERS.json OUT.json --spec own:92,cut:95  fill gaps of the best BASE layout, so a layout of length L is known
   python experiments/f20_limit.py vary ORDERS.json OUT.json                                  changed data (part B)
+  python experiments/f20_limit.py report OUT.jsonl ...
   python experiments/f20_limit.py solve INST.json OUT.jsonl --seeds 0,1 --T 240 [--starts fresh,big,full] [--only substr] [--procs 4]
 
 An instance = {key, name, W, items: [{size, id, vertices, count, kind: orig|fill, angles}], L_known, planted}. `solve` with start "fresh" never
@@ -247,11 +248,30 @@ def similar(a, b):
     k = set(a) | set(b); u = sum(max(a.get(x, 0), b.get(x, 0)) for x in k); return sum(min(a.get(x, 0), b.get(x, 0)) for x in k) / u if u else 0.0
 
 
+def report(files):
+    """per instance, start and time: utilisation reached, and how much longer than the known layout (%); then the mean over orders with a 95 % t interval"""
+    from scipy.stats import t as tdist
+    R = [json.loads(l) for f in files for l in open(f)]; bad = [r for r in R if not r.get("valid")]; R = [r for r in R if r.get("valid")]; G = {}
+    for r in R: G.setdefault((r["key"], r["start"], r["T"]), []).append(r)
+    print(f"{len(R)} valid runs, {len(bad)} failed: {[(r['key'], r['seed'], r['start'], str(r.get('error'))[-60:]) for r in bad][:8]}"); pool = {}
+    for k in sorted(G):
+        g = G[k]; u = [r["util"] for r in g]; line = f"{k[0]:26s} {k[1]:5s} T{k[2]:<6.0f} n{len(g)} pcs {g[0]['n_pieces']:4d} util mean {np.mean(u):.2f} best {max(u):.2f}"
+        if g[0]["area_orig"]: line += f" (original area: {np.mean([100 * r['area_orig'] / (r['L'] * r['W']) for r in g]):.2f})"
+        if g[0]["L_known"]:
+            e = [100 * (r["L"] / r["L_known"] - 1) for r in g]; line += f" | known {g[0]['util_known']:.2f} longer by mean {np.mean(e):+.2f}% best {min(e):+.2f}%"
+            pool.setdefault((k[0].split("/", 2)[2], k[1], k[2]), []).append((np.mean(e), min(e), g[0]["util_known"] - np.mean(u)))
+        print(line)
+    for k, v in sorted(pool.items()):
+        x = np.array(v); n = len(x); h = tdist.ppf(.975, n - 1) * x[:, 0].std(ddof=1) / math.sqrt(n) if n > 1 else float("nan")
+        print(f"over {n} orders {k}: longer by {x[:, 0].mean():+.2f}% [{x[:, 0].mean() - h:+.2f}; {x[:, 0].mean() + h:+.2f}], best seed {x[:, 1].mean():+.2f}%, {x[:, 2].mean():.2f} points of utilisation")
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("op"); ap.add_argument("files", nargs="+"); ap.add_argument("--names", default="228,9968,V3207-BLUE,232161,Z80252"); ap.add_argument("--k", default="1,1,1,1")
     ap.add_argument("--spec", default="none:0,own1:99,own:90,cut:92,cut:95"); ap.add_argument("--seeds", default="0"); ap.add_argument("--T", default="240"); ap.add_argument("--starts", default="fresh")
     ap.add_argument("--only", default=""); ap.add_argument("--procs", type=int, default=4); ap.add_argument("--per-piece", type=float, default=0, help="T = this many seconds per piece instead of --T"); a = ap.parse_args(); F = a.files
-    if a.op == "orders": json.dump([real(n, [int(x) for x in a.k.split(",")]) for n in a.names.split(",")], open(F[0], "w"))
+    if a.op == "report": report(F)
+    elif a.op == "orders": json.dump([real(n, [int(x) for x in a.k.split(",")]) for n in a.names.split(",")], open(F[0], "w"))
     elif a.op == "vary": json.dump([J for n in a.names.split(",") for J in vary(n)], open(F[0], "w"))
     elif a.op == "plant":
         R = [json.loads(l) for l in open(F[0])]; out = []
