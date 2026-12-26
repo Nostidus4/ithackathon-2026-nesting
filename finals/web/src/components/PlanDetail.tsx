@@ -108,7 +108,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
           {isEdited && orig && <button className="btn btn-sm" onClick={() => setEdit(plan.id, null)}>Khôi phục phương án gốc</button>}
           <button className="btn btn-sm" onClick={() => download(base + "_ketqua.json", resultJson(plan), "application/json")}><Download size={13} />File kết quả JSON</button>
           <button className="btn btn-sm" onClick={() => download(base + ".csv", planCsv(plan, input), "text/csv")}><Download size={13} />CSV</button>
-          <button className="btn btn-sm btn-primary" onClick={() => setReport(true)}><FileText size={13} />Báo cáo</button>
+          <button className="btn btn-sm" onClick={() => setReport(true)}><FileText size={13} />Báo cáo</button>
         </div>
       </div>
       {!v.ok && !busy && (

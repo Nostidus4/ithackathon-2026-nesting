@@ -39,6 +39,7 @@ export function PlanHero({plan}: {plan: Plan}) {
     {marker && <>
       <div className="hero-body-head">
         <h3>Sơ đồ {marker.marker_id} <span className="font-normal text-muted">· {fmt(marker.efficiency)}% · {fmt(marker.length_mm/1000,3)} m × {sum(marker.spreads)} lớp</span></h3>
+        <button type="button" className="hero-more" onClick={() => document.querySelector('[data-testid="plan-detail"]')?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })}>Mở sơ đồ để xem và chỉnh</button>
         <div className="hero-step">
           <button aria-label="Sơ đồ trước" disabled={!index} onClick={() => setPosition(index-1)}><ChevronLeft size={17}/></button>
           <span>{index+1} / {plan.markers.length}</span>
@@ -46,7 +47,7 @@ export function PlanHero({plan}: {plan: Plan}) {
         </div>
       </div>
       <MarkerViewer key={plan.id + "/" + index} placements={marker.placements} W={input.W} length={marker.length_mm}
-        colorBy="size" presentation compact labels={false} className="vt-marker-target h-[clamp(240px,34vh,420px)]" />
+        colorBy="size" presentation compact labels={false} className="vt-marker-target h-[clamp(190px,25vh,280px)]" />
     </>}
   </Hero>;
 }
@@ -76,7 +77,7 @@ export function PlanInsights({plan}: {plan: Plan}) {
         <small className="line">{p.metrics.n_markers} sơ đồ · {p.metrics.n_spreads} bàn trải · dài nhất {fmt(longestOf(p))} m{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</small>
       </button>)}
     </div>
-    {rest.length > 0 && <div className="picker-more"><Disclosure title={`Xem thêm ${rest.length} phương án`}>
+    {rest.length > 0 && <div className="picker-more quiet-more"><Disclosure title={`Xem thêm ${rest.length} phương án`}>
       <div className="pb-1 pt-1">{rest.map(p => <button key={p.id} className="row" aria-pressed={plan.id === p.id} onClick={() => setSelectedId(p.id)}>
         <span className="truncate">{planLabel(p, plans)}{edited.has(p.id) && " · Đã chỉnh"}{!p.validation.ok && " · Có lỗi"}</span><span>{fmt(p.metrics.efficiency)}%</span><span>{extra(p)}</span></button>)}</div>
     </Disclosure></div>}

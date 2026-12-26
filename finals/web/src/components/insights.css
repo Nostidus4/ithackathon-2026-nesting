@@ -183,3 +183,16 @@
   .size-filters button {padding:4px;font-size:13px}
   .stage[open] .stats div b {font-size:21px}
 }
+
+/* One quiet pattern for secondary things under the plan cards: muted label, chevron, no colour. */
+.quiet-more { margin-top: 4px; }
+.quiet-more .disc > button { padding: 4px 0; }
+.quiet-more .disc > button > span:first-child, .compare-details.quiet-more summary { font-size: 13px; font-weight: 500; color: var(--muted); }
+.quiet-more .disc > button:hover > span:first-child, .compare-details.quiet-more summary:hover { color: var(--text); }
+.compare-details.quiet-more summary { padding: 4px 0; }
+.hero-more { margin-left: auto; margin-right: 12px; font-size: 12.5px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.hero-more:hover { color: var(--text); }
+/* the table-length card asks, it does not shout: one primary per region */
+#advisor { padding: 10px 14px; }
+#advisor [data-testid="advisor-start"].btn-primary { background: #fff; color: var(--accent); border: 1px solid var(--line-strong); box-shadow: none; }
+#advisor [data-testid="advisor-start"].btn-primary:hover { background: var(--accent-soft); }

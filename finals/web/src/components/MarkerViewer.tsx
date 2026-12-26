@@ -284,7 +284,7 @@ export function MarkerViewer(p: ViewerProps) {
     const c = cv.current!; const el = c.parentElement!;
     const ro = new ResizeObserver(() => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      size.current = { w: Math.max(100, el.clientWidth), h: Math.max(80, el.clientHeight - (props.current.presentation && !props.current.sideTools ? TOOLBAR_HEIGHT : 0)), dpr };
+      size.current = { w: Math.max(100, el.clientWidth), h: Math.max(80, el.clientHeight - (!props.current.sideTools && !props.current.live ? TOOLBAR_HEIGHT : 0)), dpr };
       c.width = Math.round(size.current.w * dpr); c.height = Math.round(size.current.h * dpr);
       c.style.width = size.current.w + "px"; c.style.height = size.current.h + "px";
       if (fitted.current === undefined || !userMoved.current) { fitted.current = props.current.fitKey ?? "init"; fit(); }
@@ -425,15 +425,14 @@ export function MarkerViewer(p: ViewerProps) {
       <div className={p.sideTools ? "drawing-surface" : "absolute inset-0"}>
         <canvas ref={cv} className={"block touch-none " + (p.editable ? "cursor-default" : "cursor-grab")} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHoverIdx(null)} onContextMenu={(e) => e.preventDefault()} onDoubleClick={refit} />
       </div>
-      <div className={p.sideTools ? "drawing-tools" : p.presentation ? "canvas-tools absolute inset-x-0 bottom-0" : "absolute right-2 top-[28px] flex gap-1 " + (p.live ? "hidden" : "")} style={p.presentation && !p.sideTools ? { height: TOOLBAR_HEIGHT } : undefined}>
+      <div className={p.sideTools ? "drawing-tools" : "canvas-tools absolute inset-x-0 bottom-0" + (p.live ? " hidden" : "")} style={!p.sideTools ? { height: TOOLBAR_HEIGHT } : undefined}>
         {p.sideTools}
-        {p.presentation && !p.sideTools && <span>{fmtM(p.length)} × {fmtM(p.W)} m</span>}
+        {!p.sideTools && <span className="truncate">{fmtM(p.length)} × {fmtM(p.W)} m{p.compact && !p.presentation && <span className="ml-3 hidden text-[11.5px] sm:inline">Kéo để di chuyển, Ctrl + cuộn để phóng</span>}</span>}
         <button className="vbtn" title="Phóng to (+)" aria-label="Phóng to" onClick={() => zoomSmooth(size.current.w / 2, size.current.h / 2, 1.5)}><Plus size={15} /></button>
         <button className="vbtn" title="Thu nhỏ (-)" aria-label="Thu nhỏ" onClick={() => zoomSmooth(size.current.w / 2, size.current.h / 2, 1 / 1.5)}><Minus size={15} /></button>
         <button className="vbtn" title="Vừa khung (0, hoặc nhấp đúp vào hình)" aria-label="Vừa khung" onClick={refit}><Maximize2 size={14} /></button>
         <button className="vbtn" title={full ? "Thoát toàn màn hình (Esc)" : "Toàn màn hình (F)"} aria-label="Toàn màn hình" onClick={toggleFull}>{full ? <Minimize size={14} /> : <Maximize size={14} />}</button>
       </div>
-      {p.compact && !p.live && !p.presentation && <div className="absolute left-[50px] bottom-1.5 text-[10.5px] text-muted bg-white/80 px-1.5 rounded">Kéo để di chuyển, Ctrl + cuộn để phóng, F toàn màn hình</div>}
       {hp && hover !== null && (
         <div ref={tipRef} className="pointer-events-none absolute left-0 top-0 z-10 rounded border border-line-strong bg-white px-2 py-1.5 text-[12px] shadow-md leading-snug will-change-transform">
           <div className="font-semibold">{hp.piece_id} <span className="font-normal text-muted">cỡ {hp.size}, bộ {hp.set_id}</span></div>
