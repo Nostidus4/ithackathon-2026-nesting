@@ -48,34 +48,34 @@ def _length(polys): return max(p.bounds[2] for p in polys) - min(p.bounds[0] for
 
 
 def _constraints(polys, thr, maxv=8):
-    """Rows (i, j, mx, my, d): m.(delta_i - delta_j) >= -d with m the outward normal at a vertex of piece i that
-    is within thr of piece j (and the symmetric rows for the vertices of j)."""
+    """Rows (p, q, mx, my, d): m.(delta_p - delta_q) >= -d, m = unit vector from the nearest boundary point of q to a vertex of p
+    that is within thr of q (d = that distance); rows for both directions of every neighbouring pair. Vectorised."""
     tree = shapely.STRtree(polys); a, b = tree.query(polys, predicate="dwithin", distance=thr)
-    rows = []
-    for i, j in zip(a, b):
-        if i >= j: continue
-        for p, q in ((i, j), (j, i)):                                   # vertices of p against polygon q
-            xy = np.asarray(polys[p].exterior.coords)[:-1]
-            pts = shapely.points(xy); d = shapely.distance(pts, polys[q])
-            idx = np.where(d < thr)[0]
-            if len(idx) > maxv: idx = idx[np.argsort(d[idx])[:maxv]]
-            for k in idx:
-                near = shapely.shortest_line(pts[k], polys[q].exterior)
-                c = np.asarray(near.coords); v = c[0] - c[1]; n = np.hypot(*v)
-                if n < 1e-7:                                            # on the boundary: use the edge normal
-                    ec = np.asarray(polys[q].exterior.coords); e = ec[1:] - ec[:-1]
-                    mid = (ec[1:] + ec[:-1]) / 2; kk = int(np.argmin(np.hypot(*(mid - c[0]).T)))
-                    nv = np.array([e[kk][1], -e[kk][0]]); nv /= max(np.hypot(*nv), 1e-12)
-                    if not polys[q].exterior.is_ccw: nv = -nv           # outward of a ccw ring is to the right
-                    v = nv; n = 1.0; dist = 0.0
-                else:
-                    dist = n; v = v / n
-                if polys[q].contains(pts[k]): dist = 0.0; v = -v        # inside: push out along the way back
-                rows.append((p, q, v[0], v[1], dist) if True else None)
+    m = a < b; a, b = a[m], b[m]
+    if not len(a): return []
+    PA = np.array(polys, dtype=object); pp = np.concatenate([a, b]); qq = np.concatenate([b, a])
+    xy = [np.asarray(polys[i].exterior.coords)[:-1] for i in range(len(polys))]
+    cnt = np.array([len(x) for x in xy])[pp]; rep = np.repeat(np.arange(len(pp)), cnt)
+    pts = shapely.points(np.concatenate([xy[i] for i in pp])); qg = PA[qq[rep]]
+    d = shapely.distance(pts, qg); keep = d < thr
+    # keep the maxv nearest vertices per (p, q) task
+    idx = np.where(keep)[0]; idx = idx[np.lexsort((d[idx], rep[idx]))]; r = rep[idx]
+    first = np.r_[0, np.where(np.diff(r) != 0)[0] + 1]; rank = np.arange(len(r)) - np.repeat(first, np.diff(np.r_[first, len(r)]))
+    idx = idx[rank < maxv]
+    ln = shapely.shortest_line(pts[idx], qg[idx]); c = shapely.get_coordinates(ln).reshape(-1, 2, 2)
+    v = c[:, 0] - c[:, 1]; n = np.hypot(v[:, 0], v[:, 1]); rows = []
+    for k, i in enumerate(idx):
+        P_, Q_ = pp[rep[i]], qq[rep[i]]
+        if n[k] < 1e-7:                                              # on / in the boundary: use the nearest edge normal of q
+            ec = np.asarray(polys[Q_].exterior.coords); e = ec[1:] - ec[:-1]; mid = (ec[1:] + ec[:-1]) / 2
+            kk = int(np.argmin(np.hypot(*(mid - c[k, 0]).T))); nv = np.array([e[kk][1], -e[kk][0]]); nv /= max(np.hypot(*nv), 1e-12)
+            if not polys[Q_].exterior.is_ccw: nv = -nv
+            rows.append((P_, Q_, nv[0], nv[1], 0.0))
+        else: rows.append((P_, Q_, v[k, 0] / n[k], v[k, 1] / n[k], float(n[k])))
     return rows
 
 
-def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None):
+def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None, min_gain=5e-5):
     """Sequential LP. Returns (placed', length) with length <= input length."""
     t0 = time.time(); P = [list(p) for p in placed]; polys = _polys(items, placed); N = len(polys)
     best_len = _length(polys); hist = [best_len]
@@ -108,8 +108,8 @@ def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None):
                     for k in range(N): P[k][2] += lam * dl[2 * k]; P[k][3] += lam * dl[2 * k + 1]
                     best_len = L; ok = True; break
             hist.append(best_len)
-            stall = stall + 1 if len(hist) > 1 and hist[-2] - hist[-1] < 0.01 else 0
-            if stall >= 3: break
+            stall = (stall + 1 if hist[-2] - hist[-1] < min_gain * hist[-2] else 0) if ok else stall
+            if stall >= 2: break
             if log: log(f"  slp len {best_len:.3f} lp {res.x[2*N]:.3f} lam {lam if ok else 0} tr {tr:.2f} rows {len(rows)}")
             tr = min(tr0 * 4, tr * 1.5) if ok else tr * .5
         if tr < 0.02: break
@@ -140,3 +140,27 @@ def lns(o, items, placed, seconds, seed=0, shrink=0.004, band=0.08, nwin=2, win=
     run = MarkerRun(o, items2, seconds, seed=seed + 1, workers=workers, explore_frac=.3, warm={"strip_width": Lt + .05, "items": warm}, pinned=pinned)
     r = run.run()
     return items2, (r[1] if r else None), (r[0] if r else None), int(free.sum()), len(free)
+
+
+# ---------------------------------------------------------------- order level
+def _slp_job(a):
+    items, placed, W, secs = a
+    P, L, _ = slp(items, placed, W, seconds=secs)
+    return P
+
+
+def polish_plan(pl, seconds=12.0, workers=None):
+    """SLP on every marker of the final integer plan, in parallel, then the integer programme again. `pl` is a finished Planner.
+    Returns (fabric_before, fabric_after, plan) in mm of length. Columns only change when planner.accept() takes the shorter layout
+    (exact f64 length, overlap below SAFE_OVERLAP, inside the cloth); translations only, so one_way / per_set are unaffected.
+
+    Hook in Planner.run (not installed): reserve `seconds` of the budget, i.e. `self.budget -= seconds` before starting the
+    worker threads, and after `for t in th: t.join()` call `polish.polish_plan(self, seconds)` before `us = self.usable()`."""
+    from concurrent.futures import ThreadPoolExecutor
+    us = pl.usable(); y = pl.ilp(us); before = sum(us[n].L * v for n, v in y.items())
+    if not y: return before, before, y
+    t0 = time.time(); jobs = {n: (pl.items(n, us[n].flips), us[n].placed, pl.o.W, max(1.0, seconds - 1)) for n in y}
+    with ThreadPoolExecutor(workers or len(jobs)) as ex: out = dict(zip(jobs, ex.map(_slp_job, jobs.values())))
+    for n, P in out.items(): pl.accept(n, us[n].flips, P)
+    us = pl.usable(); y2 = pl.ilp(us); after = sum(us[n].L * v for n, v in y2.items())
+    return before, after, y2
