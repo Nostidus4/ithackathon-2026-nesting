@@ -9,6 +9,7 @@ import { PlanTable } from "./PlanDetail";
 import { AI_NOTE } from "./AiNote";
 import { sizeInk } from "../colors";
 import { fitSummary } from "../ux";
+import { dong, loadCost, parsePrice } from "../cost";
 
 
 const MODE = { one_way: "Tất cả 1 chiều", per_set: "Mỗi bộ 1 chiều", free: "Tự do (xoay 180°)" } as const;
@@ -19,6 +20,7 @@ export function Report() {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setReport(false); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [setReport]);
   const plan = plans.find((p) => p.id === selectedId); if (!input || !plan) return null;
   const sizes = sizesOf(input).filter((s) => (input.order[s] || 0) > 0); const m = plan.metrics; const src = (s: string) => (s === "user" ? "người dùng nhập" : "phần mềm đề xuất");
+  const pr = parsePrice(loadCost().price); const price = "value" in pr ? pr.value : null; const products = sizes.reduce((a, s) => a + (input.order[s] || 0), 0);
   const now = new Date().toLocaleString("vi-VN");
   const rows: [number, string, string, React.ReactNode][] = [
     [1, "Số lượng sơ đồ", "sơ đồ", fmtInt(m.n_markers)], [2, "Số bàn trải", "bàn", fmtInt(m.n_spreads)],
@@ -51,6 +53,12 @@ export function Report() {
         <section className="mb-4 avoid-break"><h2 className="mb-1 text-[14px] font-semibold">Bảng chỉ tiêu</h2>
           <table className="tbl"><thead><tr><th className="w-8">STT</th><th>Chỉ tiêu</th><th>Đơn vị</th><th>Giá trị</th></tr></thead>
             <tbody>{rows.map((r) => <tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td><td>{r[2]}</td><td className="num font-semibold">{r[3]}</td></tr>)}</tbody></table></section>
+        {price != null && <section className="mb-4 avoid-break" data-testid="report-cost"><h2 className="mb-1 text-[14px] font-semibold">Chi phí vải</h2>
+          <table className="tbl"><thead><tr><th>Khoản</th><th>Cách tính</th><th className="text-right">Số tiền</th></tr></thead><tbody>
+            <tr><td>Giá vải</td><td>người dùng nhập</td><td className="num text-right">{dong(price)} / m</td></tr>
+            <tr><td>Tiền vải cả đơn</td><td className="num">{fmt(m.total_fabric_m)} m × giá vải</td><td className="num text-right font-semibold">{dong(m.total_fabric_m * price)}</td></tr>
+            {products > 0 && <tr><td>Tiền vải mỗi sản phẩm</td><td className="num">chia cho {fmtInt(products)} sản phẩm</td><td className="num text-right">{dong(m.total_fabric_m * price / products)}</td></tr>}
+            <tr><td>Tiền phần vải thừa</td><td className="num">{fmt(m.waste_m)} m × giá vải</td><td className="num text-right">{dong(m.waste_m * price)}</td></tr></tbody></table></section>}
         <section className="mb-4 avoid-break"><h2 className="mb-1 text-[14px] font-semibold">Kế hoạch cắt</h2><PlanTable plan={plan} /></section>
         <section className="mb-4 avoid-break"><h2 className="mb-1 text-[14px] font-semibold">Sơ đồ và bàn cắt</h2>
           {(() => { const f = fitSummary(plan); return (<>

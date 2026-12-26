@@ -1,4 +1,5 @@
 import { PlanInsights } from "./PlanInsights";
+import { CostCard } from "./CostCard";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Download, Loader2, Square, X } from "lucide-react";
 import { LOST_TEXT } from "../jobs";
@@ -192,6 +193,7 @@ export function PlanTab() {
       {done && showLog && st && <div className="card grid gap-3 p-3 md:grid-cols-2"><TraceChart trace={st.trace} /><LogList st={st} /></div>}
       {sel && !running && <Answer plan={sel} />}
       {sel && !running && <PlanInsights plan={sel} />}
+      {sel && !running && <CostCard plan={sel} />}
       {plans.length > 0 && (
         <div>
           <div className="flex flex-wrap items-center gap-3">
