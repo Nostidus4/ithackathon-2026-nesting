@@ -170,15 +170,15 @@ if __name__ == "__main__":
     for name in opt.get("--orders", WEAK).split(","):
         raw, o = load(name)
         rec = os.path.join(root, "results/records", name + ".json.gz")
-        if os.environ.get("EXTRA"): rec = next(__import__("glob").iglob(os.environ["EXTRA"] + "/**/" + name + ".json.gz", recursive=True))
         fr = frame(o, json.loads(gzip.open(rec).read())); J.append([(name, o, n, c["L"], c["placed"]) for n, c in sorted(fr.items(), key=lambda t: -t[1]["L"] * t[1]["v"]) if 4 <= sum(n) <= 10][:per])
-    jobs = [j[k] for k in range(per) for j in J if k < len(j)]
+    SD = [int(x) for x in opt["--seeds"].split(",")] if "--seeds" in opt else None
+    jobs = [(j[k], sd) for sd in (SD or [None]) for k in range(per) for j in J if k < len(j)]
     def work(t):
-        k, (name, o, n, L, PL) = t
+        k, ((name, o, n, L, PL), sd) = t; sd = seed if sd is None else sd
         if time.time() + (3 * T if mode == "run" else 120) > end: return
         try:
-            if mode == "step0": r = [one_step0((name, o, n, L, ds, seed * 1000 + 10 * k, 4, PL))]
-            else: r = one_run((name, o, n, L, ds, T, seed * 1000 + 10 * k, 4))
+            if mode == "step0": r = [one_step0((name, o, n, L, ds, sd * 1000 + 10 * k, 4, PL))]
+            else: r = one_run((name, o, n, L, ds, T, sd * 1000 + 10 * k, 4))
         except Exception as e:
             import traceback; traceback.print_exc(); print("error", name, n, repr(e), flush=True); return
         open(out, "a").write("".join(json.dumps(x, default=float) + "\n" for x in r)); print(name, n, [x.get("arms") and {a: round(v["L"]) for a, v in x["arms"].items()} or x["res"] for x in r], flush=True)
