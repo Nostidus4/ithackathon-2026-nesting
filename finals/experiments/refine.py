@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, shapely
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
+import pairs as PA
 from record import OUT, OUT_PS, efficiency, frame, load, result, save, splits
 from server.core import MarkerRun
 from server.planner import Column, Planner, borrow_warm
@@ -53,10 +54,36 @@ def further(o, p, n, f, placed, seconds, seed, explore):
     q = slp(it, r[1], o.W, 15); return q[1], q[0]
 
 
-def fresh(o, p, n, f, seconds, seed):
-    """8 searches from nothing with one thread each, then the best two with 4 threads each; the time is split 1.8 : 1.2."""
-    it = p.items(n, f)
-    with ThreadPoolExecutor(8) as x: R = sorted((r for r in x.map(lambda i: MarkerRun(o, it, .6 * seconds, 1000 * seed + i, 1, .4).run(), range(8)) if r), key=lambda r: r[0])
+_PAIRS = {}
+
+
+def pair_list(o, p, n):
+    """Pairs of big pieces with a positive hull gain (cached per order and mix); [] when the order has none."""
+    k = (id(o), n)
+    if k not in _PAIRS: _PAIRS[k] = [z for z in PA.pairs(o, p.items(n, ())) if z[0] > 0]
+    return _PAIRS[k]
+
+
+SHARES = (.6, .6, .6, .6, .6, .3, .3, 0)
+
+
+def fresh(o, p, n, f, seconds, seed, use_pairs=True):
+    """8 searches from nothing with one thread each, then the best two with 4 threads each; the time is split 1.8 : 1.2.
+    With positive pairs most of the 8 start from pairs (share of the big pieces 0.6, some 0.3, one plain): half of the one-thread time with the pairs as items,
+    then split and compressed freely for the other half."""
+    it = p.items(n, f); PR = pair_list(o, p, n) if use_pairs and not f else []; t1 = .6 * seconds
+
+    def one(i):
+        sh = SHARES[i] if PR else 0; sd = 1000 * seed + i
+        if not sh: return MarkerRun(o, it, t1, sd, 1, .4).run()
+        its, back, m = PA.cluster(o, it, PR, random.Random(sd), sh, 0.)
+        if not m: return MarkerRun(o, it, t1, sd, 1, .4).run()
+        r = MarkerRun(o, its, .5 * t1, sd, 1, .4).run()
+        if not r: return None
+        k = Column(n); k.L = r[0]; k.placed = PA.open_up(r[1], back); k.flips = f
+        z = MarkerRun(o, it, .5 * t1, sd, 1, .2, {"strip_width": r[0] + .3, "items": p.shifted(k)}).run()
+        return z if z and z[0] <= r[0] else (r[0], k.placed)
+    with ThreadPoolExecutor(8) as x: R = sorted((r for r in x.map(one, range(8)) if r), key=lambda r: r[0])
     with ThreadPoolExecutor(2) as x: R = [r for r in x.map(lambda t: MarkerRun(o, it, .4 * seconds, 1000 * seed + 50 + t[0], 4, .2, _warm(p, n, f, t[1][1], t[1][0])).run() or t[1], enumerate(R[:2]))]
     return min((slp(it, r[1], o.W, 15)[1::-1] for r in R), key=lambda q: q[0], default=None)
 
@@ -69,7 +96,7 @@ def stored(o, res, mode):
     return out
 
 
-def run(out, minutes, seed, names=None, mode="free", share=.25, turn_s=225.):
+def run(out, minutes, seed, names=None, mode="free", share=.25, turn_s=225., pair_half=False):
     os.environ["KAS_SIMPL_TOL"] = EXACT; end = time.time() + 60 * minutes; rng = random.Random(seed); jobs = {}; turn = 0
     for g in sorted(glob.glob(os.path.join(OUT if mode == "free" else OUT_PS, "*.json.gz"))):
         name = os.path.basename(g)[:-8]
@@ -77,6 +104,11 @@ def run(out, minutes, seed, names=None, mode="free", share=.25, turn_s=225.):
         raw, o = load(name); p = Planner(o, mode, {}, budget=60); fr = stored(o, json.loads(gzip.open(g).read()), mode); F = sum(c[0] * c[1] for c in fr.values())
         for n, (L, v, f, placed) in fr.items():
             if L * v > .03 * F and not (share == 1 and len(o.sizes) == 1): jobs[name, n] = dict(o=o, p=p, f=f, w=L * v / F, rec=L, best=(L, placed))
+    if pair_half:                                            # the orders with pairs get half of the draws
+        hp = {k for k, j in jobs.items() if not j["f"] and pair_list(j["o"], j["p"], k[1])}; print("orders with pairs:", sorted({k[0] for k in hp}), flush=True)
+        a = sum(j["w"] for k, j in jobs.items() if k in hp); b = sum(j["w"] for k, j in jobs.items() if k not in hp)
+        if hp and b:
+            for k, j in jobs.items(): j["w"] *= .5 / a if k in hp else .5 / b
     while True:
         turn += 1; (name, n), j = rng.choices(list(jobs.items()), [j["w"] for j in jobs.values()])[0]; o, p, f = j["o"], j["p"], j["f"]; new = rng.random() < share; sd = 100000 * seed + turn
         if time.time() + turn_s * (4 if new else 1) + 90 > end: break
@@ -114,6 +146,6 @@ def merge(files):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); s = a.add_subparsers(dest="cmd", required=True); m = s.add_parser("merge"); m.add_argument("files", nargs="+")
-    q = s.add_parser("run"); q.add_argument("out"); q.add_argument("minutes", type=float); q.add_argument("seed", type=int); q.add_argument("--orders"); q.add_argument("--mode", default="free", choices=("free", "per_set")); q.add_argument("--fresh", type=float, default=.25); q.add_argument("--turn", type=float, default=225.); a = a.parse_args()
+    q = s.add_parser("run"); q.add_argument("out"); q.add_argument("minutes", type=float); q.add_argument("seed", type=int); q.add_argument("--orders"); q.add_argument("--mode", default="free", choices=("free", "per_set")); q.add_argument("--fresh", type=float, default=.25); q.add_argument("--turn", type=float, default=225.); q.add_argument("--pair-half", action="store_true"); a = a.parse_args()
     if a.cmd == "merge": merge(a.files)
-    else: run(a.out, a.minutes, a.seed, a.orders and a.orders.split(","), a.mode, a.fresh, a.turn)
+    else: run(a.out, a.minutes, a.seed, a.orders and a.orders.split(","), a.mode, a.fresh, a.turn, a.pair_half)
