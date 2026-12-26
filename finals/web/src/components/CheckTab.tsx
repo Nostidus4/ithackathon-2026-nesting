@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { FileUp, FileCheck2, ShieldCheck, Check, X as XIcon, Crosshair } from "lucide-react";
 import clsx from "clsx";
+import "./check.css";
 import { useApp } from "../store";
 import { api } from "../api";
 import { checkInput, stripBom } from "../inputCheck";
