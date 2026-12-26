@@ -21,8 +21,18 @@ SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
 DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not change fabric utilisation
 
 
+GAINS = {"merge": (.007, .006), "cont": (.003, .003)}   # relative gain of a job, mean and spread: constants with learn = 0, else the prior
+GAIN_WEIGHT = 3.0         # the prior weighs three jobs: a 300 s run on 8 cores ends about 20 merges, so the run itself decides
+# learn = 2: share of the scatter between jobs that enters the draw of each candidate. That scatter is luck of the job, not something known about the
+# pair, so it only has to break ties; the best of 105 normal draws lies 2.5 deviations up, which makes the winner's bonus a quarter of the scatter.
+GAIN_JITTER = .1
+
+
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
-CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16}
+CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "small_kits": 16,
+       # issue #99, off by default: share of the budget for the endgame and engine threads per marker in it (server/endgame.py); independent
+       # searches whose markers are pooled (server/pool.py); learn the gains of merging and continuing during the run
+       "endgame": 0.0, "width": 4, "islands": 1, "learn": 0}
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
@@ -59,6 +69,23 @@ class Model:
         return np.array([self.x(n, spp) for n in ns]) @ th + rng.normal(0, noise, len(ns))
 
 
+class Gain:
+    """Belief about the relative gain of one kind of job (merge, cont) during this run: normal-inverse-gamma, i.e. unknown mean and unknown
+    scatter between jobs. The prior is centred on the constants used before and weighs GAIN_WEIGHT jobs."""
+    def __init__(self, m, s, w): self.m, self.k, self.a, self.b, self.count = m, w, 1 + w / 2, s * s * w / 2, 0      # E[variance] = b / (a - 1) = s^2
+
+    def add(self, g, w=1.0):
+        """w: weight of the observation; its variance is taken as variance / w."""
+        self.b += .5 * self.k * w / (self.k + w) * (g - self.m) ** 2; self.a += .5
+        self.m = (self.k * self.m + w * g) / (self.k + w); self.k += w; self.count += 1
+
+    def scatter(self): return math.sqrt(self.b / (self.a - 1))
+
+    def draw(self, rng):
+        """One plausible (mean, scatter)."""
+        v = self.b / rng.gamma(self.a); return rng.normal(self.m, math.sqrt(v / self.k)), math.sqrt(v)
+
+
 def edge_profile(polys, W, side, step=4.0):
     """Per horizontal band: rightmost (side=+1) or leftmost (side=-1) x of the layout. Conservative (band-wise extreme)."""
     m = int(math.ceil(W / step)) + 1; out = np.full(m, -np.inf)
@@ -88,6 +115,7 @@ class Planner:
         self.running: dict[int, tuple] = {}; self.lock = threading.RLock(); self.cv = threading.Condition(self.lock)
         self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.jobs = 0; self.best_u = 0.0
         self.merged: dict[tuple, int] = {}; self.last_err = ""; self.stats = {"fresh": 0, "merge": 0, "cont": 0}
+        self.gains = {k: Gain(m, s, GAIN_WEIGHT) for k, (m, s) in GAINS.items()}; self.bet = None      # bet: (base length, gain weight) of the last merge or cont chosen
         # size of the search space: fresh markers up to kf sets, merges up to km sets
         ms = self.lim["max_sets"] or 10**9
         self.kf = min(ms, k_cap or CFG["kf"]); self.km = min(ms, CFG["km"])
@@ -146,6 +174,26 @@ class Planner:
         base = min(60.0, max(2.0, self.budget * CFG["base"])) * (1 + 1.5 * self.elapsed() / self.budget)
         return base * max(.35, (float(self.pc @ n) / 60) ** .8)
 
+    def gain_law(self):
+        """(mean, spread) of the gain drawn for each candidate, per job kind. When learning, the mean is one Thompson draw shared by all candidates
+        of the call: not knowing the mean is no reason to believe in one pair more than in another."""
+        if not CFG["learn"]: return GAINS
+        law = {k: g.draw(self.rng) for k, g in self.gains.items()}
+        return law if CFG["learn"] == 1 else {k: (m, s * GAIN_JITTER) for k, (m, s) in law.items()}
+
+    def learn_gain(self, kd, g, w):
+        """g: realised gain of a finished job. A cont job is expected to gain w = 60 / (60 + seconds already spent) times the common mean, so g / w is
+        observed, with weight w: a nearly exhausted marker says little about the mean (the estimate becomes sum of gains / sum of w).
+        A result longer than its base counts as 0: the old markers stay available, so the job is worth nothing, not less than nothing."""
+        self.gains[kd].add(max(0.0, g) / w, w); G = self.gains[kd]
+        self.stats.update({f"gain_{kd}": round(G.m, 5), f"gain_{kd}_sd": round(G.scatter(), 5), f"gain_{kd}_n": G.count})
+
+    def realised(self, n, flips, res, ok, base):
+        """Gain of a finished merge or cont job over the base length used by choose(), from exact lengths; no layout or an invalid one: 0."""
+        if not res: return 0.0
+        pl = to_placements(self.items(n, flips), res[1]); g = 1 - max(x for q in pl for x, _ in q["vertices"]) / base
+        return g if g > 0 and (ok or max(max_overlap(pl, self.o.W)) <= SAFE_OVERLAP) else 0.0
+
     def choose(self):
         """Returns (kind, n, flips, warm, seconds) under the lock."""
         f = self.elapsed() / self.budget; busy = [j[1] for j in self.running.values()]
@@ -156,9 +204,10 @@ class Planner:
         need = [e for e in self.singles if e in self.cand_set and e not in us and e not in busy and self.forced.get(e, 0) < 8]
         if need and f > .1 and f < .92:                    # a size without any usable single-set marker may be impossible to cut exactly: make sure it exists
             e = min(need, key=lambda e: self.forced.get(e, 0)); self.forced[e] = self.forced.get(e, 0) + 1; c = self.cols.get(e)
-            if c and c.placed: return "cont", e, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(e) * 1.5
+            if c and c.placed: self.bet = (c.L, 60 / (60 + c.seconds)); return "cont", e, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(e) * 1.5
             return "fresh", e, self.rand_flips(e), None, self.job_time(e)
         for n, c in us.items(): ns.append(n); L.append(c.L); kind.append(("have", None))
+        law = self.gain_law()
         if f < CFG["merge_end"]:
             spp = self.job_time((1,) + (0,) * (len(self.S) - 1)) / self.pc[0]; Lm_ = self.lim["max_length"]
             if f < CFG["fresh_end"] or not us:                                   # new or repeated mixes, drawn from the model
@@ -177,12 +226,12 @@ class Planner:
                 for a, b in itertools.combinations_with_replacement(pool, 2):
                     n = tuple(x + y for x, y in zip(a, b)); base = us[a].L + us[b].L; m = self.merged.get((a, b), 0)
                     if sum(n) > self.km or any(v > q for v, q in zip(n, self.q)): continue
-                    gain = max(0.0, self.rng.normal(.007, .006)) - .004 * m - .02 * busy.count(n)
+                    gain = max(0.0, self.rng.normal(*law["merge"])) - .004 * m - .02 * busy.count(n)
                     if n in us and us[n].L < base: gain -= .001
                     if base * (1 - gain) <= Lm: ns.append(n); L.append(base * (1 - gain)); kind.append(("merge", (a, b)))
         for n, c in us.items():                            # continue compressing a known marker
             if f > CFG["cont_from"]:
-                g = max(0.0, self.rng.normal(.003, .003) * 60 / (60 + c.seconds)) - .01 * busy.count(n)
+                g = max(0.0, self.rng.normal(*law["cont"]) * 60 / (60 + c.seconds)) - .01 * busy.count(n)
                 ns.append(n); L.append(c.L * (1 - g)); kind.append(("cont", None))
         Lm_ = self.lim["max_length"]
         if Lm_ and f > .2:                                  # markers a little too long for the table: compressing them is worth a try
@@ -198,9 +247,9 @@ class Planner:
         n, (kd, ab) = ns[i], kind[i]; T = self.job_time(n)
         if kd == "fresh": return kd, n, self.rand_flips(n), None, T
         if kd == "merge":
-            self.merged[ab] = self.merged.get(ab, 0) + 1
+            self.merged[ab] = self.merged.get(ab, 0) + 1; self.bet = (us[ab[0]].L + us[ab[1]].L, 1.0)
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
-        c = us.get(n) or self.cols[n]; return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
+        c = us.get(n) or self.cols[n]; self.bet = (c.L, 60 / (60 + c.seconds)); return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
 
     def shifted(self, c, dx=0.01):
         """placed list translated so that the layout starts at x = dx."""
@@ -244,14 +293,16 @@ class Planner:
                     n = min(self.cand, key=lambda n: self.cols[n].runs if n in self.cols else 0); kd, fl, warm, T = "fresh", self.rand_flips(n), None, self.job_time(n)
                 T = min(T, max(1.0, self.left() - .3))
                 if self.left() - T < 4: T = max(1.0, self.left() - .3)
-                self.jobs += 1; jid = self.jobs; self.stats[kd] += 1
+                self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; bet = self.bet
                 run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm); self.running[jid] = (run, n)
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
             try: res = run.run()
             finally: kill.cancel()
             ok = bool(res) and self.accept(n, fl, res[1])
+            g = self.realised(n, fl, res, ok, bet[0]) if CFG["learn"] and kd != "fresh" and not self.stop_flag else None      # a job cut by stop() says nothing
             with self.lock:
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
+                if g is not None: self.learn_gain(kd, g, bet[1])
                 if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))
                 elif kd == "fresh": self.last_err = run.err or "no layout"
             if ok: self.improved(kd, n)

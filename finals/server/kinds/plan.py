@@ -2,9 +2,10 @@
 from __future__ import annotations
 import time
 from ..core import to_placements
+from ..endgame import endgame, worthwhile
 from ..job import Job
 from ..plans import PLAN_TITLES, mix_text
-from ..planner import Infeasible, Planner
+from ..planner import CFG, Infeasible, Planner
 from ..polish import polish_columns
 
 PHASES = ((.2, "Khảo sát tỷ lệ cỡ"), (.65, "Giác và ghép các sơ đồ tốt"), (1.0, "Nén các sơ đồ được chọn"))
@@ -14,10 +15,17 @@ MAX_PLANS = 3
 
 def run(job: Job):
     job.phase = PHASES[0][1]
-    planner = Planner(job.o, job.mode, job.lim, job.prot, max(3.0, job.budget - min(12, .08 * job.budget)), _progress_reporter(job))
+    available = max(3.0, job.budget - min(12, .08 * job.budget)); last = CFG["endgame"] * available       # everything below stays inside job.budget
+    if not worthwhile(last): last = 0.0
+    planner = Planner(job.o, job.mode, job.lim, job.prot, available - last, _progress_reporter(job))
     job.add_stopper(planner.stop)
     job.say(f"{len(planner.cand)} tỷ lệ cỡ ứng viên, {planner.procs} luồng tính")
-    planner.run()
+    if CFG["islands"] > 1:
+        from ..pool import pooled_run
+        pooled_run(planner, CFG["islands"], job)
+    else: planner.run()
+    if last and not planner.stop_flag:
+        job.phase = "Dồn sức nén các sơ đồ nặng"; endgame(planner, available - job.elapsed(), CFG["width"], job)       # not `last`: the planner ends up to 1 s early, or a little late
     job.phase = "Chọn số lớp và kiểm tra"
     usable = planner.usable()
     job.say(f"Đã giác {planner.jobs} lượt, có {len(usable)} sơ đồ hợp lệ. Giải quy hoạch nguyên để chọn số lớp")
