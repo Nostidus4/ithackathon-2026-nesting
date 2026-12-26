@@ -22,7 +22,8 @@ DEFAULT_LAYERS = 100      # proposed cap on layers per spread; it does not chang
 
 
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
-CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "final_from": 2.0, "top": 14}
+CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "merge_end": .92, "noise": .006, "base": .08, "rep": .004, "final_from": 2.0, "top": 14,
+       "mi_from": 2.0, "mi_km": 16, "mi_share": .9, "sh": 0.0, "sh_q": .6, "short_len": 0.0, "short_until": .5}
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
@@ -161,16 +162,23 @@ class Planner:
             if w:
                 n = self.r.choices([a for a, _ in w], [b for _, b in w])[0]; c = us[n]
                 return "cont", n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(n)
+        if f >= CFG["mi_from"] and us:
+            job = self.merge_intensify(us, busy)
+            if job: return job
         for n, c in us.items(): ns.append(n); L.append(c.L); kind.append(("have", None))
         if f < CFG["merge_end"]:
             spp = self.job_time((1,) + (0,) * (len(self.S) - 1)) / self.pc[0]; Lm_ = self.lim["max_length"]
             if f < CFG["fresh_end"] or not us:                                   # new or repeated mixes, drawn from the model
                 u = np.clip(self.model.sample(self.cand, spp, self.rng, CFG["noise"]), .3, .97)
+                thr = float(np.quantile([self.util(m, d.L) for m, d in us.items()], CFG["sh_q"])) if CFG["sh"] and us else 0.0
                 for n, v in zip(self.cand, u):
                     c = self.cols.get(n)
+                    if CFG["sh"] and c and c.placed and c.runs == 1 and self.util(n, c.L) >= thr and n not in busy:   # promote a promising short run
+                        ns.append(n); L.append(c.L * .985); kind.append(("cont", None)); continue
                     pen = CFG["rep"] * (c.runs if c else 0) + .02 * busy.count(n)
                     Lp = self.A @ n / (self.o.W * (v - pen))
-                    if Lm_ is not None and Lp > Lm_ * 1.01: continue                  # a mix the table cannot take (1 % slack: the model is uncertain)
+                    if Lm_ is not None and Lp > Lm_ * 1.01: continue
+                    if Lm_ is None and CFG["short_len"] and f < CFG["short_until"] and Lp > CFG["short_len"]: continue   # early on prefer short markers                  # a mix the table cannot take (1 % slack: the model is uncertain)
                     ns.append(n); L.append(Lp); kind.append(("fresh", None))
             top = sorted(us, key=lambda n: -self.util(n, us[n].L) - .002 * (sum(n) > 1))[:int(CFG["top"])]
             act = self.lp(list(us), [c.L for c in us.values()])[1] if us else {}
@@ -182,6 +190,7 @@ class Planner:
                     if sum(n) > self.km or any(v > q for v, q in zip(n, self.q)): continue
                     gain = max(0.0, self.rng.normal(.007, .006)) - .004 * m - .02 * busy.count(n)
                     if n in us and us[n].L < base: gain -= .001
+                    if Lm == math.inf and CFG["short_len"] and f < CFG["short_until"] and base > 2 * CFG["short_len"]: continue
                     if base * (1 - gain) <= Lm: ns.append(n); L.append(base * (1 - gain)); kind.append(("merge", (a, b)))
         for n, c in us.items():                            # continue compressing a known marker
             if f > CFG["cont_from"]:
@@ -199,11 +208,34 @@ class Planner:
             return "fresh", n, self.rand_flips(n), None, self.job_time(n)
         i = self.r.choices([p[0] for p in picks], [p[1] for p in picks])[0]
         n, (kd, ab) = ns[i], kind[i]; T = self.job_time(n)
-        if kd == "fresh": return kd, n, self.rand_flips(n), None, T
+        if kd == "fresh": return kd, n, self.rand_flips(n), None, T * (CFG["sh"] if CFG["sh"] and n not in self.cols else 1.0)
         if kd == "merge":
             self.merged[ab] = self.merged.get(ab, 0) + 1
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
         c = us.get(n) or self.cols[n]; return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
+
+    def merge_intensify(self, us, busy):
+        """Last phase: only merges whose partners are the markers that carry most of the fabric of the current integer plan
+        (repeats allowed: each repeat is a new engine seed; concat() already tries both orders and half-turned partners).
+        Merges are up to mi_km sets and respect the table length. Returns a job tuple or None."""
+        ks = list(us); _, sol = self.ip(ks, [us[n].L for n in ks])
+        share = sorted(((y * us[ks[i]].L, ks[i]) for i, y in sol.items()), reverse=True)
+        tot = sum(w for w, _ in share) or 1.0; main, acc = [], 0.0
+        for w, n in share:
+            main.append(n); acc += w
+            if acc >= CFG["mi_share"] * tot: break
+        Lm = self.lim["max_length"] or math.inf; km = min(int(CFG["mi_km"]), self.lim["max_sets"] or 10**9)
+        cands = []
+        for a, b in itertools.combinations_with_replacement(main, 2):
+            n = tuple(x + y for x, y in zip(a, b))
+            if sum(n) > km or any(v > q for v, q in zip(n, self.q)) or us[a].L + us[b].L > Lm * 1.04: continue
+            m = self.merged.get((a, b), 0)
+            w = (us[a].L + us[b].L) / ((1 + m) * (1 + 2 * busy.count(n)))
+            cands.append((w, a, b, n))
+        if not cands: return None
+        _, a, b, n = self.r.choices(cands, [c[0] for c in cands])[0]
+        self.merged[(a, b)] = self.merged.get((a, b), 0) + 1
+        fl, warm = self.concat(us[a], us[b]); return "merge", n, fl, warm, self.job_time(n)
 
     def shifted(self, c, dx=0.01):
         """placed list translated so that the layout starts at x = dx."""
