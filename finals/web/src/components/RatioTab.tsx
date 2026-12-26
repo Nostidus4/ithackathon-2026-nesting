@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { useApp } from "../store";
 import { sizesOf } from "../geometry";
 import { download, markerDxf, markerSvg, safeName } from "../exporters";
-import { sizeColor } from "../colors";
+import { sizeInk } from "../colors";
 import { MarkerViewer } from "./MarkerViewer";
 import { Badge, Progress, Seg, fmt } from "./ui";
 import { sum } from "../metrics";
@@ -75,7 +75,7 @@ export function RatioTab() {
             const count = x.bad ? 0 : x.n;
             const change = (n: number) => setVals({...vals, [x.s]: String(n)});
             return <div key={x.s}>
-              <label htmlFor={auto ? undefined : "cnt-" + x.s}><i style={{background:sizeColor(x.s)}}/>{x.s}</label>
+              <label htmlFor={auto ? undefined : "cnt-" + x.s}><i style={{background:sizeInk(x.s)}}/>{x.s}</label>
               {auto ? <strong>{input.order[x.s]} <small>sp</small></strong> :
               <div className="count-input">
                 <button aria-label={"Giảm cỡ " + x.s} disabled={!count} onClick={() => change(count-1)}><Minus size={16}/></button>

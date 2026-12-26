@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { AlertTriangle, Check, ChevronRight, Loader2, X } from "lucide-react";
 import clsx from "clsx";
 import { createPortal } from "react-dom";
-import { sizeColor, sizePattern } from "../colors";
+import { sizeInk, wash } from "../colors";
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -189,7 +189,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function Section({ title, children, aside, id, attrs }: { title: string; children: ReactNode; aside?: ReactNode; id?: string; attrs?: Record<string, string> }) {
   return (
-    <section id={id} {...attrs} className="border-b border-line px-4 py-3">
+    <section id={id} {...attrs}>
       <div className="mb-1.5 flex min-h-[20px] items-center justify-between"><h3 className="h-sec side-h">{title}</h3>{aside}</div>
       {children}
     </section>
@@ -199,15 +199,9 @@ export function Section({ title, children, aside, id, attrs }: { title: string; 
 export const fmt = (n: number, d = 2) => (isFinite(n) ? n.toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
 export const fmtInt = (n: number) => n.toLocaleString("vi-VN");
 
-const PAT: Record<string, string> = {
-  none: "none",
-  lines: "repeating-linear-gradient(0deg, transparent 0 2px, rgba(15,26,34,.55) 2px 3px)",
-  dots: "radial-gradient(rgba(15,26,34,.6) 1px, transparent 1.2px) 0 0/4px 4px",
-  grid: "linear-gradient(90deg, rgba(15,26,34,.5) 1px, transparent 1px) 0 0/4px 4px, linear-gradient(rgba(15,26,34,.5) 1px, transparent 1px) 0 0/4px 4px",
-};
-/** Size swatch: colour plus a pattern, so sizes stay distinguishable without colour vision. */
+/** Size swatch: the wash and the outline that pieces of this size have in the marker. */
 export function SizeSwatch({ size, className }: { size: string; className?: string }) {
-  return <span aria-hidden className={clsx("mr-1 inline-block h-3 w-3 border border-ink/50 align-[-1px]", className)} style={{ backgroundColor: sizeColor(size), backgroundImage: PAT[sizePattern(size)] }} />;
+  return <span aria-hidden className={clsx("mr-1 inline-block h-3 w-3 rounded-[3px] align-[-1px]", className)} style={{ background: wash(sizeInk(size)), boxShadow: `inset 0 0 0 1.5px ${sizeInk(size)}` }} />;
 }
 
 /** Plan names like "Bản chỉnh tay từ P1" read better as "Phương án 1". */

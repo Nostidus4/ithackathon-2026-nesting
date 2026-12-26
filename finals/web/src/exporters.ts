@@ -1,6 +1,6 @@
 import type { MarkerT, Plan, Input, Placement } from "./types";
 import { bbox, centroid, sizesOf } from "./geometry";
-import { sizeColor, setColor } from "./colors";
+import { TINT, sizeInk, setInk } from "./colors";
 import { produced, sum, toResultFile } from "./metrics";
 
 export function download(name: string, text: string, mime: string) {
@@ -33,8 +33,8 @@ export function markerSvg(m: MarkerT, W: number, o: SvgOpts = {}): string {
   for (const p of m.placements) {
     const b = bbox(p.vertices); if (b.x1 < x0 || b.x0 > x1) continue;
     const pts = p.vertices.map(([x, y]) => `${f1(x)},${f1(rulerH + W - y)}`).join(" ");
-    const col = o.colorBy === "set" ? setColor(p.set_id) : sizeColor(p.size);
-    body.push(`<polygon points="${pts}" fill="${col}" fill-opacity="0.5" stroke="#1f2933" stroke-width="${W / 900}" stroke-linejoin="round"/>`);
+    const col = o.colorBy === "set" ? setInk(p.set_id) : sizeInk(p.size);
+    body.push(`<polygon points="${pts}" fill="${col}" fill-opacity="${TINT}" stroke="${col}" stroke-width="${W / 600}" stroke-linejoin="round"/>`);
     if (o.labels !== false && b.x1 - b.x0 > fs * 3.2 && b.y1 - b.y0 > fs * 1.6) {
       const c = centroid(p.vertices);
       body.push(`<text x="${f1(c[0])}" y="${f1(rulerH + W - c[1] + fs * 0.35)}" font-size="${fs}" text-anchor="middle" fill="#111" font-family="Inter Variable, Arial, sans-serif">${esc(p.piece_id)}</text>`);

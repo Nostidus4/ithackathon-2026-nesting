@@ -12,7 +12,7 @@ export default {
         sans: ['"Inter Variable"', '"Inter Fallback"', "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ['"JetBrains Mono Variable"', "ui-monospace", "monospace"],
       },
-      borderRadius: { DEFAULT: "3px", md: "4px", lg: "6px" },
+      borderRadius: { DEFAULT: "6px", md: "8px", lg: "10px" },
     },
   },
   plugins: [],

@@ -83,12 +83,12 @@ button { font-family: inherit; }
 .iconbtn:not(:disabled):active { transform: scale(.92); }
 .iconbtn[aria-pressed=true] { @apply bg-accent-soft text-accent; }
 
-.seg { position: relative; display: inline-flex; padding: 3px; gap: 2px; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r-2); isolation: isolate; }
-.seg-ind { position: absolute; z-index: -1; left: 0; top: 3px; bottom: 3px; width: 100px; transform-origin: 0 50%; background: var(--accent); border-radius: calc(var(--r-2) - 2px); box-shadow: var(--shadow-1); transition: transform var(--dur) var(--ease-out); }
+.seg { position: relative; display: inline-flex; padding: 3px; gap: 2px; background: var(--accent-soft); border: 0; border-radius: 11px; isolation: isolate; }
+.seg-ind { position: absolute; z-index: -1; left: 0; top: 3px; bottom: 3px; width: 100px; transform-origin: 0 50%; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(18,36,83,.18); transition: transform var(--dur) var(--ease-out); }
 .seg-ind[data-ready=false] { transition: none; }
-.seg button { position: relative; padding: 5px 11px; font-size: 13px; font-weight: 550; color: var(--muted); border-radius: calc(var(--r-2) - 2px); transition: color var(--dur-fast); }
+.seg button { position: relative; padding: 5px 11px; font-size: 13px; font-weight: 550; color: var(--muted); border-radius: 8px; transition: color var(--dur-fast); }
 .seg button:hover { color: var(--text); }
-.seg button[aria-pressed=true], .seg button[aria-selected=true] { color: #fff; }
+.seg button[aria-pressed=true], .seg button[aria-selected=true] { color: var(--accent); font-weight: 620; }
 .seg-sm button { padding: 3px 8px; font-size: 12px; }
 .tabs-ind { position: absolute; left: 0; bottom: 0; height: 2px; width: 100px; transform-origin: 0 50%; background: var(--accent); transition: transform var(--dur) var(--ease-out); }
 
@@ -156,7 +156,7 @@ button { font-family: inherit; }
 .landing .orders button:hover, .landing .orders button:focus-visible { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .landing .orders button .swatch svg { transition: transform var(--dur) var(--ease-spring); }
 .landing .orders button:hover .swatch svg, .landing .orders button:focus-visible .swatch svg { transform: translateY(-2px) scale(1.1); }
-.landing .orders button:hover .swatch polygon, .landing .orders button:focus-visible .swatch polygon { fill-opacity: .92; }
+.landing .orders button:hover .swatch polygon, .landing .orders button:focus-visible .swatch polygon { fill-opacity: .3; }
 .landing .orders button > svg:last-child { transition: transform var(--dur) var(--ease-out), color var(--dur); }
 .landing .orders button:hover > svg:last-child { transform: translate(3px, -3px); color: var(--accent); }
 .landing .orders button:hover strong { color: var(--accent); }
@@ -174,11 +174,14 @@ button { font-family: inherit; }
 
 /* pattern desk (PatternDesk.tsx) */
 @keyframes nep-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes nep-shape-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+/* the piece is drawn like on paper: frame, outline, wash, dimensions, numbers (2.6 s in all) */
 .draw-in { transform-box: fill-box; }
-.draw-shape { transform-box: fill-box; transform-origin: center; animation: nep-shape-in var(--dur-slow) var(--ease-out) both; }
-.draw-dim { stroke-dasharray: 1; animation: nep-draw 520ms var(--ease-out) 120ms both; }
-.draw-text { animation: nep-fade-in var(--dur) var(--ease-out) 380ms both; }
+.draw-frame { animation: nep-fade-half 500ms ease-out both; }
+@keyframes nep-fade-half { from { opacity: 0; } to { opacity: .5; } }
+.draw-shape { stroke-dasharray: 1; animation: nep-draw 1500ms cubic-bezier(.45, .05, .3, 1) 200ms both; }
+.draw-fill { animation: nep-fade-in 700ms ease-out 1300ms both; }
+.draw-dim { stroke-dasharray: 1; animation: nep-draw 700ms var(--ease-out) 1700ms both; }
+.draw-text { animation: nep-fade-in 400ms var(--ease-out) 2200ms both; }
 .pieces button { transition: background-color var(--dur-fast), box-shadow var(--dur-fast); }
 .pieces button:hover { background: var(--accent-soft); }
 .pieces button:focus-visible { outline-offset: -2px; }
@@ -244,8 +247,6 @@ select.field { appearance: none; -webkit-appearance: none; height: 34px; padding
 /* ---------- art direction: hero, plan picker, one elevation, one radius ---------- */
 :root { --shadow-card: 0 1px 2px rgba(16, 28, 55, .05), 0 12px 28px -16px rgba(16, 28, 55, .16); --hero-fg: #fff; --hero-mut: rgba(255, 255, 255, .68); --hero-line: rgba(255, 255, 255, .14); }
 .hero-ok { color: #7ee2a8; } .hero-bad { color: #ff9d94; }
-:root[data-style=atelier] .hero-ok { color: #17693f; } :root[data-style=atelier] .hero-bad { color: #a8281c; }
-:root[data-style=atelier] { --hero-fg: var(--ink); --hero-mut: var(--muted); --hero-line: rgba(56, 34, 29, .16); }
 .card { border-color: transparent; box-shadow: var(--shadow-card); border-radius: var(--r-3); }
 .hero { border-radius: var(--r-3); overflow: hidden; box-shadow: var(--shadow-card); background: var(--surface); }
 .hero-top { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 20px 40px; padding: 24px 24px 20px; background: var(--panel); color: var(--hero-fg); }
@@ -313,3 +314,4 @@ select.field { appearance: none; -webkit-appearance: none; height: 34px; padding
 .app-shell aside .h-sec.side-h { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
 
 @media (min-width: 1024px) { .app-shell header .btn.hdr-lbl { width: auto; padding: 0 12px; gap: 6px; border-radius: 18px; } .app-shell header .btn.hdr-lbl:hover { background: var(--bg); color: var(--text); } }
+.btn { border-radius: var(--r-2); }

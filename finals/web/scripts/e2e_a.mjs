@@ -2,7 +2,7 @@
 import { page, shot, sleep, T, clickText, text, boot, pickSample, waitDownload, clearDl, done, DL } from "./e2e_lib.mjs";
 import fs from "node:fs";
 const MODES = { one_way: "Tất cả 1 chiều", per_set: "Mỗi bộ 1 chiều", free: "Tự do" };
-const setMode = (m) => clickText("label", MODES[m]);
+const setMode = (m) => clickText("button", MODES[m]);
 const finish = async (ms = 70000) => { await page.waitForSelector('[data-testid="plan-row"]', { timeout: ms }); await page.waitForFunction(() => !document.querySelector('[data-testid="stop"]'), { timeout: ms }); await sleep(500); };
 const exportJson = async (tag) => { clearDl(/ketqua/); await clickText("button", "File kết quả JSON"); const f = await waitDownload(/ketqua\.json$/); fs.copyFileSync(f, `${DL}/${tag}.json`); fs.rmSync(f); };
 const ON = (process.env.ONLY || "free,per_set,one_way,stop").split(",");

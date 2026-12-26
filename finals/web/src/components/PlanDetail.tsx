@@ -84,7 +84,7 @@ function MarkerCard({ plan, idx, onEdit }: { plan: Plan; idx: number; onEdit: ()
         </div>
       </div>
       <MarkerViewer className="h-[300px]" placements={m.placements} W={input.W} length={m.length_mm} colorBy={colorBy} labels={labels} compact limitLength={tb.mm} limitKind={tb.kind} fitKey={plan.id + m.marker_id + m.length_mm.toFixed(0)} />
-      <div className="px-3 py-1 text-[11.5px] text-muted">Mũi tên trong chi tiết: hướng 0° (sang phải) hoặc 180° (sang trái). Cỡ phân biệt bằng màu và hoa văn: S trơn, M kẻ ngang, L chấm, XL lưới. Chế độ: {settings.mode === "one_way" ? "tất cả 1 chiều" : settings.mode === "per_set" ? "mỗi bộ 1 chiều" : "tự do"}.</div>
+      <div className="px-3 py-1 text-[11.5px] text-muted">Mũi tên trong chi tiết: hướng 0° (sang phải) hoặc 180° (sang trái). Mỗi cỡ một màu, tên cỡ đứng đầu nhãn. Chế độ: {settings.mode === "one_way" ? "tất cả 1 chiều" : settings.mode === "per_set" ? "mỗi bộ 1 chiều" : "tự do"}.</div>
     </div>
   );
 }

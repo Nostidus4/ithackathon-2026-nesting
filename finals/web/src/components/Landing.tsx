@@ -27,7 +27,7 @@ function Swatch({ name, thumbs }: { name: string; thumbs?: SampleInfo["thumbs"] 
       const b = bbox(piece.vertices);
       const w = b.x1 - b.x0, h = b.y1 - b.y0;
       return <svg key={i} viewBox={`${b.x0-2} ${b.y0-2} ${w+4} ${h+4}`}>
-        <polygon points={piece.vertices.join(" ")} fill="currentColor" fillOpacity={0.6-i*.15} stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="1.2"/>
+        <polygon points={piece.vertices.join(" ")} fill="currentColor" fillOpacity={0.16} stroke="currentColor" strokeLinejoin="round" vectorEffect="non-scaling-stroke" strokeWidth="1.3"/>
       </svg>;
     })}
   </div>;

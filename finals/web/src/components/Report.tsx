@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Printer, X } from "lucide-react";
 import { planLabel } from "../planLabel";
 import { useApp } from "../store";
@@ -6,7 +7,7 @@ import { markerSvg } from "../exporters";
 import { Badge, fmt, fmtInt } from "./ui";
 import { PlanTable } from "./PlanDetail";
 import { AI_NOTE } from "./AiNote";
-import { sizeColor } from "../colors";
+import { sizeInk } from "../colors";
 import { fitSummary } from "../ux";
 
 
@@ -15,6 +16,7 @@ const STRIP = 4000;
 
 export function Report() {
   const { input, inputName, plans, selectedId, setReport, settings, edited } = useApp();
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setReport(false); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [setReport]);
   const plan = plans.find((p) => p.id === selectedId); if (!input || !plan) return null;
   const sizes = sizesOf(input).filter((s) => (input.order[s] || 0) > 0); const m = plan.metrics; const src = (s: string) => (s === "user" ? "người dùng nhập" : "phần mềm đề xuất");
   const now = new Date().toLocaleString("vi-VN");
@@ -27,7 +29,7 @@ export function Report() {
   ];
   return (
     <div className="report-overlay fixed inset-0 z-[60] overflow-auto bg-[#d5d9dd] p-4" data-testid="report">
-      <div className="report-toolbar mx-auto mb-3 flex max-w-[210mm] items-center justify-between rounded bg-white px-3 py-2 shadow">
+      <div className="report-toolbar mx-auto mb-3 flex max-w-[210mm] items-center justify-between rounded-lg bg-white px-3 py-2 shadow">
         <span className="text-[13px] text-muted">Bấm In rồi chọn "Lưu dạng PDF" để có file báo cáo.</span>
         <div className="flex gap-2"><button className="btn btn-primary" onClick={() => window.print()}><Printer size={14} />In / Lưu PDF</button><button className="btn" onClick={() => setReport(false)}><X size={14} />Đóng</button></div>
       </div>
@@ -60,7 +62,7 @@ export function Report() {
           <table className="tbl"><thead><tr><th>Giới hạn</th><th>Giá trị</th><th>Nguồn</th></tr></thead><tbody>
             {([["max_layers", "Số lớp tối đa / bàn trải", "lớp"], ["max_sets", "Số bộ tối đa / sơ đồ", "bộ"], ["max_length", "Chiều dài bàn cắt", "mm"]] as const).map(([k, l, u]) => <tr key={k}><td>{l}</td><td className="num">{plan.suggested[k] == null ? "–" : `${fmtInt(plan.suggested[k] as number)} ${u}`}</td><td>{src(plan.suggested_source[k])}</td></tr>)}</tbody></table></section>
         <section><h2 className="mb-1 text-[14px] font-semibold" style={{ breakAfter: "avoid" }}>Hình vẽ sơ đồ</h2>
-          <div className="mb-2 flex gap-3 text-[11px] text-muted">{sizes.map((s) => <span key={s}><span className="mr-1 inline-block h-2 w-2" style={{ background: sizeColor(s) }} />Cỡ {s}</span>)}<span>Nhãn: tên chi tiết</span></div>
+          <div className="mb-2 flex gap-3 text-[11px] text-muted">{sizes.map((s) => <span key={s}><span className="mr-1 inline-block h-2 w-2" style={{ background: sizeInk(s) }} />Cỡ {s}</span>)}<span>Nhãn: tên chi tiết</span></div>
           {plan.markers.map((mk) => {
             const parts = Math.max(1, Math.ceil(mk.length_mm / STRIP)); const w = mk.length_mm / parts;
             return (
