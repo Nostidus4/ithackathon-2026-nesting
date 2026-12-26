@@ -9,7 +9,7 @@ import { bbox, sizesOf } from "../geometry";
 import { sizeColor } from "../colors";
 import type { Angle, InPiece, Input, Limits, Mode, SampleInfo } from "../types";
 import { Button, Disclosure, Field, Modal, RadioCard, Section, Seg, SizeSwatch, fmtInt } from "./ui";
-import { useUx } from "../ux";
+import { navigate, useUx } from "../ux";
 
 export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   const b = bbox(p.vertices); const w = b.x1 - b.x0 || 1, h = b.y1 - b.y0 || 1; const k = (size - 8) / Math.max(w, h);
@@ -27,7 +27,7 @@ export function InputSection({landing = false}: {landing?: boolean}) {
 
   const accept = (res: { input?: Input; errors: string[] }, name: string) => {
     setErrors(res.errors);
-    if (res.input) { loadInput(res.input, name); setGSize(null); if (!res.errors.length) { setPaste(false); setText(""); } }
+    if (res.input) { const inp = res.input; if (landing) navigate(() => loadInput(inp, name), "forward"); else loadInput(inp, name); setGSize(null); if (!res.errors.length) { setPaste(false); setText(""); } }
   };
   const readFile = async (f: File) => {
     if (f.size > 40e6) { setErrors(["File quá lớn (hơn 40 MB)."]); return; }
@@ -126,7 +126,7 @@ export function InputSection({landing = false}: {landing?: boolean}) {
               </ul>
             </div>
           )}
-          <Button variant="ghost" size="sm" className="!px-1 text-muted" onClick={() => { clearInput(); setErrors([]); }}>← Chọn đơn khác</Button>
+          <Button variant="ghost" size="sm" className="!px-1 text-muted" onClick={() => { navigate(clearInput, "back"); setErrors([]); }}>← Chọn đơn khác</Button>
         </div>
       )}
     </Section>

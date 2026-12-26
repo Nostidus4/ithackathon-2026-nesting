@@ -38,7 +38,8 @@ const sum = (a) => a.reduce((s, v) => s + v, 0);
 // ---------- data ----------
 const files = fs.readdirSync(DATA).filter((f) => f.endsWith(".json")).sort();
 const load = (name) => JSON.parse(fs.readFileSync(path.join(DATA, name + ".json"), "utf8"));
-const sampleInfos = () => files.map((f) => { const n = f.replace(/\.json$/, ""); const d = load(n); return { name: n, W: d.W, order: d.order }; });
+let _infos; const sampleInfos = () => _infos ??= files.map((f) => { const n = f.replace(/\.json$/, ""); const d = load(n); const sz = d.pieces[0]?.size; const ar = (v) => Math.abs(v.reduce((t, p, i) => { const q = v[(i + 1) % v.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  const thumbs = d.pieces.filter((p) => p.size === sz).sort((x, y) => ar(y.vertices) - ar(x.vertices)).slice(0, 3).map((p) => ({ id: p.id, vertices: p.vertices })); return { name: n, W: d.W, order: d.order, thumbs }; });
 
 // ---------- layout ----------
 function pieceMap(input) { const m = new Map(); for (const p of input.pieces) m.set(p.size + "|" + p.id, p); return m; }

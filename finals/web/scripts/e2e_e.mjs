@@ -15,7 +15,7 @@ await T("empty-state-free history lists the order", async () => {
 await T("save edit stores a version with name and note", async () => {
   await page.click('[data-testid="edit-marker"]'); await page.waitForSelector('[data-testid="editor"] canvas'); await sleep(900);
   const c = await page.$('[data-testid="editor"] canvas'); const b = await c.boundingBox(); let ok = false;
-  outer: for (let fy = 0.2; fy < 0.95; fy += 0.07) for (let fx = 0.08; fx < 0.98; fx += 0.037) { await page.mouse.click(b.x + b.width * fx, b.y + b.height * fy); await sleep(40); const t = await page.evaluate(() => document.querySelector('[data-testid="editor"]').innerText); if (/cỡ \w+, bộ|\d+ chi tiết/.test(t)) { ok = true; break outer; } }
+  outer: for (let fy = 0.45; fy < 0.72; fy += 0.025) for (let fx = 0.03; fx < 0.98; fx += 0.013) { await page.mouse.click(b.x + b.width * fx, b.y + b.height * fy); await sleep(40); const t = await page.evaluate(() => document.querySelector('[data-testid="editor"]').innerText); if (/cỡ \w+, bộ|\d+ chi tiết/.test(t)) { ok = true; break outer; } }
   must(ok, "no piece"); await page.keyboard.press("ArrowRight"); await sleep(200);
   await page.type('[data-testid="version-name"]', "Bản thử"); await page.type('[data-testid="version-note"]', "dời tay 1 mm");
   await page.click('[data-testid="save-edit"]'); await page.waitForSelector(".toast", { timeout: 10000 }); const t = await page.$eval(".toast", (e) => e.innerText); must(/Đã lưu bản V1/.test(t), t); await sleep(500);

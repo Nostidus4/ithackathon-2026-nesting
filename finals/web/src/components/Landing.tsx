@@ -6,16 +6,22 @@ import { api } from "../api";
 import { EmptyState, Skeleton, fmtInt } from "./ui";
 import { sum } from "../metrics";
 
-function Swatch({ name }: {name: string}) {
-  const [pieces, setPieces] = useState<InPiece[]>([]);
+const PLACEHOLDER = "url(data:image/webp;base64,)";
+const IMG = (ext: string) => [720, 1200, 1800].map((w) => `/images/cutting-studio-${w}.${ext} ${w}w`).join(", ");
+
+function Swatch({ name, thumbs }: { name: string; thumbs?: SampleInfo["thumbs"] }) {
+  // the list endpoint ships rough outlines; only an older server makes us fetch the whole sample
+  const [fetched, setPieces] = useState<InPiece[]>([]);
   useEffect(() => {
+    if (thumbs?.length) return;
     let active = true;
     api.sample(name).then(({pieces}) => {
       if (active) setPieces(pieces.filter(p => p.size === pieces[0]?.size)
         .sort((a,b) => area(b.vertices) - area(a.vertices)).slice(0, 3));
     }).catch(() => { /* A failed thumbnail should not block selection. */ });
     return () => { active = false; };
-  }, [name]);
+  }, [name, thumbs]);
+  const pieces = thumbs?.length ? thumbs : fetched;
   return <div className="swatch" aria-hidden>
     {!pieces.length ? <Shapes size={40}/> : pieces.map((piece,i) => {
       const b = bbox(piece.vertices);
@@ -55,7 +61,12 @@ export function Landing({ samples, loading, over, error, onFile, onPaste, onPick
         <button onClick={onPaste}><ClipboardPaste size={17}/>Dán JSON</button>
       </div>
       </div>
-      <div className="fabric-photo nep-rise" style={{ "--i": 2 } as React.CSSProperties} aria-hidden />
+      <div className="fabric-photo" style={{ backgroundImage: PLACEHOLDER, backgroundSize: "cover", backgroundPosition: "right center" }} aria-hidden>
+        <picture>
+          <source type="image/avif" srcSet={IMG("avif")} sizes="(min-width: 900px) 1100px, 100vw" />
+          <img src="/images/cutting-studio-1200.webp" srcSet={IMG("webp")} sizes="(min-width: 900px) 1100px, 100vw" width="1200" height="400" alt="" fetchPriority="high" decoding="async" />
+        </picture>
+      </div>
     </div>
     {error && <p role="alert" className="mt-4 text-bad">{error}</p>}
     <div className="catalog">
@@ -67,7 +78,7 @@ export function Landing({ samples, loading, over, error, onFile, onPaste, onPick
     {samples.length > 0 && !filtered.length && <EmptyState icon={<Search size={20}/>} title="Không tìm thấy đơn hàng" action={<button className="text-accent underline" onClick={() => setQuery("")}>Xóa tìm kiếm</button>}>Thử mã đơn khác.</EmptyState>}
     <div className="orders">{filtered.map((s, i) =>
       <button key={s.name} className="nep-rise" style={{ "--i": Math.min(i, 10) + 3 } as React.CSSProperties} disabled={loading} onClick={() => onPick(s.name)}>
-        <Swatch name={s.name}/>
+        <Swatch name={s.name} thumbs={s.thumbs}/>
         <strong>{s.name}</strong>
         <span className="order-sizes">{Object.keys(s.order).filter(k => s.order[k]).join("  /  ")}</span>
         <span>{fmtInt(sum(Object.values(s.order)))} sp</span>

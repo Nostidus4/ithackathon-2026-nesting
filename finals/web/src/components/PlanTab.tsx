@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Loader2, Square, X } from "lucide-react";
 import clsx from "clsx";
 import { useApp } from "../store";
-import { InputSection } from "./Sidebar";
 import type { JobState, Plan } from "../types";
 import { AnimatedNumber, Badge, Button, Progress, Skeleton, fmt, fmtInt } from "./ui";
 import { TraceChart } from "./TraceChart";
@@ -12,7 +11,8 @@ import { Answer, ScenarioTable } from "./Answer";
 import { MarkerViewer } from "./MarkerViewer";
 import { bbox } from "../geometry";
 import { fitSummary, useUx } from "../ux";
-import { OrderPreview, Present } from "./Showcase";
+import { PatternDesk as OrderPreview } from "./PatternDesk";
+import Present from "./Present";
 
 function LogList({ st, h = "h-[150px]" }: { st: JobState | null; h?: string }) {
   const ref = useRef<HTMLOListElement>(null); const n = st?.log.length ?? 0;
@@ -135,7 +135,6 @@ export function PlanTab() {
   void limitErrors;
   return (
     <div className="space-y-4">
-      {!input && !running && !st && <InputSection landing />}
       {input && !st && !running && !planJob.error && <OrderPreview />}
       {planJob.error && <div className="rounded border border-bad/50 bg-bad-soft p-3 text-[13px] text-bad" role="alert"><b>Lỗi:</b> {planJob.error}</div>}
       {failed && (
@@ -166,7 +165,7 @@ export function PlanTab() {
           </details>
         </div>)}
       {!running && <ScenarioTable />}
-      {sel && !running && <PlanDetail plan={sel} key={sel.id} />}
+      {sel && !running && <div key={sel.id} className="nep-fade"><PlanDetail plan={sel} /></div>}
     </div>
   );
 }

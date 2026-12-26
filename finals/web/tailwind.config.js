@@ -9,7 +9,7 @@ export default {
         good: "var(--good)", "good-soft": "var(--good-soft)", bad: "var(--bad)", "bad-soft": "var(--bad-soft)", warn: "var(--warn)", "warn-soft": "var(--warn-soft)",
       },
       fontFamily: {
-        sans: ['"Inter Variable"', "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ['"Inter Variable"', '"Inter Fallback"', "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ['"JetBrains Mono Variable"', "ui-monospace", "monospace"],
       },
       borderRadius: { DEFAULT: "3px", md: "4px", lg: "6px" },
