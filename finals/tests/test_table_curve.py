@@ -61,3 +61,12 @@ def test_migration_creates_the_curve_table(tmp_path):
     from server.db.database import Database
     db = Database(tmp_path / "x.db")
     with db.read() as c: assert c.execute("SELECT name FROM sqlite_master WHERE name='job_curves'").fetchone()
+
+
+def test_curve_takes_the_table_length_of_an_earlier_plan(client):
+    """The page always sends from_job_id; the worker thread must find that job although it has no request (and no cookie) of its own."""
+    inp = tiny_input({"S": 6, "M": 6})
+    plan = submit(client, job_body("plan", input=inp, limits={"max_layers": None, "max_sets": 3, "max_length": 600})); assert wait_for(client, plan)["status"] == "done"
+    s = wait_for(client, submit(client, job_body("table_curve", budget=15, input=inp, from_job_id=plan)), timeout=90)
+    assert s["status"] == "done", s["error"]
+    assert s["curve"]["current_mm"] == 600 and s["curve"]["current_source"] == "job" and s["curve"]["reference_job"]["job_id"] == plan
