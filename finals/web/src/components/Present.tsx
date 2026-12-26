@@ -7,13 +7,13 @@ import { MarkerViewer } from "./MarkerViewer";
 import type { MarkerT, Plan } from "../types";
 import { sum } from "../metrics";
 import { download, markerSvg, safeName } from "../exporters";
-import { studioColor } from "../colors";
+import { sizeInk, wash } from "../colors";
 import "./showcase.css";
 
 const MarkerStrip = memo(function MarkerStrip({marker, width}: {marker:MarkerT; width:number}) {
   return <svg aria-hidden viewBox={`0 0 ${marker.length_mm} ${width}`} preserveAspectRatio="none" style={{ aspectRatio: `${marker.length_mm} / ${width}` }}>
     <g transform={`translate(0 ${width}) scale(1 -1)`}>
-      {marker.placements.map((p,i) => <polygon key={i} fill={studioColor(p.size)} points={p.vertices.join(" ")} />)}
+      {marker.placements.map((p,i) => <polygon key={i} fill={wash(sizeInk(p.size), 0.35)} points={p.vertices.join(" ")} />)}
     </g>
   </svg>;
 });
@@ -101,7 +101,7 @@ export default function Present({ plan }: {plan: Plan}) {
               <div className="size-filters">
                 {Object.entries(m.counts).filter(([,n]) => n).map(([s,n]) =>
                   <button key={s} title={"Làm nổi bật cỡ " + s} aria-pressed={focus === s} onClick={() => highlight(focus === s ? "" : s)}>
-                    <i style={{background:studioColor(s)}}/>{s} × {n}
+                    <i style={{background:wash(sizeInk(s)),boxShadow:`inset 0 0 0 1.5px ${sizeInk(s)}`}}/>{s} × {n}
                   </button>)}
               </div>
               <span>Hiệu suất sơ đồ <b>{fmt(m.efficiency)}%</b></span>

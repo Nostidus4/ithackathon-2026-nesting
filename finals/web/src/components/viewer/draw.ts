@@ -1,5 +1,5 @@
 import { centroid, pointInPoly, type BBox } from "../../geometry";
-import { setColor, sizeColor, sizePattern, studioColor } from "../../colors";
+import { setInk, sizeInk, sizePattern, wash } from "../../colors";
 import { niceStep } from "../../exporters";
 import type { PieceAnim, View, ViewerProps } from "./types";
 
@@ -44,7 +44,7 @@ export const pathOf = (ctx: CanvasRenderingContext2D, v: [number, number][], sx:
 export const drawBase = (env: DrawEnv, ctx: CanvasRenderingContext2D, now: number) => {
   const q = env.q; const { w, h, dpr } = env.size; const { s, tx, ty } = env.view;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-  const background = q.presentation ? "#f7f9fc" : "#eef0f2";
+  const background = "#f7f9fc";
   ctx.fillStyle = background; ctx.fillRect(0, 0, w, h);
   const sx = (x: number) => tx + x * s, sy = (y: number) => ty + (q.W - y) * s;
   const L = Math.max(q.length, 1);
@@ -56,20 +56,18 @@ export const drawBase = (env: DrawEnv, ctx: CanvasRenderingContext2D, now: numbe
     env.hatch.current = ctx.createPattern(pc, "repeat");
   }
   const bxs = env.boxes; const off = q.dragOffset; const sel = q.selected; const moving = (i: number) => !!(off && sel && sel.has(i));
-  ctx.lineJoin = "round"; const live = !!env.pa;
+  ctx.lineJoin = "round"; const live = !!env.pa; const line = Math.max(0.9, Math.min(2.2, s * 5.5));        // about 5 mm of cloth, thinner when zoomed out
   for (let i = 0; i < q.placements.length; i++) {
     if (moving(i)) continue;
     const pl = q.placements[i]; const b = bxs[i]; const an = live ? animFor(env, i, now) : { ox: 0, oy: 0, a: 1 }; const ox = an.ox, oy = an.oy;
     if (b.x1 + ox < vx0 || b.x0 + ox > vx1 || b.y1 + oy < vy0 || b.y0 + oy > vy1) continue;
     pathOf(ctx, pl.vertices, sx, sy, ox, oy);
-    const col = q.colorBy === "set" ? setColor(pl.set_id) : q.sideTools ? studioColor(pl.size) : sizeColor(pl.size);
+    const col = q.colorBy === "set" ? setInk(pl.set_id) : sizeInk(pl.size);
     const muted = q.highlightSize && q.highlightSize !== pl.size;
-    ctx.globalAlpha = an.a * (muted ? 0.14 : q.sideTools ? 1 : q.presentation ? 0.74 : 0.55); ctx.fillStyle = col; ctx.fill();
-    ctx.globalAlpha = an.a;
-    if (!muted && q.colorBy === "size" && (!q.presentation || q.patterns)) { const pt = patternFor(env, ctx, pl.size); if (pt) { ctx.fillStyle = pt; ctx.fill(); } }
+    ctx.globalAlpha = an.a; ctx.fillStyle = muted ? "#fafbfd" : wash(col); ctx.fill();
+    if (!muted && q.colorBy === "size" && q.patterns) { const pt = patternFor(env, ctx, pl.size); if (pt) { ctx.fillStyle = pt; ctx.fill(); } }
     if (q.locked?.has(i) && env.hatch.current) { ctx.fillStyle = env.hatch.current; ctx.fill(); }
-    ctx.lineWidth = q.presentation ? 0.85 : 1;
-    ctx.strokeStyle = muted ? "#d7dee8" : q.sideTools ? "#39485e" : q.presentation ? "#25385b88" : "#25303b"; ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.lineWidth = line; ctx.strokeStyle = muted ? "#d7dee8" : col; ctx.stroke(); ctx.globalAlpha = 1;
   }
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (let i = 0; i < q.placements.length; i++) {
@@ -90,13 +88,13 @@ export const drawBase = (env: DrawEnv, ctx: CanvasRenderingContext2D, now: numbe
       ctx.fillStyle = "#102341"; ctx.fillText(label, cx, cy); ctx.globalAlpha = 1; continue;
     }
     const L2 = Math.min(bw * 0.4, Math.max(34, Math.min(bw, bh) * 0.35)); const dirR = (pl.rotation ?? 0) === 0;
-    ctx.strokeStyle = "#111"; ctx.fillStyle = "#111"; ctx.lineWidth = 1.2;
+    const ink = q.colorBy === "set" ? setInk(pl.set_id) : sizeInk(pl.size); ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = 1.2;
     const ay = cy + (q.labels && bh > 30 ? 8 : 0);
     ctx.beginPath(); ctx.moveTo(cx - L2 / 2, ay); ctx.lineTo(cx + L2 / 2, ay); ctx.stroke();
     const hx = dirR ? cx + L2 / 2 : cx - L2 / 2, d = dirR ? -1 : 1;
     ctx.beginPath(); ctx.moveTo(hx, ay); ctx.lineTo(hx + d * 5, ay - 3); ctx.lineTo(hx + d * 5, ay + 3); ctx.closePath(); ctx.fill();
     if (q.labels && bh > 34 && bw > 52) {
-      const cand = bw > 150 ? [`${pl.size} · ${pl.piece_id} · bộ ${pl.set_id}`, pl.piece_id] : [pl.piece_id]; let txt = ""; let fs = 10;
+      const cand = bw > 150 ? [`${pl.size} · ${pl.piece_id} · bộ ${pl.set_id}`, `${pl.size} · ${pl.piece_id}`, pl.piece_id] : [`${pl.size} · ${pl.piece_id}`, pl.piece_id]; let txt = ""; let fs = 10;
       const maxFs = Math.min(17, bh / 3.2);
       for (const cd of cand) { ctx.font = "700 10px 'Inter Variable', system-ui, sans-serif"; const f = Math.min(maxFs, (bw * 0.88 / ctx.measureText(cd).width) * 10); if (f >= (cd === pl.piece_id ? 8 : 10)) { txt = cd; fs = f; break; } }
       if (txt) {
@@ -182,8 +180,8 @@ export const drawOverlay = (env: DrawEnv, ctx: CanvasRenderingContext2D, now: nu
       if (!pl[i]) continue; const b = env.boxes[i];
       ctx.setLineDash([4, 3]); pathOf(ctx, pl[i].vertices, sx, sy, 0, 0); ctx.lineWidth = 1; ctx.strokeStyle = "rgba(11,92,173,.55)"; ctx.stroke(); ctx.setLineDash([]);
       void b; pathOf(ctx, pl[i].vertices, sx, sy, off[0], off[1]);
-      if (!bad.has(i)) { ctx.globalAlpha = 0.8; ctx.fillStyle = q.colorBy === "set" ? setColor(pl[i].set_id) : sizeColor(pl[i].size); ctx.fill(); ctx.globalAlpha = 1; }
-      ctx.lineWidth = 1.4; ctx.strokeStyle = "#25303b"; ctx.stroke();
+      if (!bad.has(i)) { ctx.globalAlpha = 0.85; ctx.fillStyle = wash(q.colorBy === "set" ? setInk(pl[i].set_id) : sizeInk(pl[i].size), 0.28); ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.lineWidth = 1.8; ctx.strokeStyle = q.colorBy === "set" ? setInk(pl[i].set_id) : sizeInk(pl[i].size); ctx.stroke();
     }
   }
   // hover

@@ -6,7 +6,7 @@ import { useApp } from "../store";
 import { api } from "../api";
 import { checkInput, checkSets, parseInput } from "../inputCheck";
 import { bbox, sizesOf } from "../geometry";
-import { sizeColor } from "../colors";
+import { TINT, sizeInk } from "../colors";
 import type { InPiece, Input, SampleInfo } from "../types";
 import { Button, Disclosure, Field, Modal, Section, Seg, SizeSwatch, fmtInt } from "./ui";
 import { navigate } from "../nav";
@@ -14,7 +14,7 @@ import { navigate } from "../nav";
 export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   const b = bbox(p.vertices); const w = b.x1 - b.x0 || 1, h = b.y1 - b.y0 || 1; const k = (size - 8) / Math.max(w, h);
   const pts = p.vertices.map(([x, y]) => `${(4 + (x - b.x0) * k + (size - 8 - w * k) / 2).toFixed(1)},${(4 + (b.y1 - y) * k + (size - 8 - h * k) / 2).toFixed(1)}`).join(" ");
-  return <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}><polygon points={pts} fill={sizeColor(p.size)} fillOpacity={0.5} stroke="#25303b" strokeWidth={1} strokeLinejoin="round" /></svg>;
+  return <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}><polygon points={pts} fill={sizeInk(p.size)} fillOpacity={TINT} stroke={sizeInk(p.size)} strokeWidth={1.3} strokeLinejoin="round" /></svg>;
 }
 
 // the list is kept between visits, so going back to the landing shows it at once

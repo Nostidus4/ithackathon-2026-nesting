@@ -6,7 +6,7 @@ import { markerSvg } from "../exporters";
 import { Badge, fmt, fmtInt } from "./ui";
 import { PlanTable } from "./PlanDetail";
 import { AI_NOTE } from "./AiNote";
-import { sizeColor } from "../colors";
+import { sizeInk } from "../colors";
 import { fitSummary } from "../ux";
 
 
@@ -60,7 +60,7 @@ export function Report() {
           <table className="tbl"><thead><tr><th>Giới hạn</th><th>Giá trị</th><th>Nguồn</th></tr></thead><tbody>
             {([["max_layers", "Số lớp tối đa / bàn trải", "lớp"], ["max_sets", "Số bộ tối đa / sơ đồ", "bộ"], ["max_length", "Chiều dài bàn cắt", "mm"]] as const).map(([k, l, u]) => <tr key={k}><td>{l}</td><td className="num">{plan.suggested[k] == null ? "–" : `${fmtInt(plan.suggested[k] as number)} ${u}`}</td><td>{src(plan.suggested_source[k])}</td></tr>)}</tbody></table></section>
         <section><h2 className="mb-1 text-[14px] font-semibold" style={{ breakAfter: "avoid" }}>Hình vẽ sơ đồ</h2>
-          <div className="mb-2 flex gap-3 text-[11px] text-muted">{sizes.map((s) => <span key={s}><span className="mr-1 inline-block h-2 w-2" style={{ background: sizeColor(s) }} />Cỡ {s}</span>)}<span>Nhãn: tên chi tiết</span></div>
+          <div className="mb-2 flex gap-3 text-[11px] text-muted">{sizes.map((s) => <span key={s}><span className="mr-1 inline-block h-2 w-2" style={{ background: sizeInk(s) }} />Cỡ {s}</span>)}<span>Nhãn: tên chi tiết</span></div>
           {plan.markers.map((mk) => {
             const parts = Math.max(1, Math.ceil(mk.length_mm / STRIP)); const w = mk.length_mm / parts;
             return (
