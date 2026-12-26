@@ -11,7 +11,9 @@ use sparrow::config::BlockSpec;
 use sparrow::optimizer::{self, BlockItem, BlockLayout};
 use sparrow::util::listener::{ReportType, SolutionListener};
 use sparrow::util::terminator::Terminator;
+use sparrow::wrap::Wrap;
 use std::io::{Read, Write};
+use std::sync::Arc;
 use std::time::Duration;
 
 #[derive(Deserialize)]
@@ -28,6 +30,10 @@ struct Job {
     /// item ids whose pieces must stay exactly where the warm start puts them
     #[serde(default)]
     pinned: Vec<usize>,
+    /// minimise the period P of a block that repeats at every multiple of P in x (no left or right wall). `w` of the output is P, items may
+    /// have any x, and `strip_width` of the warm start is its period.
+    #[serde(default)]
+    periodic: bool,
 }
 
 struct Term(Option<Instant>);
@@ -37,7 +43,7 @@ impl Terminator for Term {
     fn timeout_at(&self) -> Option<Instant> { self.0 }
 }
 
-struct Out { t0: Instant, best: f32, last: Option<Instant>, pending: Option<BlockLayout> }
+struct Out { t0: Instant, best: f32, last: Option<Instant>, pending: Option<BlockLayout>, wrap: Option<Arc<Wrap>> }
 impl Out {
     fn flush(&mut self) {
         if let Some(l) = self.pending.take() {
@@ -51,10 +57,11 @@ impl Out {
     }
 }
 impl SolutionListener for Out {
+    fn report_wrap(&mut self, wrap: &Arc<Wrap>) { self.wrap = Some(wrap.clone()); }
     fn report(&mut self, r: ReportType, sol: &SPSolution) {
         if matches!(r, ReportType::ExplFeas | ReportType::CmprFeas | ReportType::Final) && sol.strip_width() < self.best {
             self.best = sol.strip_width();
-            self.pending = Some(BlockLayout::from_solution(sol));
+            self.pending = Some(BlockLayout::from_solution(sol).unwrapped(self.wrap.as_deref()));
         }
         if self.last.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) { self.flush(); }
     }
@@ -66,6 +73,7 @@ fn main() -> Result<()> {
     let job: Job = serde_json::from_str(&s)?;
     sparrow::PINNED.set(job.pinned.iter().copied().collect()).ok();
     let mut spec = BlockSpec::new(job.seed, job.workers, Duration::from_secs_f64(job.explore), Duration::from_secs_f64(job.compress));
+    spec.periodic = job.periodic;
     let cfg = spec.sparrow_config();
     let importer = Importer::new(cfg.cde_config, cfg.poly_simpl_tolerance, cfg.narrow_concavity_cutoff_ratio);
     let inst = import_instance(&importer, &job.instance)?;
@@ -77,7 +85,7 @@ fn main() -> Result<()> {
         spec.warm = Some(import_solution(&inst, &lay.to_ext())?);
         spec.presep = true;
     }
-    let mut out = Out { t0: Instant::now(), best: f32::INFINITY, last: None, pending: None };
+    let mut out = Out { t0: Instant::now(), best: f32::INFINITY, last: None, pending: None, wrap: None };
     optimizer::run_block(inst, spec, &mut Term(None), &mut out)?;
     out.flush();
     Ok(())

@@ -66,7 +66,7 @@ impl SeparatorWorker {
 
                 // Perform the search for a better position for the item
                 let (best_sample, n_evals) =
-                    search::search_placement_ext(self.prob.layout(), item, Some(pk), evaluator, self.sample_config, &mut self.rng, &clones, &self.voids);
+                    search::search_placement_ext(self.prob.layout(), item, Some(pk), evaluator, self.sample_config, &mut self.rng, &clones, &self.voids, self.ct.wrap.as_deref());
 
                 let (new_dt, _eval) = best_sample.expect("search_placement should always return a sample");
 
@@ -121,6 +121,8 @@ impl SeparatorWorker {
 
         debug_assert!(old_l > 0.0, "Item with key {:?} should be colliding, but has no loss: {}", pk, FMT().fmt2(old_l));
         debug_assert!(old_w_l > 0.0, "Item with key {:?} should be colliding, but has no weighted loss: {}", pk, FMT().fmt2(old_w_l));
+
+        let d_transf = self.ct.wrap.as_ref().map_or(d_transf, |w| w.normalised(d_transf, self.prob.layout().placed_items()[pk].item(), self.prob.layout())); // F62
 
         // First removing the item and subsequently place it in its new position
         let old_placement = self.prob.remove_item(pk);

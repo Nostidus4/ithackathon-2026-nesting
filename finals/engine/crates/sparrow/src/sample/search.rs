@@ -19,11 +19,11 @@ pub struct SampleConfig {
 
 /// Algorithm 6 and Figure 7 from https://doi.org/10.48550/arXiv.2509.13329
 pub fn search_placement(l: &Layout, item: &Item, ref_pk: Option<PItemKey>, evaluator: impl SampleEvaluator, sample_config: SampleConfig, rng: &mut impl Rng) -> (Option<(DTransformation, SampleEval)>, usize) {
-    search_placement_ext(l, item, ref_pk, evaluator, sample_config, rng, &[], &[])
+    search_placement_ext(l, item, ref_pk, evaluator, sample_config, rng, &[], &[], None)
 }
 
 /// V3-D17: `search_placement` plus extra candidate poses (pose clones) evaluated before the random sampling.
-pub fn search_placement_ext(l: &Layout, item: &Item, ref_pk: Option<PItemKey>, mut evaluator: impl SampleEvaluator, sample_config: SampleConfig, rng: &mut impl Rng, extra: &[DTransformation], voids: &[(f32, f32, f32)]) -> (Option<(DTransformation, SampleEval)>, usize) {
+pub fn search_placement_ext(l: &Layout, item: &Item, ref_pk: Option<PItemKey>, mut evaluator: impl SampleEvaluator, sample_config: SampleConfig, rng: &mut impl Rng, extra: &[DTransformation], voids: &[(f32, f32, f32)], wrap: Option<&crate::wrap::Wrap>) -> (Option<(DTransformation, SampleEval)>, usize) {
     let item_min_dim = f32::min(item.shape_cd().bbox().width(), item.shape_cd().bbox().height());
 
     let mut best_samples = BestSamples::new(sample_config.n_coord_descents, item_min_dim * UNIQUE_SAMPLE_THRESHOLD);
@@ -60,7 +60,8 @@ pub fn search_placement_ext(l: &Layout, item: &Item, ref_pk: Option<PItemKey>, m
         }
         None => None,
     };
-    let container_sampler = UniformBBoxSampler::new_with_rots(l.container().outer_cd().bbox(), item, l.container().outer_cd().bbox(), &bias_rots);
+    let sample_box = wrap.map_or_else(|| l.container().outer_cd().bbox(), |w| w.sample_box(l, item)); // F62
+    let container_sampler = UniformBBoxSampler::new_with_rots(sample_box, item, sample_box, &bias_rots);
 
     // V3-D17: evaluate cloned poses
     for &dt in extra {
