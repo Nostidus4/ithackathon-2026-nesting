@@ -1,13 +1,13 @@
 # Kết quả và chỗ còn yếu
 
-Cập nhật: 26/12/2026, 17:00. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
+Cập nhật: 26/12/2026, 17:27. Chi tiết từng thực nghiệm nằm trong issue tương ứng.
 
 ## 1. Tóm tắt
 
 - **Gộp 11 đơn theo công thức mục 7 của đề: 89,26%** (bản tốt nhất của từng đơn). Lúc 15:25 là 88,45%.
-- **Đơn cao nhất: dev3, 94,98%.** Có 5 đơn trên 90%; 54304 (89,82) và PPJ (89,42) đã sát 90.
+- **Đơn cao nhất: dev3, 95,15%.** Có 5 đơn trên 90%; 54304 (89,82) và PPJ (89,42) đã sát 90.
 - **Bấm một lần:** khoảng 88,1% trên 10 đơn nhiều cỡ (140 giây, Modal 8 nhân). Con số này chưa đổi: cách mới bên dưới là một script riêng, chưa nằm trong app.
-- **Cách đạt kỷ lục mới:** gom sơ đồ của nhiều lần chạy, đúc thêm sơ đồ nhỏ, ghép tiếp, rồi dồn 4 nhân nén từng sơ đồ được chọn. Mất khoảng 26 phút mỗi đơn 4 cỡ trên 8 nhân. Chưa so với cách cũ chạy cùng ngần ấy thời gian, nên chưa biết bao nhiêu phần tăng là nhờ chạy lâu hơn.
+- **Cách đạt kỷ lục mới:** gom sơ đồ của nhiều lần chạy, đúc thêm sơ đồ nhỏ, ghép tiếp, rồi dồn 4 nhân nén từng sơ đồ được chọn. Mất khoảng 26 phút mỗi đơn 4 cỡ trên 8 nhân (tính từ thời gian đặt cho từng bước); dev3 chỉ có 1 cỡ, đo thật 19 phút 25 giây trên Mac. Chưa so với cách cũ chạy cùng ngần ấy thời gian, nên chưa biết bao nhiêu phần tăng là nhờ chạy lâu hơn.
 
 Chạy lại và kiểm tra (trong thư mục `finals/`):
 
@@ -18,11 +18,11 @@ python experiments/record.py check         # kiểm tra lại mọi sơ đồ đ
 
 ## 2. Từng đơn
 
-Xoay tự do, không giới hạn. Sơ đồ của 10 đơn (trừ dev3) lưu ở `results/records/`, đã kiểm tra lại từ file đã lưu.
+Xoay tự do, không giới hạn. Sơ đồ của cả 11 đơn lưu ở `results/records/`, đã kiểm tra lại từ file đã lưu.
 
 | Đơn | Lúc 15:25 | Tốt nhất | Tăng |
 |---|---|---|---|
-| dev3-105-pcs | 94,98 | **94,98** | chưa chạy cách mới |
+| dev3-105-pcs | 94,98 | **95,15** | +0,17 |
 | Z80252 | 90,94 | **91,88** | +0,94 |
 | IN51 | 90,26 | **91,28** | +1,02 |
 | 282626 | 90,93 | **91,25** | +0,32 |
