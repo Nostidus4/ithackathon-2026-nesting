@@ -1,26 +1,23 @@
-"""Final shortening step for one finished marker (issue #51).  Experimental: see the issue for the measured result.
+"""Final shortening of finished markers by sequential linear programming (issue #51).
 
-    polish(o, items, placed, seconds, mode="slp", ...) -> (length, placed)   # never longer than the input
+The engine moves one piece at a time on slightly simplified outlines; here every piece of a marker moves at once on the exact
+outlines. Non-overlap is linearised around the current layout (each vertex against the nearest boundary point of its neighbours)
+inside a trust region, and a step is taken only after an exact check. Pieces are translated, never turned, so all three
+direction modes stay valid, and a marker never gets longer.
 
-`items`/`placed` are in the engine frame (core.build_items, MarkerRun.best): placed = [(item, deg, tx, ty)].
-Modes:
-  slp    sequential linear programming: every piece moves at once, non-overlap is linearised with the nearest
-         boundary point of each neighbour (vertex to polygon distances), trust region, exact check and backtracking.
-  lns    targeted ruin and recreate: free the pieces near the right edge and near the emptiest bands, pin the rest
-         (engine `pinned`, one engine item per piece) and re-solve at a smaller length.
-  swap   same id / different size exchange and 0/180 flips of single pieces followed by a short compression.
-The hook for planner.py would be one call on the final columns before the integer programme; none is installed.
+`items` / `placed` are in the engine frame (core.build_items, MarkerRun.best): placed = [(item, deg, tx, ty)].
 """
 from __future__ import annotations
-import math, time
+import time
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import shapely
 from shapely.geometry import Polygon
 from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
-from .core import max_overlap, rot, to_placements
+from .core import rot
 
-SAFE = 0.002          # accepted overlap depth (mm) by _check (area proxy and vertex depth); the exam allows 0.01
+SAFE = 0.004          # accepted overlap depth (mm); planner.accept allows 0.006, the exam 0.01
 
 
 def _polys(items, placed):
@@ -32,7 +29,7 @@ def _polys(items, placed):
 
 
 def _check(polys, W):
-    """(max overlap depth proxy, outside) for polygons; same proxy as planner.accept."""
+    """(max overlap depth, outside) in mm; same measure as core.max_overlap."""
     from shapely import STRtree
     t = STRtree(polys); worst = 0.0
     a, b = t.query(polys, predicate="intersects")
@@ -41,9 +38,8 @@ def _check(polys, W):
             x = polys[i].intersection(polys[j])
             if x.area > 0:
                 worst = max(worst, 2 * x.area / max(x.length, 1e-9))
-                for u, v in ((polys[i], polys[j]), (polys[j], polys[i])):    # tips: depth of the vertices of the overlap inside both pieces
-                    pts = shapely.get_coordinates(x); pp = shapely.points(pts)
-                    worst = max(worst, float(np.max(np.minimum(shapely.distance(pp, u.exterior), shapely.distance(pp, v.exterior)))))
+                pts = shapely.points(shapely.get_coordinates(x))         # sharp tips: depth of the overlap's corners inside either piece
+                worst = max(worst, float(np.max(np.maximum(shapely.distance(pts, polys[i].exterior), shapely.distance(pts, polys[j].exterior)))))
     out = max(max(max(-p.bounds[1], p.bounds[3] - W) for p in polys), 0.0)
     return worst, out
 
@@ -107,7 +103,7 @@ def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None, min_gain=5e-
             for lam in (1.0, .5, .25, .1):
                 np_ = [shapely.affinity.translate(p, lam * dl[2 * k], lam * dl[2 * k + 1]) for k, p in enumerate(polys)]
                 L = _length(np_)
-                if L < best_len - 1e-4 and all(_check(np_, W)[0] <= tol for _ in (0,)) and _check(np_, W)[1] <= tol:
+                if L < best_len - 1e-4 and max(_check(np_, W)) <= tol:
                     polys = np_
                     for k in range(N): P[k][2] += lam * dl[2 * k]; P[k][3] += lam * dl[2 * k + 1]
                     best_len = L; ok = True; break
@@ -120,51 +116,13 @@ def slp(items, placed, W, seconds=20.0, tr=3.0, tol=SAFE, log=None, min_gain=5e-
     return [tuple(p) for p in P], best_len, hist
 
 
-# ---------------------------------------------------------------- (b) ruin and recreate
-def lns(o, items, placed, seconds, seed=0, shrink=0.004, band=0.08, nwin=2, win=0.12, workers=1):
-    """Free the pieces at the right edge (maxx > (1-band)L) and those whose centroid lies in the `nwin` emptiest windows of
-    width win*L, pin everything else (one engine item per piece) and let the engine re-solve at (1-shrink)L.
-    Returns (items2, placed2, L2): a layout over a per-piece item list (same polygons, set ids kept); L2 <= input length or None."""
-    import random
-    from .core import MarkerRun, Item
-    rnd = random.Random(seed); polys = _polys(items, placed); L = _length(polys); x0 = min(p.bounds[0] for p in polys)
-    cx = np.array([p.centroid.x - x0 for p in polys]); ar = np.array([p.area for p in polys]); mx = np.array([p.bounds[2] - x0 for p in polys])
-    w = win * L * rnd.uniform(.7, 1.3); nb = max(1, int(L // w)); b = np.minimum((cx // w).astype(int), nb - 1)
-    fill = np.array([ar[b == k].sum() for k in range(nb)]) / (w * o.W)
-    order = [k for k in np.argsort(fill + np.array([rnd.random() * .02 for _ in range(nb)])) ][:nwin]
-    free = (mx > (1 - band) * L) | np.isin(b, order)
-    items2, warm, cnt, pinned = [], [], {}, []
-    for k, (i, deg, tx, ty) in enumerate(placed):
-        it = items[int(i)]; j = cnt.get(int(i), 0); cnt[int(i)] = j + 1; deg = int(round(deg)) % 360
-        angles = [0.0, 180.0] if free[k] and len(it.angles) > 1 else [float(deg)]
-        items2.append(Item(it.size, it.piece, angles, [it.slots[j]]))
-        warm.append((k, float(deg), tx - x0 + .01, ty))
-        if not free[k]: pinned.append(k)
-    Lt = L * (1 - shrink)
-    run = MarkerRun(o, items2, seconds, seed=seed + 1, workers=workers, explore_frac=.3, warm={"strip_width": Lt + .05, "items": warm}, pinned=pinned)
-    r = run.run()
-    return items2, (r[1] if r else None), (r[0] if r else None), int(free.sum()), len(free)
-
-
-# ---------------------------------------------------------------- order level
-def _slp_job(a):
-    items, placed, W, secs = a
-    P, L, _ = slp(items, placed, W, seconds=secs)
-    return P
-
-
-def polish_plan(pl, seconds=12.0, workers=None):
-    """SLP on every marker of the final integer plan, in parallel, then the integer programme again. `pl` is a finished Planner.
-    Returns (fabric_before, fabric_after, plan) in mm of length. Columns only change when planner.accept() takes the shorter layout
-    (exact f64 length, overlap below SAFE_OVERLAP, inside the cloth); translations only, so one_way / per_set are unaffected.
-
-    Hook in Planner.run (not installed): reserve `seconds` of the budget, i.e. `self.budget -= seconds` before starting the
-    worker threads, and after `for t in th: t.join()` call `polish.polish_plan(self, seconds)` before `us = self.usable()`."""
-    from concurrent.futures import ThreadPoolExecutor
-    us = pl.usable(); y = pl.ilp(us); before = sum(us[n].L * v for n, v in y.items())
-    if not y: return before, before, y
-    t0 = time.time(); jobs = {n: (pl.items(n, us[n].flips), us[n].placed, pl.o.W, max(1.0, seconds - 1)) for n in y}
-    with ThreadPoolExecutor(workers or len(jobs)) as ex: out = dict(zip(jobs, ex.map(_slp_job, jobs.values())))
-    for n, P in out.items(): pl.accept(n, us[n].flips, P)
-    us = pl.usable(); y2 = pl.ilp(us); after = sum(us[n].L * v for n, v in y2.items())
-    return before, after, y2
+def polish_columns(planner, mixes, seconds):
+    """slp() on the given markers of a finished Planner, in parallel. planner.accept() takes a layout only if it is shorter and valid.
+    Returns how many markers got shorter."""
+    usable = planner.usable(); mixes = [n for n in mixes if n in usable]
+    if not mixes or seconds < .5: return 0
+    def one(n):
+        c = usable[n]
+        try: return planner.accept(n, c.flips, slp(planner.items(n, c.flips), c.placed, planner.o.W, seconds)[0])
+        except Exception as e: planner.last_err = f"polish {e!r}"; return False          # the engine's layout stays
+    with ThreadPoolExecutor(min(len(mixes), planner.procs)) as pool: return sum(pool.map(one, mixes))

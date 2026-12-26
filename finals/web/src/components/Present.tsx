@@ -35,7 +35,7 @@ export default function Present({ plan }: {plan: Plan}) {
   const [focus, highlight] = useState("");
   const [labels, showLabels] = useState(true);
   const [patterns, showPatterns] = useState(false);
-  const origin = useRef<DOMRect | null>(null);
+  const origin = useRef<DOMRect | null>(null); const opener = useRef<HTMLElement | null>(null);
   const closeStage = () => { const d = dialog.current; if (!d) return; animateStage(d, origin.current, true, () => d.close()); };
   const [dir, setDir] = useState<"l" | "r" | "">("");
   const list = useRef<HTMLDivElement>(null);
@@ -57,8 +57,8 @@ export default function Present({ plan }: {plan: Plan}) {
     <button className="vbtn" aria-pressed={patterns} title="Hoa văn theo cỡ" aria-label="Hoa văn theo cỡ" onClick={() => showPatterns(!patterns)}><Blend size={18}/></button>
   </>;
   return <>
-    <button className="btn btn-primary" onClick={(e) => { origin.current = e.currentTarget.getBoundingClientRect(); show(true); const d = dialog.current; d?.showModal(); animateStage(d, origin.current, false); }}><Presentation size={17}/>Trình chiếu</button>
-    <dialog className="stage" ref={dialog} onClose={() => { show(false); highlight(""); setDir(""); }} onCancel={(e) => { e.preventDefault(); closeStage(); }} onKeyDown={onKeys} aria-label="Trình chiếu kế hoạch cắt">
+    <button className="btn btn-primary" onClick={(e) => { opener.current = e.currentTarget; origin.current = e.currentTarget.getBoundingClientRect(); show(true); const d = dialog.current; d?.showModal(); animateStage(d, origin.current, false); }}><Presentation size={17}/>Trình chiếu</button>
+    <dialog className="stage" ref={dialog} onClose={() => { show(false); highlight(""); setDir(""); opener.current?.focus(); }} onCancel={(e) => { e.preventDefault(); closeStage(); }} onKeyDown={onKeys} aria-label="Trình chiếu kế hoạch cắt">
       {open && <>
         <div className="stage-heading">
           <img src="/images/nep.svg" width="80" alt="Nếp"/><h2>Đơn {inputName}</h2>
