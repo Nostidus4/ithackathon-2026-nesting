@@ -14,3 +14,16 @@ def test_cache_headers(tmp_path):
     dist = tmp_path / "dist"; (dist / "assets").mkdir(parents=True); (dist / "index.html").write_text("<p>x"); (dist / "assets/a-123.js").write_text("1")
     app = FastAPI(); app.mount("/", WebFiles(directory=dist, html=True)); c = TestClient(app)
     assert c.get("/").headers["cache-control"] == "no-cache" and "immutable" in c.get("/assets/a-123.js").headers["cache-control"]
+
+
+def test_body_limit_hands_over_to_the_real_receive():
+    """After the replayed body the app must wait for the client's own messages, or a disconnect listener blocks the event loop."""
+    import asyncio
+    from server.http_utils import BodyLimitMiddleware
+    incoming = iter([{"type": "http.request", "body": b"", "more_body": False}, {"type": "http.disconnect"}]); seen = []
+
+    async def receive(): return next(incoming)
+    async def app(scope, rcv, send):
+        for _ in range(2): seen.append((await rcv())["type"])
+    asyncio.run(BodyLimitMiddleware(app, 100)({"type": "http", "headers": []}, receive, None))
+    assert seen == ["http.request", "http.disconnect"]

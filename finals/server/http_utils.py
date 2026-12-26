@@ -41,7 +41,8 @@ class BodyLimitMiddleware:
         replay = iter(messages)
 
         async def replayed():
-            return next(replay, {"type": "http.request", "body": b"", "more_body": False})
+            # afterwards wait for the real disconnect: answering at once would spin forever in code that listens for it
+            return next(replay, None) or await receive()
         await self.app(scope, replayed, send)
 
     async def _too_large(self, scope, receive, send):
