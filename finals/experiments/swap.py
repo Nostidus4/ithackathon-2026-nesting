@@ -113,6 +113,9 @@ def run(out, minutes, seed, names=None, turn_s=75.):
             if r: p.accept(m, (), r[1])
         us = p.usable(); y1 = duals(p, us); print("   nearest", [(m, round(100 * (float(y1 @ m) / us[m].L - 1), 2), j["more"].get(m, 0)) for _, m in C[:2]], flush=True)
         y = p.ilp(p.usable()); F = sum(v * p.cols[n].L for n, v in y.items()); better = F < j["F"] - 1e-3
+        with open(out, "a") as f:                                  # good markers that are not in the plan yet: some are worth something only together with one that is found later
+            for g, m in new:
+                if g > -.015 and m not in y: f.write(json.dumps(dict(dataset=j["name"], mode="free", n=m, flips=(), L=p.cols[m].L, seed=seed, turn=k, near=round(g, 4), placed=p.cols[m].placed)) + "\n")
         print(time.strftime("%H:%M"), j["name"], "density of new mixes", [round(float(100 * A(m) / (p.cols[m].L * o.W)), 2) for _, m in sorted(new, reverse=True)[:4]], "nearest swap / clone %", *[round(100 * max([g for g, m in new if kind[m] == q] or [-1]), 2) for q in ("swap", "clone")], "in plan", [(m, kind[m]) for m in p.ilp(p.usable()) if m in kind], f"| plan {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (j['F0'] * o.W):.2f} -> {100 * sum(o.kit_area[s] * o.order[s] for s in o.sizes) / (min(F, j['F']) * o.W):.3f}", "*" if better else "", flush=True)
         if better:
             j["F"] = F
