@@ -93,7 +93,9 @@ class Planner:
         self.kf = min(ms, k_cap or CFG["kf"]); self.km = min(ms, CFG["km"])
         Lm = self.lim["max_length"] or math.inf
         self.cand = [n for k in range(1, self.kf + 1) for n in itertools.product(range(k + 1), repeat=len(self.S))
-                     if sum(n) == k and all(v <= q for v, q in zip(n, self.q)) and self.A @ n / (o.W * 0.97) <= Lm]
+                     if sum(n) == k and all(v <= q for v, q in zip(n, self.q)) and self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
+        self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
+        self.forced = {}; self.cand_set = set(self.cand)
 
     # ---- helpers
     def elapsed(self): return time.time() - self.t0
@@ -148,15 +150,22 @@ class Planner:
         if todo and (len(self.cols) + len(busy) < len(self.S) or f < .15):
             n = todo[0]; return "fresh", n, self.rand_flips(n), None, self.job_time(n) * (.6 if sum(n) > 1 else .5)
         us = self.usable(); ns, L, kind = [], [], []
+        need = [e for e in self.singles if e in self.cand_set and e not in us and e not in busy and self.forced.get(e, 0) < 8]
+        if need and f > .1 and f < .92:                    # a size without any usable single-set marker may be impossible to cut exactly: make sure it exists
+            e = min(need, key=lambda e: self.forced.get(e, 0)); self.forced[e] = self.forced.get(e, 0) + 1; c = self.cols.get(e)
+            if c and c.placed: return "cont", e, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(e) * 1.5
+            return "fresh", e, self.rand_flips(e), None, self.job_time(e)
         for n, c in us.items(): ns.append(n); L.append(c.L); kind.append(("have", None))
         if f < CFG["merge_end"]:
-            spp = self.job_time((1,) + (0,) * (len(self.S) - 1)) / self.pc[0]
+            spp = self.job_time((1,) + (0,) * (len(self.S) - 1)) / self.pc[0]; Lm_ = self.lim["max_length"]
             if f < CFG["fresh_end"] or not us:                                   # new or repeated mixes, drawn from the model
                 u = np.clip(self.model.sample(self.cand, spp, self.rng, CFG["noise"]), .3, .97)
                 for n, v in zip(self.cand, u):
                     c = self.cols.get(n)
                     pen = CFG["rep"] * (c.runs if c else 0) + .02 * busy.count(n)
-                    ns.append(n); L.append(self.A @ n / (self.o.W * (v - pen))); kind.append(("fresh", None))
+                    Lp = self.A @ n / (self.o.W * (v - pen))
+                    if Lm_ is not None and Lp > Lm_ * 1.01: continue                  # a mix the table cannot take (1 % slack: the model is uncertain)
+                    ns.append(n); L.append(Lp); kind.append(("fresh", None))
             top = sorted(us, key=lambda n: -self.util(n, us[n].L) - .002 * (sum(n) > 1))[:14]
             act = self.lp(list(us), [c.L for c in us.values()])[1] if us else {}
             pool = list(dict.fromkeys([list(us)[i] for i in act] + top))
@@ -172,6 +181,11 @@ class Planner:
             if f > CFG["cont_from"]:
                 g = max(0.0, self.rng.normal(.003, .003) * 60 / (60 + c.seconds)) - .01 * busy.count(n)
                 ns.append(n); L.append(c.L * (1 - g)); kind.append(("cont", None))
+        Lm_ = self.lim["max_length"]
+        if Lm_ and f > .2:                                  # markers a little too long for the table: compressing them is worth a try
+            for n, c in self.cols.items():
+                if c.placed and Lm_ < c.L <= Lm_ * 1.04 and self.rng.random() < math.exp(-(c.L / Lm_ - 1) / .012):
+                    ns.append(n); L.append(Lm_ * (.998 + .004 * c.runs)); kind.append(("cont", None))
         _, sol = (self.ip if f > .4 else self.lp)(ns, L)
         picks = [(i, y * L[i]) for i, y in sol.items() if kind[i][0] != "have"]
         if not picks:
@@ -183,7 +197,7 @@ class Planner:
         if kd == "merge":
             self.merged[ab] = self.merged.get(ab, 0) + 1
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
-        c = us[n]; return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
+        c = us.get(n) or self.cols[n]; return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
 
     def shifted(self, c, dx=0.01):
         """placed list translated so that the layout starts at x = dx."""
@@ -250,18 +264,29 @@ class Planner:
         for t in th: t.start()
         for t in th: t.join()
         us = self.usable(); miss = [s for i, s in enumerate(self.S) if not any(n[i] for n in us)]
-        if miss or not math.isfinite(self.lp(list(us), [c.L for c in us.values()])[0]):
-            raise Infeasible("Không tìm được sơ đồ hợp lệ cho cỡ " + ", ".join(miss or self.S) + " với giới hạn đã nhập (chiều dài bàn cắt hoặc số bộ).")
+        if miss or not math.isfinite(self.lp(list(us), [c.L for c in us.values()])[0]) or self.ilp(us, limit=8.0) is None:
+            raise Infeasible(self.why_infeasible(miss))
         return self
+
+    def why_infeasible(self, miss):
+        """Vietnamese explanation: which size could not be placed under the limits, and how long the best layout found is."""
+        Lm, ms = self.lim["max_length"], self.lim["max_sets"]; parts = []
+        for s in miss or self.S:
+            i = self.S.index(s); ls = [c.L for n, c in self.cols.items() if c.placed and n[i]]
+            if Lm and ls: parts.append(f"cỡ {s}: sơ đồ ngắn nhất giác được dài {min(ls):.0f} mm, vượt chiều dài bàn cắt {Lm:.0f} mm")
+            elif Lm: parts.append(f"cỡ {s}: không giác được sơ đồ nào ngắn hơn bàn cắt {Lm:.0f} mm (một bộ cần tối thiểu {self.A[i] / self.o.W:.0f} mm)")
+            else: parts.append(f"cỡ {s}")
+        tail = " Hãy tăng chiều dài bàn cắt" + (", số bộ tối đa" if ms else "") + " hoặc tăng thời gian tính." if Lm else " Hãy nới giới hạn đã nhập hoặc tăng thời gian tính."
+        return "Không tìm được sơ đồ hợp lệ với giới hạn đã nhập (" + "; ".join(parts) + ")." + tail
 
     def precheck(self):
         Lm = self.lim["max_length"]
         for i, s in enumerate(self.S):
             for p in self.o.by_size[s]:
                 h = max(y for _, y in p["vertices"]) - min(y for _, y in p["vertices"]); w = max(x for x, _ in p["vertices"]) - min(x for x, _ in p["vertices"])
-                if h > self.o.W + .01: raise Infeasible(f"Chi tiết {p['id']} cỡ {s} cao {h:.0f} mm, lớn hơn khổ vải.")
-                if Lm and w > Lm: raise Infeasible(f"Chi tiết {p['id']} cỡ {s} dài {w:.0f} mm, lớn hơn chiều dài bàn cắt.")
-            if Lm and self.A[i] / self.o.W > Lm: raise Infeasible(f"Một bộ cỡ {s} đã lớn hơn chiều dài bàn cắt {Lm:.0f} mm.")
+                if h > self.o.W + .01: raise Infeasible(f"Chi tiết {p['id']} cỡ {s} cao {h:.0f} mm, lớn hơn khổ vải {self.o.W:.0f} mm (chỉ được xoay 0° hoặc 180°).")
+                if Lm and w > Lm: raise Infeasible(f"Chi tiết {p['id']} cỡ {s} dài {w:.0f} mm, lớn hơn chiều dài bàn cắt {Lm:.0f} mm.")
+            if Lm and self.A[i] / self.o.W > Lm: raise Infeasible(f"Bàn cắt {Lm:.0f} mm quá ngắn: một bộ cỡ {s} cần tối thiểu {self.A[i] / self.o.W:.0f} mm (diện tích bộ chia khổ vải), thực tế thường dài hơn.")
 
     def stop(self):
         self.stop_flag = True
@@ -270,13 +295,29 @@ class Planner:
 
     # ---- final integer programme
     def ilp(self, us, obj="fabric", forbid=(), limit=3.0):
-        """obj: fabric | markers (fewest different markers) | spreads (fewest spreads). forbid: supports already used."""
+        """obj: fabric | markers (fewest different markers) | spreads (fewest spreads). forbid: supports already used.
+        The fabric plan never comes back empty while the order is reachable: a time-out without a solution is retried with more time,
+        then replaced by one marker per size when single-set markers exist."""
+        y = self._ilp(us, obj, forbid, limit)
+        if y is None and obj == "fabric" and not forbid and us:
+            y = self._ilp(us, obj, forbid, max(limit * 4, 12.0)) or self.single_plan(us)
+        return y
+
+    def single_plan(self, us):
+        y = {}
+        for i, q in enumerate(self.q):
+            e = tuple(int(i == j) for j in range(len(self.S)))
+            if e not in us: return None
+            y[e] = int(round(q))
+        return y
+
+    def _ilp(self, us, obj, forbid, limit):
         ns = list(us); L = np.array([us[n].L for n in ns]); m = len(ns); N = np.array(ns, float).T
         cap = self.lim["max_layers"] or DEFAULT_LAYERS
         ub = np.array([min(q // v for v, q in zip(n, self.q) if v) for n in ns])
         if obj == "fabric" and not forbid:
             r = milp(L, constraints=LinearConstraint(N, self.q, self.q), integrality=np.ones(m), bounds=Bounds(0, ub), options={"time_limit": limit, "mip_rel_gap": 1e-6})
-            return self.pick(r, ns, m)
+            self.ilp_status = r.status; return self.pick(r, ns, m)
         scale = float(L @ (self.q.sum() / m / np.maximum(1, np.array(ns).sum(1)))) or 1.0
         w = {"fabric": (0, 0), "markers": (1, 0), "spreads": (0, 1)}[obj]            # weights on binaries z, spreads t
         big = .02 * self.total_area / self.o.W                                        # one marker/spread is worth 2 % of the fabric
