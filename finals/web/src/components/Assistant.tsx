@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, HelpCircle, Sparkles, Wand2, X } from "lucide-react";
+import { Check, ChevronRight, SendHorizontal, Sparkles, X } from "lucide-react";
 import clsx from "clsx";
 import { useApp } from "../store";
 import type { Mode, Settings } from "../types";
-import { Badge, Button, Disclosure, Seg, Switch } from "./ui";
+import { Badge, Disclosure, Seg, Switch } from "./ui";
 
 /** Vietnamese assistant. Tab 1 turns a sentence into a proposal (old -> new) applied only after confirmation; tab 2 answers questions about the finished plan.
  *  Works without a key (basic mode). Answers from the model are labelled; the user can switch the AI off, then nothing leaves the server. */
@@ -12,8 +12,8 @@ interface SettingsReply { source: "ai" | "basic"; ai_note: string | null; questi
 interface AskReply { source: "ai" | "basic"; text: string; ai_note: string | null }
 interface Status { ai_available: boolean; provider: string | null; model: string | null; max_text: number; max_question: number }
 
-const SET_EXAMPLES = ["Bàn cắt 8 mét, tối đa 80 lớp, mỗi sơ đồ không quá 6 bộ, cho xoay tự do, chạy 1 phút", "Bàn cắt 9 m, mỗi bộ 1 chiều, để máy tự đề xuất số lớp", "Đơn hàng S 100, M 200, L 150, XL 50, chạy 3 phút"];
-const ASK_EXAMPLES = ["Vì sao chọn phương án này?", "Phương án 2 khác gì?", "Sơ đồ nào phí vải nhất?"];
+const SET_CHIPS = [{ label: "Bàn 8 m, 80 lớp", text: "Bàn cắt 8 mét, tối đa 80 lớp, mỗi sơ đồ không quá 6 bộ, cho xoay tự do, chạy 1 phút" }, { label: "Mỗi bộ 1 chiều", text: "Bàn cắt 9 m, mỗi bộ 1 chiều, để máy tự đề xuất số lớp" }, { label: "Chạy 3 phút", text: "Chạy 3 phút" }];
+const ASK_CHIPS = [{ label: "Vì sao chọn?", text: "Vì sao chọn phương án này?" }, { label: "Phương án 2 khác gì?", text: "Phương án 2 khác gì?" }, { label: "Sơ đồ phí vải nhất?", text: "Sơ đồ nào phí vải nhất?" }];
 const LS_AI = "assistant.useAi", LS_OPEN = "assistant.open";
 
 async function post<T>(url: string, body: unknown): Promise<T> {
@@ -78,73 +78,74 @@ export function Assistant() {
   const noInput = !input && !!rep?.changes.some((c) => c.key === "order");
   const toggleAi = (v: boolean) => { setUseAi(v); writeBool(LS_AI, v); };
 
-  const modeBadge = aiOn ? <Badge kind="info"><Sparkles size={11} />AI: Google Gemini</Badge> : <Badge kind="neutral">Chế độ cơ bản</Badge>;
-  const sw = status?.ai_available ? (
-    <span title="Tắt thì không gửi gì ra ngoài máy chủ của phần mềm"><Switch checked={useAi} onChange={toggleAi} label="Dùng AI" /></span>) : null;
+  const badge = status ? (aiOn ? <Badge kind="info"><Sparkles size={11} />Gemini</Badge> : <Badge kind="neutral">{status.ai_available ? "AI tắt" : "Cơ bản"}</Badge>) : null;
+  const short = aiOn ? "Gửi câu hỏi và số liệu tới Google Gemini" : status?.ai_available ? "Đã tắt AI, không gửi gì ra ngoài" : "Chạy trên máy chủ này, không gửi ra ngoài";
+  const full = aiOn ? "Khi bật AI, câu bạn gõ và số liệu kế hoạch (hiệu suất, số mét vải, số sơ đồ, số lớp; không có hình dạng rập, không có tên file) được gửi tới Google Gemini. Câu trả lời do AI tạo, có thể sai; mọi con số được máy đối chiếu lại, không khớp thì dùng câu trả lời mẫu. Tắt công tắc nếu không muốn gửi." : status?.ai_available ? "Đã tắt AI: không có gì được gửi ra ngoài, trợ lý dùng bộ đọc câu cơ bản chạy ngay trên máy chủ." : "Chế độ cơ bản: trợ lý đọc câu bằng quy tắc có sẵn trên máy chủ, không gửi dữ liệu ra ngoài. Khi có khóa AI, phần hiểu câu tự do và diễn đạt sẽ dùng Google Gemini.";
+  const sendBox = (value: string, set: (v: string) => void, go: () => void, o: { rows: number; ph: string; label: string; max: number; testid: string; disabled?: boolean; goId: string }) => (
+    <div className="ai-box">
+      {o.rows > 1
+        ? <textarea ref={taRef} className="field resize-none" rows={o.rows} maxLength={o.max} value={value} placeholder={o.ph} aria-label={o.label} data-testid={o.testid} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } }} />
+        : <input className="field" maxLength={o.max} value={value} placeholder={o.ph} disabled={o.disabled} aria-label={o.label} data-testid={o.testid} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(); }} />}
+      <button type="button" className="ai-send" onClick={go} disabled={busy || o.disabled || !value.trim()} aria-label={busy ? "Đang xử lý" : "Gửi"} title="Gửi (Enter)" data-testid={o.goId}>
+        {busy ? <span className="think-dots" aria-hidden><i /><i /><i /></span> : <SendHorizontal size={15} />}
+      </button>
+    </div>);
   return (
-    <section className="border-b border-line px-4 py-3" aria-label="Trợ lý" data-testid="assistant">
-      <Disclosure open={open} onToggle={(o) => { setOpen(o); writeBool(LS_OPEN, o); }} testid="assistant-toggle"
-        title={<span className="flex items-center gap-2"><span className="h-sec">Trợ lý</span>{status && modeBadge}</span>}>
-        <div className="space-y-2 pb-1 pt-2">
-          {sw}
-          <Seg size="sm" value={tab} onChange={(v) => { setTab(v); setErr(null); }} options={[{ v: "set", label: "Điền thông số" }, { v: "ask", label: "Hỏi về kết quả" }]} />
-          {tab === "set" ? (
-            <div className="space-y-2">
-              <textarea ref={taRef} className="field resize-none" rows={2} maxLength={status?.max_text ?? 400} value={text} placeholder="Ví dụ: Bàn cắt 8 mét, tối đa 80 lớp, cho xoay tự do, chạy 1 phút"
-                onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submitSettings(); } }} aria-label="Mô tả thông số bằng lời" data-testid="assistant-text" />
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button variant="primary" size="sm" disabled={!text.trim()} loading={busy} onClick={() => void submitSettings()} icon={<Wand2 size={13} />} data-testid="assistant-go">{busy ? "Đang hiểu..." : "Đề xuất thông số"}</Button>
-                <span className="text-[11.5px] text-muted">Enter để gửi</span>
-              </div>
-              {busy && <Thinking label="Đang đọc câu của bạn" />}
-              <Examples items={SET_EXAMPLES} onPick={(s) => { setText(s); void submitSettings(s); }} />
-              {rep && <div className="nep-rise"><Proposal rep={rep} noInput={noInput} onApply={apply} onCancel={() => setRep(null)} /></div>}
-              {applied && <div className="nep-rise flex items-start gap-1.5 rounded border border-good/40 bg-good-soft px-2 py-1.5 text-[12.5px]" role="status" data-testid="assistant-applied"><Check size={14} className="mt-0.5 shrink-0 text-good" />{applied}</div>}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="flex gap-1.5">
-                <input className="field" maxLength={status?.max_question ?? 300} value={q} placeholder={canAsk ? "Hỏi về phương án đang xem" : "Chạy tính kế hoạch trước để hỏi"} disabled={!canAsk}
-                  onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void submitAsk(); }} aria-label="Câu hỏi về kết quả" data-testid="assistant-q" />
-                <Button variant="primary" size="sm" disabled={!canAsk || !q.trim()} loading={busy} onClick={() => void submitAsk()} data-testid="assistant-ask">Hỏi</Button>
-              </div>
-              {!canAsk && <div className="text-[12px] text-muted">Hỏi được sau khi có kế hoạch. Bấm "Tính kế hoạch" trước.</div>}
-              {canAsk && <Examples items={ASK_EXAMPLES} onPick={(s) => { setQ(s); void submitAsk(s); }} />}
-              {busy && <Thinking label="Đang đối chiếu số liệu" />}
-              {ans && (
-                <div className="nep-rise rounded border border-line bg-surface2 px-2.5 py-2 text-[13px] leading-snug" data-testid="assistant-answer">
-                  <div className="mb-1 flex items-center gap-1.5">
-                    {ans.source === "ai" ? <Badge kind="info"><Sparkles size={11} />Do AI tạo</Badge> : <Badge kind="neutral">Trả lời mẫu từ số liệu thật</Badge>}
-                    {ans.source === "ai" && <span className="text-[11.5px] text-muted">Số liệu đã được máy đối chiếu với kết quả</span>}
-                  </div>
-                  {ans.text}
-                  {ans.ai_note && <div className="mt-1 text-[11.5px] text-muted">{ans.ai_note}</div>}
-                  {edited.size > 0 && <div className="mt-1 text-[11.5px] text-muted">Số liệu là của phương án gốc do thuật toán tạo, chưa tính phần bạn chỉnh tay.</div>}
-                </div>)}
-            </div>
-          )}
-          {err && <div className="rounded border border-bad/50 bg-bad-soft px-2 py-1.5 text-[12.5px] text-bad" role="alert" data-testid="assistant-error">{err}</div>}
-          <p className="text-[11.5px] leading-snug text-muted" data-testid="assistant-privacy">
-            {aiOn ? "Khi bật AI, câu bạn gõ và số liệu kế hoạch (hiệu suất, số mét vải, số sơ đồ, số lớp; không có hình dạng rập, không có tên file) được gửi tới Google Gemini. Câu trả lời do AI tạo, có thể sai; mọi con số được máy đối chiếu lại, không khớp thì dùng câu trả lời mẫu. Tắt công tắc nếu không muốn gửi."
-              : status?.ai_available ? "Đã tắt AI: không có gì được gửi ra ngoài, trợ lý dùng bộ đọc câu cơ bản chạy ngay trên máy chủ."
-              : "Chế độ cơ bản: trợ lý đọc câu bằng quy tắc có sẵn trên máy chủ, không gửi dữ liệu ra ngoài. Khi có khóa AI, phần hiểu câu tự do và diễn đạt sẽ dùng Google Gemini."}
-          </p>
+    <section className="assistant border-b border-line px-4 py-2.5" aria-label="Trợ lý" data-testid="assistant">
+      <div className="disc" data-open={open}>
+        <div className="ai-head">
+          <button type="button" className="ai-toggle" aria-expanded={open} onClick={() => { setOpen(!open); writeBool(LS_OPEN, !open); }} data-testid="assistant-toggle">
+            <ChevronRight size={15} className="disc-chev text-muted" aria-hidden /><span className="h-sec">Trợ lý</span>{badge}
+          </button>
+          {status?.ai_available && <Switch checked={useAi} onChange={toggleAi} label={<span className="text-[12px] text-muted"><span aria-hidden>AI</span><span className="sr-only">Dùng AI để hiểu câu</span></span>} />}
         </div>
-      </Disclosure>
+        <div className="disc-body" role="region" aria-hidden={!open} {...(!open ? { inert: "" as unknown as boolean } : {})}><div className="disc-inner">
+          <div className="space-y-2 pb-0.5 pt-2">
+            <div className="assistant-seg"><Seg size="sm" value={tab} onChange={(v) => { setTab(v); setErr(null); }} label="Việc trợ lý làm" options={[{ v: "set", label: "Điền thông số" }, { v: "ask", label: "Hỏi về kết quả" }]} /></div>
+            {tab === "set" ? (
+              <div className="space-y-2">
+                {sendBox(text, setText, () => void submitSettings(), { rows: 2, ph: "Mô tả bằng lời, ví dụ: bàn cắt 8 mét, 80 lớp", label: "Mô tả thông số bằng lời", max: status?.max_text ?? 400, testid: "assistant-text", goId: "assistant-go" })}
+                {!text.trim() && !busy && <Chips items={SET_CHIPS} onPick={(s) => { setText(s); void submitSettings(s); }} />}
+                {busy && <Thinking label="Đang đọc câu của bạn" />}
+                {rep && <div className="nep-rise"><Proposal rep={rep} noInput={noInput} onApply={apply} onCancel={() => setRep(null)} /></div>}
+                {applied && <div className="nep-rise flex items-start gap-1.5 rounded border border-good/40 bg-good-soft px-2 py-1.5 text-[12.5px]" role="status" data-testid="assistant-applied"><Check size={14} className="mt-0.5 shrink-0 text-good" />{applied}</div>}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {sendBox(q, setQ, () => void submitAsk(), { rows: 1, ph: canAsk ? "Hỏi về phương án đang xem" : "Tính kế hoạch trước, rồi hỏi ở đây", label: "Câu hỏi về kết quả", max: status?.max_question ?? 300, testid: "assistant-q", disabled: !canAsk, goId: "assistant-ask" })}
+                {canAsk && !q.trim() && !busy && <Chips items={ASK_CHIPS} onPick={(s) => { setQ(s); void submitAsk(s); }} />}
+                {busy && <Thinking label="Đang đối chiếu số liệu" />}
+                {ans && (
+                  <div className="nep-rise rounded border border-line bg-surface2 px-2.5 py-2 text-[13px] leading-snug" data-testid="assistant-answer">
+                    <div className="mb-1 flex items-center gap-1.5">
+                      {ans.source === "ai" ? <Badge kind="info"><Sparkles size={11} />Do AI tạo</Badge> : <Badge kind="neutral">Trả lời mẫu từ số liệu thật</Badge>}
+                      {ans.source === "ai" && <span className="text-[11.5px] text-muted">Số liệu đã được máy đối chiếu</span>}
+                    </div>
+                    {ans.text}
+                    {ans.ai_note && <div className="mt-1 text-[11.5px] text-muted">{ans.ai_note}</div>}
+                    {edited.size > 0 && <div className="mt-1 text-[11.5px] text-muted">Số liệu là của phương án gốc do thuật toán tạo, chưa tính phần bạn chỉnh tay.</div>}
+                  </div>)}
+              </div>
+            )}
+            {err && <div className="rounded border border-bad/50 bg-bad-soft px-2 py-1.5 text-[12.5px] text-bad" role="alert" data-testid="assistant-error">{err}</div>}
+          </div>
+        </div></div>
+      </div>
+      {/* always visible, also while the block is folded: what leaves the machine */}
+      <div className="mt-1.5" data-testid="assistant-privacy"><Disclosure title={<span className="text-[12px] font-normal text-muted">{short} · <span className="text-accent underline">Chi tiết</span></span>} className="privacy-note">
+        <p className="pb-1 pt-1 text-[11.5px] leading-snug text-muted">{full}</p></Disclosure></div>
     </section>
   );
 }
 
-function Thinking({ label }: { label: string }) {
-  return <div className="flex items-center gap-2 text-[12.5px] text-muted" role="status" aria-live="polite"><span className="think-dots" aria-hidden><i /><i /><i /></span>{label}…</div>;
+function Chips({ items, onPick }: { items: { label: string; text: string }[]; onPick: (s: string) => void }) {
+  return <div className="flex flex-wrap gap-1.5" aria-label="Câu gợi ý" role="group">
+    {items.map((c) => <button key={c.label} type="button" title={c.text} className="ai-chip" onClick={() => onPick(c.text)} data-testid="assistant-example">{c.label}</button>)}
+  </div>;
 }
 
-function Examples({ items, onPick }: { items: string[]; onPick: (s: string) => void }) {
-  return (
-    <div className="flex flex-col gap-1" aria-label="Câu ví dụ">
-      {items.map((s) => <button key={s} title={s} className="block w-full truncate rounded border border-dashed border-line-strong px-2 py-1 text-left text-[12px] leading-snug text-muted hover:border-accent hover:text-accent" onClick={() => onPick(s)} data-testid="assistant-example"><HelpCircle size={11} className="mr-1 inline align-[-1px]" />{s}</button>)}
-    </div>
-  );
+function Thinking({ label }: { label: string }) {
+  return <div className="flex items-center gap-2 text-[12.5px] text-muted" role="status" aria-live="polite"><span className="think-dots" aria-hidden><i /><i /><i /></span>{label}…</div>;
 }
 
 function Proposal({ rep, noInput, onApply, onCancel }: { rep: SettingsReply; noInput: boolean; onApply: () => void; onCancel: () => void }) {

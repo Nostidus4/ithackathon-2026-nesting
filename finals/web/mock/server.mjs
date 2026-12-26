@@ -283,7 +283,7 @@ const readBody = (req) => new Promise((ok, no) => { const c = []; req.on("data",
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x"); const p = url.pathname;
   try {
-    if (req.method === "GET" && p === "/api/assistant/status") return send(res, 200, { ai_available: false });
+    if (req.method === "GET" && p === "/api/assistant/status") return send(res, 200, process.env.MOCK_AI ? { ai_available: true, provider: "gemini", model: "gemini", max_text: 400, max_question: 300 } : { ai_available: false });
     if (req.method === "GET" && p === "/api/samples") return send(res, 200, sampleInfos());
     let m;
     if (req.method === "GET" && (m = p.match(/^\/api\/samples\/(.+)$/))) { const n = decodeURIComponent(m[1]); if (!files.includes(n + ".json")) return send(res, 404, { detail: "Không có bộ dữ liệu mẫu này." }); return send(res, 200, load(n)); }

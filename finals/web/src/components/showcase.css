@@ -244,3 +244,28 @@
 .undo-bar {position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--accent);transform-origin:left;animation:undoBar linear forwards}
 @keyframes undoBar {from {transform:scaleX(1)} to {transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce) {.undo-bar {animation:none;transform:scaleX(.5)}}
+
+/* assistant block: header row, full-width mode control, input with an inside send button, chips */
+.assistant .ai-head {display:flex;align-items:center;gap:8px;min-height:28px}
+.assistant .ai-toggle {display:flex;flex:1;min-width:0;align-items:center;gap:6px;text-align:left;border-radius:6px}
+.assistant .ai-toggle:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.assistant .ai-head .switch {flex:none;gap:6px}
+.assistant-seg .seg {display:flex;width:100%}
+.assistant-seg .seg button {flex:1 1 0;min-width:0;text-align:center;white-space:nowrap;padding-inline:6px}
+.ai-box {position:relative}
+.ai-box .field {padding-right:38px;width:100%}
+.ai-send {position:absolute;right:5px;bottom:5px;display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:var(--accent);color:#fff;transition:opacity var(--dur-fast),transform var(--dur-fast)}
+.ai-box input.field ~ .ai-send {bottom:50%;transform:translateY(50%)}
+.ai-send:disabled {opacity:.35;cursor:not-allowed}
+.ai-send:not(:disabled):hover {filter:brightness(1.1)}
+.ai-send:not(:disabled):active {transform:scale(.94)}
+.ai-box input.field ~ .ai-send:not(:disabled):active {transform:translateY(50%) scale(.94)}
+.ai-send:focus-visible {outline:2px solid var(--ink,#101c37);outline-offset:2px}
+.ai-chip {white-space:nowrap;border:1px solid var(--line-strong);border-radius:999px;padding:2px 8px;font-size:11.5px;color:var(--muted);background:var(--surface,#fff);transition:border-color var(--dur-fast),color var(--dur-fast),background var(--dur-fast)}
+.ai-chip:hover {border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.ai-chip:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+.assistant .privacy-note > button {padding-block:0}
+.assistant .privacy-note .disc-chev {display:none}
+.assistant .disc[data-open=true] .ai-toggle .disc-chev {transform:rotate(90deg)}
+.assistant .ai-box textarea.field {min-height:0;padding-block:6px;line-height:1.35}
+.assistant .space-y-2 > * + * {margin-top:6px}
