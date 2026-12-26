@@ -26,7 +26,7 @@ float-cmp = "0.10"
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [features]
-default = ["quiet"]
+default = ["quiet", "lanes"]
 # KAS P6: compile out info!/debug!/trace! in release builds (logging is off by default anyway: no logger installed).
 quiet = ["log/release_max_level_warn"]
 # KAS P7: extra per-Separator timing counters (see util/prof.rs)
