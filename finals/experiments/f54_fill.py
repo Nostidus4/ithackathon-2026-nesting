@@ -218,7 +218,7 @@ if __name__ == "__main__":
     jobs = [(j[k], sd) for sd in (SD or [None]) for k in range(per) for j in J if k < len(j)]
     def work(t):
         k, ((name, o, n, L, PL), sd) = t; sd = seed if sd is None else sd
-        if time.time() + (4.1 * T if mode == "run" else 120) > end: return
+        if time.time() + ((5.1 if MOVE else 4.1) * T if mode == "run" else 120) > end: return
         try:
             if mode == "step0": r = [one_step0((name, o, n, L, ds, sd * 1000 + 10 * k, 4, PL))]
             else: r = one_run((name, o, n, L, ds, T, sd * 1000 + 10 * k, 4))
