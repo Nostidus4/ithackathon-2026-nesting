@@ -16,6 +16,8 @@ import shapely
 from shapely.geometry import Polygon, Point, box
 from shapely.ops import unary_union
 from scipy.optimize import linprog
+try: import highspy                       # about 1.7 times faster than through scipy
+except ImportError: highspy = None
 from scipy.sparse import coo_matrix
 from server.core import Order, MarkerRun, Item, build_items, to_placements, rot
 from server.polish import _polys, _check, _length, slp
@@ -29,6 +31,39 @@ CACHE = os.environ.get("F18_NFP", "")          # folder of prebuilt no-fit polyg
 
 
 # ------------------------------------------------------------------ no-fit polygons
+def _ring(V):
+    """integer ring, counter-clockwise, no repeated points; edge vectors, edge angles, turn at the start of every edge"""
+    V = V[np.any(V != np.roll(V, 1, 0), 1)]
+    if (V[:, 0] * np.roll(V[:, 1], -1) - np.roll(V[:, 0], -1) * V[:, 1]).sum() < 0: V = V[::-1]
+    d = np.roll(V, -1, 0) - V; th = np.arctan2(d[:, 1], d[:, 0]); turn = (th - np.roll(th, 1) + np.pi) % (2 * np.pi) - np.pi; return V, th, turn
+
+
+def convolution(A, B):
+    """closed curves whose winding number is the number of pieces of A & (x - B): the no-fit region is where it is not 0
+    (Guibas, Ramshaw, Stolfi). An edge of one ring is run through at every vertex of the other whose turn covers its direction, backwards at
+    concave vertices."""
+    A, ta, ua = _ring(A); B, tb, ub = _ring(B); n, m = len(A), len(B); tb = tb + 1e-10; w = 2 * np.pi          # tiny turn: no equal directions
+    def cover(phi, th, turn):                                                                                 # (edges, vertices): +1, -1, 0
+        prev = np.roll(th, 1); return ((phi[:, None] - prev) % w < turn).astype(int) - ((phi[:, None] - th) % w < -turn).astype(int)
+    out = {}
+    i, j = np.nonzero(c := cover(ta, tb, ub)); s = c[i, j]
+    for p, q, z in zip(i.tolist(), j.tolist(), s.tolist()):
+        x, y = (p, q), ((p + 1) % n, q); out.setdefault(x if z > 0 else y, []).append(y if z > 0 else x)
+    j, i = np.nonzero(c := cover(tb, ta, ua)); s = c[j, i]
+    for p, q, z in zip(i.tolist(), j.tolist(), s.tolist()):
+        x, y = (p, q), (p, (q + 1) % m); out.setdefault(x if z > 0 else y, []).append(y if z > 0 else x)
+    paths = []
+    while out:
+        k = next(iter(out)); path = []
+        while k in out:
+            path.append(k); l = out[k]; k2 = l.pop()
+            if not l: del out[k]
+            k = k2
+        if k != path[0]: raise ValueError("open convolution")
+        ij = np.array(path); paths.append((A[ij[:, 0]] + B[ij[:, 1]]).tolist())
+    return paths
+
+
 class Geo:
     """types = (size, piece id, deg); nfp(a, b): t_b - t_a strictly inside <=> overlap"""
     def __init__(s, pp, W, name=None):
@@ -49,9 +84,8 @@ class Geo:
         if src: g = s._n[src] if src == (T(b), T(a)) else shapely.affinity.scale(s._n[src], -1, -1, origin=(0, 0))      # half-turn of both and swap: point mirrors
         else:
             A = np.round(s.v[a] * SC).astype(np.int64); B = np.round(-s.v[b] * SC).astype(np.int64)
-            A2, B2 = np.roll(A, -1, 0), np.roll(B, -1, 0)              # band = union of the parallelograms (edge of A) + (edge of -B)
-            Q = np.stack([A[:, None] + B[None], A2[:, None] + B[None], A2[:, None] + B2[None], A[:, None] + B2[None]], 2).reshape(-1, 4, 2); u, v = Q[:, 2] - Q[:, 0], Q[:, 3] - Q[:, 1]
-            ar = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]; Q[ar < 0] = Q[ar < 0][:, ::-1]; pc = pyclipper.Pyclipper(); pc.AddPaths(Q[ar != 0].tolist(), pyclipper.PT_SUBJECT, True)
+            pc = pyclipper.Pyclipper()                             # 0.3 ms a pair; same result as the union of all parallelograms within 4 um (4000 pairs)
+            pc.AddPaths(convolution(A, B), pyclipper.PT_SUBJECT, True)
             tree = pc.Execute2(pyclipper.CT_UNION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
             ps = pyclipper.PolyTreeToPaths(tree); best = max((p for p in ps if pyclipper.Orientation(p)), key=pyclipper.Area)
             ext = Polygon(np.array(best) / SC).buffer(0); holes = []
@@ -126,23 +160,36 @@ def depth_sum(R):
     return -np.minimum(R[:, 4], 0).sum() if len(R) else 0.0
 
 
+def solve(c, A, rhs, lo, hi):
+    """min c x, A x <= rhs, lo <= x <= hi by the HiGHS dual simplex. Returns x, row duals (>= 0), reduced costs, or None"""
+    if highspy is None:
+        r = linprog(c, A_ub=A, b_ub=rhs, bounds=np.column_stack([lo, hi]), method="highs-ds")
+        return None if r.status != 0 else (r.x, -r.ineqlin.marginals, r.lower.marginals + r.upper.marginals)
+    h = highspy.Highs(); h.setOptionValue("output_flag", False); h.setOptionValue("threads", 1); h.setOptionValue("presolve", "off"); m = highspy.HighsLp()
+    m.num_col_, m.num_row_ = A.shape[1], A.shape[0]; m.col_cost_ = c; m.col_lower_ = lo; m.col_upper_ = hi; m.row_lower_ = np.full(len(rhs), -np.inf); m.row_upper_ = rhs
+    m.a_matrix_.format_ = highspy.MatrixFormat.kRowwise; m.a_matrix_.start_ = A.indptr; m.a_matrix_.index_ = A.indices; m.a_matrix_.value_ = A.data
+    h.passModel(m); h.run()
+    if h.getModelStatus() != highspy.HighsModelStatus.kOptimal: return None
+    q = h.getSolution(); return np.array(q.col_value), -np.array(q.row_dual), np.array(q.col_dual)
+
+
 def lp(lay, R, tr, jitter=None):
-    """returns (dT, L_lp, slack sum, lam per row, residual of the piece x-balance taken by trust bounds)"""
-    N = len(lay.T); M = len(R); b = lay.box(); W = lay.g.W; x0 = b[:, 0].min(); nv = 2 * N + 1 + M; k = np.arange(M); p = R[:, 0].astype(int); q = R[:, 1].astype(int)
-    r1 = np.concatenate([k] * 5 + [M + np.arange(N)] * 2)
-    c1 = np.concatenate([2 * p, 2 * p + 1, 2 * q, 2 * q + 1, 2 * N + 1 + k, 2 * np.arange(N), np.full(N, 2 * N)])
-    v1 = np.concatenate([R[:, 2], R[:, 3], -R[:, 2], -R[:, 3], -np.ones(M), np.ones(N), -np.ones(N)])
-    rhs = np.concatenate([R[:, 4] - MARGIN, -(b[:, 2] - x0)])
+    """returns (dT, L_lp, slack sum, lam per row, residual of the piece balance taken by trust bounds). Only overlapping pairs get a slack,
+    so dT = 0 is always feasible."""
+    N = len(lay.T); M = len(R); b = lay.box(); W = lay.g.W; x0 = b[:, 0].min(); k = np.arange(M); p = R[:, 0].astype(int); q = R[:, 1].astype(int); sl = np.where(R[:, 4] < 0)[0]; ns = len(sl); nv = 2 * N + 1 + ns
+    r1 = np.concatenate([k] * 4 + [sl] + [M + np.arange(N)] * 2); c1 = np.concatenate([2 * p, 2 * p + 1, 2 * q, 2 * q + 1, 2 * N + 1 + np.arange(ns), 2 * np.arange(N), np.full(N, 2 * N)])
+    v1 = np.concatenate([R[:, 2], R[:, 3], -R[:, 2], -R[:, 3], -np.ones(ns), np.ones(N), -np.ones(N)])
+    g = R[:, 4]; rhs = np.concatenate([np.where(g < 0, g - MARGIN, np.maximum(g - MARGIN, 0)), -(b[:, 2] - x0)])
     if jitter is not None: rhs[:M] += jitter
     A = coo_matrix((v1, (r1, c1)), shape=(M + N, nv)).tocsr(); T = np.broadcast_to(tr, (N,))
     lo = np.zeros(nv); hi = np.full(nv, np.inf); wallL = -(b[:, 0] - x0); wallB = -b[:, 1]; wallT = W - b[:, 3]
     lo[0:2 * N:2] = np.maximum(-T, wallL); hi[0:2 * N:2] = T; lo[1:2 * N:2] = np.maximum(-T, np.minimum(wallB, T)); hi[1:2 * N:2] = np.minimum(T, np.maximum(wallT, -T))
     c = np.zeros(nv); c[2 * N] = 1; c[2 * N + 1:] = MU
-    res = linprog(c, A_ub=A, b_ub=rhs, bounds=np.column_stack([lo, hi]), method="highs-ds")
-    if res.status != 0: return None
-    lam = -res.ineqlin.marginals; ml, mu_ = res.lower.marginals[:2 * N], res.upper.marginals[:2 * N]
-    trb = np.abs(mu_[0::2]).sum() + np.abs(ml[0::2][wallL < -T + 1e-9]).sum() + np.abs(mu_[1::2][wallT > T - 1e-9]).sum() + np.abs(ml[1::2][wallB < -T + 1e-9]).sum()
-    return res.x[:2 * N].reshape(-1, 2), res.x[2 * N], res.x[2 * N + 1:].sum(), lam, trb
+    s = solve(c, A, rhs, lo, hi)
+    if s is None: return None
+    x, lam, rc = s; rx, ry = rc[:2 * N:2], rc[1:2 * N:2]                                  # reduced cost > 0: at the lower bound; walls are real forces, trust bounds are not
+    trb = np.abs(rx[rx < 0]).sum() + rx[(rx > 0) & (wallL < -T + 1e-9)].sum() + np.abs(ry[(ry < 0) & (wallT > T - 1e-9)]).sum() + ry[(ry > 0) & (wallB < -T + 1e-9)].sum()
+    return x[:2 * N].reshape(-1, 2), x[2 * N], x[2 * N + 1:].sum(), lam, trb
 
 
 def squeeze(lay, tr=4.0, iters=60, eps=1e-5, tmin=.02, deadline=None, ref=None):
