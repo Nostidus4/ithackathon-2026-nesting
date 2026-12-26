@@ -33,7 +33,7 @@ const writeBool = (k: string, v: boolean) => { try { localStorage.setItem(k, v ?
 
 export function Assistant() {
   const { input, inputName, loadInput, settings, patchSettings, planJob, selectedId, edited } = useApp();
-  const [open, setOpen] = useState(() => readBool(LS_OPEN, true)); const [useAi, setUseAi] = useState(() => readBool(LS_AI, true));
+  const [open, setOpen] = useState(() => readBool(LS_OPEN, false)); const [useAi, setUseAi] = useState(() => readBool(LS_AI, true));
   const [tab, setTab] = useState<"set" | "ask">("set"); const [status, setStatus] = useState<Status | null>(null);
   const [text, setText] = useState(""); const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);

@@ -8,7 +8,7 @@ import { checkInput, checkSets, parseInput } from "../inputCheck";
 import { bbox, sizesOf } from "../geometry";
 import { sizeColor } from "../colors";
 import type { Angle, InPiece, Input, Limits, Mode, SampleInfo } from "../types";
-import { Button, Disclosure, Field, Modal, RadioCard, Section, Seg, SizeSwatch, fmtInt } from "./ui";
+import { Button, Disclosure, Field, Modal, Section, Seg, SizeSwatch, fmtInt } from "./ui";
 import { useUx } from "../ux";
 import { navigate } from "../nav";
 
@@ -171,10 +171,10 @@ export function RotModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-const MODES: { v: Mode; label: string; desc: string }[] = [
-  { v: "one_way", label: "Tất cả 1 chiều", desc: "Giữ nguyên hướng như file rập (0°)." },
-  { v: "per_set", label: "Mỗi bộ 1 chiều", desc: "Mỗi bộ giữ hoặc xoay 180° cả bộ." },
-  { v: "free", label: "Tự do (xoay 180°)", desc: "Từng chi tiết 0° hoặc 180°." },
+const MODES: { v: Mode; label: string; short: string; desc: string }[] = [
+  { v: "one_way", label: "Tất cả 1 chiều", short: "1 chiều", desc: "Giữ nguyên hướng như file rập (0°)." },
+  { v: "per_set", label: "Mỗi bộ 1 chiều", short: "Mỗi bộ", desc: "Mỗi bộ giữ hoặc xoay 180° cả bộ." },
+  { v: "free", label: "Tự do (xoay 180°)", short: "Tự do", desc: "Từng chi tiết 0° hoặc 180°." },
 ];
 const LIMITS: { k: keyof Limits; label: string; unit: string; hint: string }[] = [
   { k: "max_sets", label: "Số bộ tối đa / sơ đồ", unit: "bộ", hint: "ví dụ 8" },
@@ -189,8 +189,9 @@ function SettingsSection({ showTime }: { showTime: boolean }) {
   return (
     <>
       <Section title="Chiều hướng giác">
-        <div className="space-y-1.5" role="radiogroup" aria-label="Chiều hướng giác" data-setting="mode">
-          {MODES.map((m, i) => <div key={m.v} className="nep-rise" style={{ "--i": i } as React.CSSProperties}><RadioCard name="mode" checked={settings.mode === m.v} onChange={() => patchSettings({ mode: m.v })} title={m.label} desc={m.desc} /></div>)}
+        <div data-setting="mode">
+          <Seg label="Chiều hướng giác" value={settings.mode} options={MODES.map((m) => ({ v: m.v, label: m.short }))} onChange={(v) => patchSettings({ mode: v })} className="w-full" />
+          <p className="mt-1.5 text-[12.5px] leading-snug text-muted" aria-live="polite"><b className="font-semibold text-fg">{MODES.find((m) => m.v === settings.mode)?.label}.</b> {MODES.find((m) => m.v === settings.mode)?.desc}</p>
         </div>
         {settings.mode === "free" && input && (
           <Button className="mt-2 w-full" onClick={() => setRot(true)} icon={<Settings2 size={14} />}>Góc xoay từng chi tiết{fixed ? ` (đã đặt ${fixed})` : ""}</Button>
@@ -226,8 +227,8 @@ function RunBar() {
   const blocked = !input ? "Chọn đơn hàng để bắt đầu." : Object.keys(limitErrors).length ? "Giá trị giới hạn nhập chưa hợp lệ." : null;
   const typed = Object.values(settings.limits).filter((l) => !l.auto).length;
   return (
-    <div className="bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-6px_12px_rgba(16,28,55,.05)] min-[900px]:sticky">
-      {input && !blocked && <div className="mb-2 text-[12.5px] text-muted">Giác {MODE_SHORT[settings.mode]} · {typed ? `${typed} giới hạn tự nhập` : "giới hạn tự đề xuất"} · tối đa {settings.timeBudget} phút</div>}
+    <div className="bottom-0 z-30 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-6px_12px_rgba(16,28,55,.05)] max-[899px]:fixed max-[899px]:inset-x-0 max-[899px]:pb-[max(12px,env(safe-area-inset-bottom))] min-[900px]:sticky" data-testid="runbar">
+      {input && !blocked && <div className="mb-2 hidden text-[12.5px] text-muted min-[900px]:block">Giác {MODE_SHORT[settings.mode]} · {typed ? `${typed} giới hạn tự nhập` : "giới hạn tự đề xuất"} · tối đa {settings.timeBudget} phút</div>}
       <Button variant={planJob.state && !running ? "secondary" : "primary"} size="lg" className="w-full" onClick={startPlan} disabled={!!blocked} loading={running} data-testid="run" icon={<Play size={15} fill="currentColor" />}>{running ? "Đang tính..." : planJob.state ? "Tính lại kế hoạch cắt" : "Lập kế hoạch cắt"}</Button>
       {blocked && <div className="mt-1.5 text-[12.5px] text-muted">{blocked}</div>}
     </div>);

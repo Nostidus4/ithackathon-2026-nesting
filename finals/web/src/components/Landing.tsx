@@ -62,6 +62,7 @@ export function Landing({ compact, samples, loading, over, error, onFile, onPast
     <div className={'cover' + (over ? ' dropping' : '')}>
       <div className="cover-copy nep-rise">
       <h1>{over ? "Thả file tại đây" : <>Lập kế hoạch<br/><em>cắt vải.</em></>}</h1>
+      <p className="cover-sub">Nếp xếp rập lên khổ vải, lập kế hoạch cắt tốn ít vải nhất và kiểm tra từng sơ đồ trước khi bạn dùng.</p>
       <div className="actions">
         <button onClick={onFile} disabled={loading}><Upload size={18}/>Mở đơn hàng</button>
         <button onClick={onPaste}><ClipboardPaste size={17}/>Dán JSON</button>
