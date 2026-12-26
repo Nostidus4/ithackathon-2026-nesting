@@ -65,6 +65,17 @@ pub fn recompress(
     spec: &RecompressSpec,
     term: &impl Terminator,
 ) -> anyhow::Result<(Option<SPSolution>, RecompressStats)> {
+    recompress_cb(instance, warm, spec, term, &mut |_| {})
+}
+
+/// Like `recompress`, calling `on_best` with every new feasible best (finals F8: stream seam improvements).
+pub fn recompress_cb(
+    instance: SPInstance,
+    warm: &SPSolution,
+    spec: &RecompressSpec,
+    term: &impl Terminator,
+    on_best: &mut dyn FnMut(&SPSolution),
+) -> anyhow::Result<(Option<SPSolution>, RecompressStats)> {
     let t0 = Instant::now();
     let mut stats = RecompressStats::default();
     let mut prob = SPProblem::new(instance)?;
@@ -98,6 +109,7 @@ pub fn recompress(
     sep.set_free_x(spec.window);
     let mut best = sol;
     stats.trace.push((t0.elapsed().as_secs_f32(), best.strip_width()));
+    on_best(&best);
 
     let mut step = spec.step0.max(spec.min_step);
     while !term.kill() && best.strip_width() > spec.target_width {
@@ -123,6 +135,7 @@ pub fn recompress(
             stats.successes += 1;
             best = sol;
             stats.trace.push((t0.elapsed().as_secs_f32(), best.strip_width()));
+            on_best(&best);
             step = (s * 1.5).max(spec.min_step);
         } else {
             step = s * 0.5;

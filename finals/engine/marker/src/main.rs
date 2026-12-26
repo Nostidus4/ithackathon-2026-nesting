@@ -28,7 +28,16 @@ struct Job {
     /// item ids whose pieces must stay exactly where the warm start puts them
     #[serde(default)]
     pinned: Vec<usize>,
+    /// F8 seam mode: shrink the warm start by moving only pieces whose centroid x is in [lo, hi]; pieces to the left stay,
+    /// pieces to the right move rigidly with the shrinking strip. Time budget = `explore + compress`.
+    #[serde(default)]
+    seam: Option<Seam>,
 }
+
+#[derive(Deserialize)]
+struct Seam { lo: f32, hi: f32, #[serde(default = "d_attempt")] attempt: f64, #[serde(default = "d_step")] step0: f32 }
+fn d_attempt() -> f64 { 3.0 }
+fn d_step() -> f32 { 4.0 }
 
 struct Term(Option<Instant>);
 impl Terminator for Term {
@@ -76,6 +85,16 @@ fn main() -> Result<()> {
         };
         spec.warm = Some(import_solution(&inst, &lay.to_ext())?);
         spec.presep = true;
+    }
+    if let (Some(sm), Some(spec_warm)) = (job.seam.as_ref(), spec.warm.clone()) {
+        use sparrow::optimizer::recompress::{recompress_cb, RecompressSpec};
+        let mut term = Term(Some(Instant::now() + Duration::from_secs_f64(job.explore + job.compress)));
+        let rs = RecompressSpec { seed: job.seed, n_workers: job.workers, target_width: 0.0, window: Some((sm.lo, sm.hi)),
+            attempt: Duration::from_secs_f64(sm.attempt), widen: 0.0, min_step: 0.05, step0: sm.step0, init_cap: Some(Duration::from_secs_f64(sm.attempt * 3.0)), pool: None };
+        let mut out = Out { t0: Instant::now(), best: f32::INFINITY, last: None, pending: None };
+        let mut cb = |sol: &SPSolution| { out.best = sol.strip_width(); out.pending = Some(BlockLayout::from_solution(sol)); out.flush(); };
+        recompress_cb(inst, &spec_warm, &rs, &term, &mut cb)?;
+        return Ok(());
     }
     let mut out = Out { t0: Instant::now(), best: f32::INFINITY, last: None, pending: None };
     optimizer::run_block(inst, spec, &mut Term(None), &mut out)?;
