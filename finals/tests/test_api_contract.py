@@ -71,7 +71,10 @@ def _bad(client, mutate, expect):
     (lambda b: b["input"].pop("order"), "input.order"),
     (lambda b: b["input"].update(order={"S": 0, "M": 0}), "không có sản phẩm nào"),
     (lambda b: b["input"].update(order={"S": -3}), "số lượng"),
-    (lambda b: b["input"].update(order={"XXL": 5}), "input.order"),
+    (lambda b: b["input"].update(order={"XXL": 5}), "cỡ XXL có trong đơn hàng nhưng không có rập"),
+    (lambda b: b["input"].update(order={"M": 5, "m": 7}), "hai cách ghi của cùng một cỡ"),
+    (lambda b: b["input"]["order"].update({"": 5}), "Tên cỡ đang để trống"),
+    (lambda b: b["input"]["pieces"][0].update(size=None), "input.pieces.0.size"),
     (lambda b: b["input"].update(order={"S": 10, "L": 5}), "cỡ L"),
     (lambda b: b["input"].update(pieces=[]), "input.pieces"),
     (lambda b: b["input"]["pieces"][0].update(vertices=[[0, 0], [1, 1]]), "ít nhất 3 đỉnh"),
@@ -140,13 +143,13 @@ def test_infeasible_limit_is_reported_not_raised(client):
 
 
 def test_marker_with_missing_pieces_is_rejected_up_front(client):
-    r = client.post("/api/jobs", json=job_body(counts={"L": 1})); assert r.status_code == 400 and "cỡ L" in r.json()["detail"]
+    r = client.post("/api/jobs", json=job_body(counts={"L": 1})); assert r.status_code == 400 and "«L»" in r.json()["detail"] and "(các cỡ có: S, M)" in r.json()["detail"]
 
 
 def test_wrong_size_name_message_is_plain_vietnamese(client):
+    """Any size name is accepted; a size that is ordered but has no pieces, or a size the input does not have, is said in plain words."""
     body = job_body(); body["input"]["order"] = {"XXL": 5}
     detail = client.post("/api/jobs", json=body).json()["detail"]
-    assert "XXL" in detail and "chỉ dùng S, M, L hoặc XL" in detail and " or " not in detail and "Literal" not in detail
+    assert "XXL" in detail and "không có rập" in detail and " or " not in detail and "Literal" not in detail
     body = job_body(); body["input"]["pieces"][0]["size"] = "XXL"
-    detail = client.post("/api/jobs", json=body).json()["detail"]
-    assert "chỉ dùng S, M, L hoặc XL" in detail and " or " not in detail
+    assert client.post("/api/jobs", json=body).status_code == 200            # a size that only the pieces have is not an error

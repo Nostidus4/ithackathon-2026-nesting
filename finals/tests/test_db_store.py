@@ -48,7 +48,7 @@ def test_same_order_is_one_order_but_every_run_is_a_job(db, workspace):
 # ---------------------------------------------------------------- constraints
 def test_constraints_reject_nonsense(db, workspace):
     add_finished(db, workspace, 1)
-    bad = [("INSERT INTO order_quantities VALUES (1, 'XXL', 5)", "CHECK"), ("UPDATE jobs SET status='sleeping'", "CHECK"), ("UPDATE jobs SET kind='x'", "CHECK"),
+    bad = [("INSERT INTO order_quantities VALUES (1, '', 5)", "CHECK"), ("UPDATE jobs SET status='sleeping'", "CHECK"), ("UPDATE jobs SET kind='x'", "CHECK"),
            ("UPDATE jobs SET mode='diagonal'", "CHECK"), ("UPDATE jobs SET max_layers=0", "CHECK"), ("UPDATE jobs SET time_budget_s=-1", "CHECK"),
            ("UPDATE jobs SET outcome='maybe'", "CHECK"), ("UPDATE plans SET efficiency=250", "CHECK"), ("UPDATE plans SET source='magic'", "CHECK"),
            ("UPDATE markers SET layers=0", "CHECK"), ("UPDATE marker_sets SET sets=-1", "CHECK"), ("UPDATE spreads SET layers=0", "CHECK"),
@@ -75,7 +75,7 @@ def test_deleting_a_workspace_removes_everything_of_it(db):
     add_finished(db, a, 3); add_finished(db, b, 2)
     with db.write() as c: workspaces_repo.delete(c, a)
     with db.read() as c:
-        assert [c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("jobs", "plans", "markers", "marker_sets", "spreads", "orders", "order_quantities")] == [2, 2, 2, 8, 4, 1, 4]
+        assert [c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("jobs", "plans", "markers", "marker_sets", "spreads", "orders", "order_quantities")] == [2, 2, 2, 8, 4, 1, 2]
     assert db.check() == []
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from typing import Optional
 from . import codec
-from .plans_repo import SIZES
+from ..sizes import sort_sizes
 
 
 def upsert(conn, workspace_id: int, inp: dict, name: str) -> int:
@@ -15,7 +15,7 @@ def upsert(conn, workspace_id: int, inp: dict, name: str) -> int:
     conn.execute("INSERT INTO orders (workspace_id, name, cloth_width, input_blob, content_hash, created_at, last_used) VALUES (?,?,?,?,?,?,?)",
                  (workspace_id, name, inp["W"], codec.pack(inp), digest, now, now))
     order_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-    conn.executemany("INSERT INTO order_quantities (order_id, size, quantity) VALUES (?,?,?)", [(order_id, s, int(inp["order"].get(s, 0))) for s in SIZES])
+    conn.executemany("INSERT INTO order_quantities (order_id, size, quantity) VALUES (?,?,?)", [(order_id, s, int(q)) for s, q in inp["order"].items()])
     return order_id
 
 
@@ -25,8 +25,13 @@ def _quantities(conn, ids: list[int]) -> dict:
     return out
 
 
+def positive(quantities: dict) -> dict:
+    """The sizes that are ordered, small to large (the rows come back in the order of the key, which is not the order of the sizes)."""
+    return {s: quantities[s] for s in sort_sizes(quantities) if quantities[s] > 0}
+
+
 def _view(row, quantities: dict) -> dict:
-    return {"order_id": row["id"], "name": row["name"], "W": row["cloth_width"], "order": {s: q for s, q in quantities.items() if q > 0}, "created_at": row["created_at"],
+    return {"order_id": row["id"], "name": row["name"], "W": row["cloth_width"], "order": positive(quantities), "created_at": row["created_at"],
             "last_used": row["last_used"], "n_jobs": row["n_jobs"], "best_efficiency": row["best_efficiency"]}
 
 

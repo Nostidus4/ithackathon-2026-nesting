@@ -1,8 +1,9 @@
 """Turning nested markers into a Plan (the JSON the web app shows): layers per spread, the eight exam metrics, validation."""
 from __future__ import annotations
 import math
-from .core import SIZES, Order
+from .core import Order
 from .planner import DEFAULT_LAYERS
+from .sizes import sort_sizes
 from .validate import validate
 
 # (counts, layers, placements) of one marker
@@ -23,18 +24,19 @@ def split_layers(y: int, cap: int) -> list[int]:
 
 
 def mix_text(n, sizes) -> str:
-    """(2, 0, 1, 1) with sizes (S, M, L, XL) -> "2S + 1L + 1XL"."""
-    return " + ".join(f"{v}{s}" for v, s in zip(n, sizes) if v)
+    """(2, 0, 1, 1) with sizes (S, M, L, XL) -> "2S + 1L + 1XL". A name that is not up to four capital letters gets an "x" so it stays readable:
+    sizes (41, 42) -> "2x41 + 1x42", "Free size" -> "3xFree size", 2XL -> "1x2XL"."""
+    return " + ".join(f"{v}{s}" if s.isalpha() and s.isupper() and len(s) <= 4 else f"{v}x{s}" for v, s in zip(n, sizes) if v)
 
 
 def marker_length(placements: list) -> float:
     return max(x for q in placements for x, _ in q["vertices"])
 
 
-def _marker_json(marker_id: int, order: Order, counts: dict, layers: int, placements: list, layer_cap: int) -> dict:
+def _marker_json(marker_id: int, order: Order, counts: dict, layers: int, placements: list, layer_cap: int, sizes: list) -> dict:
     kit = sum(order.kit_area[s] * counts.get(s, 0) for s in order.sizes)
     length = marker_length(placements)
-    return {"marker_id": marker_id, "counts": {s: int(counts.get(s, 0)) for s in SIZES}, "spreads": split_layers(layers, layer_cap), "layers": layers,
+    return {"marker_id": marker_id, "counts": {s: int(counts.get(s, 0)) for s in sizes}, "spreads": split_layers(layers, layer_cap), "layers": layers,
             "length_mm": length, "efficiency": 100 * kit / (length * order.W), "placements": [{**q, "marker_id": marker_id} for q in placements]}
 
 
@@ -43,7 +45,8 @@ def build_plan(order: Order, req: dict, limits: dict, mode: str, piece_rot: list
     """`whole_order`: the plan must produce exactly the ordered quantities (kind=plan); otherwise it is validated against what its markers make.
     `layer_cap`: layers per spread of this plan, when lower than the limit."""
     W = order.W; cap = layer_cap or limits["max_layers"] or DEFAULT_LAYERS
-    markers = [_marker_json(i + 1, order, counts, y, pl, cap) for i, (counts, y, pl) in enumerate(specs)]
+    sizes = sort_sizes(set(req["input"]["order"]) | {s for counts, _, _ in specs for s in counts})          # every size of the order, also the ones with no sets in a marker
+    markers = [_marker_json(i + 1, order, counts, y, pl, cap, sizes) for i, (counts, y, pl) in enumerate(specs)]
     fabric = sum(m["length_mm"] * m["layers"] for m in markers)
     used_area = sum(sum(order.kit_area[s] * m["counts"][s] for s in order.sizes) * m["layers"] for m in markers)
     produced = {s: sum(m["layers"] * m["counts"][s] for m in markers) for s in order.sizes}

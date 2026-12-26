@@ -40,6 +40,8 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
+from .sizes import SizeError, size_key, size_name, sort_sizes
+
 try:
     import shapely
     from shapely.geometry import MultiPolygon, Polygon
@@ -85,6 +87,27 @@ def _hashable_id(v):
     return _isint(v) or isinstance(v, str)
 
 
+def _names(inp):
+    """size_key -> the name the input uses (the keys of `order` first, then the pieces). Files write one size in several ways ("M", "m", 41, "41"),
+    so every size of the input and of the result is read through this, and sizes are compared by name afterwards."""
+    names = {}
+    try: src = list(inp["order"]) + [p["size"] for p in inp["pieces"]]
+    except Exception: return names
+    for x in src:
+        try: names.setdefault(size_key(x), size_name(x))
+        except SizeError: pass
+    return names
+
+
+def _sz(x, names):
+    """The input's name for the size x (text or number); None when x cannot be a size name at all. A size the input does not have keeps its own name."""
+    if isinstance(x, bool) or not isinstance(x, (str, int, float)):
+        return None
+    try: n = size_name(x)
+    except SizeError: return None
+    return names.get(size_key(n), n)
+
+
 def _parse_vertices(v):
     """-> (np.ndarray (n,2) or None, problem string or None)"""
     if not isinstance(v, (list, tuple)) or len(v) < 3:
@@ -98,7 +121,7 @@ def _parse_vertices(v):
 
 
 # ----------------------------------------------------------------- input
-def _parse_input(inp, errs):
+def _parse_input(inp, errs, names):
     """-> (W, order, defs) or None. defs[size][piece_id] = (qty, [vertex arrays])"""
     if not isinstance(inp, dict):
         errs.add("bad_input", "Dữ liệu đầu vào không phải đối tượng JSON")
@@ -111,7 +134,7 @@ def _parse_input(inp, errs):
     ok = isinstance(order, dict)
     if ok:
         for k, v in order.items():
-            if not _isint(v) or v < 0:
+            if not _isint(v) or v < 0 or _sz(k, names) is None:
                 ok = False
     if not ok:
         errs.add("bad_input", "order phải là {cỡ: số nguyên không âm}")
@@ -122,7 +145,7 @@ def _parse_input(inp, errs):
         return None
     defs = defaultdict(dict)
     for i, p in enumerate(pieces):
-        if not isinstance(p, dict) or not isinstance(p.get("size"), str) or not _hashable_id(p.get("id")):
+        if not isinstance(p, dict) or _sz(p.get("size"), names) is None or not _hashable_id(p.get("id")):
             errs.add("bad_input", f"Chi tiết rập #{i} sai định dạng")
             return None
         q = p.get("quantity", 1)
@@ -130,14 +153,20 @@ def _parse_input(inp, errs):
         if not _isint(q) or q < 1 or arr is None:
             errs.add("bad_input", f"Chi tiết rập #{i} ({p.get('size')}/{p.get('id')}): quantity/vertices không hợp lệ")
             return None
-        ent = defs[p["size"]].setdefault(p["id"], [0, []])
+        ent = defs[_sz(p["size"], names)].setdefault(p["id"], [0, []])
         ent[0] += q
         ent[1].append(arr)
+    named = {}
     for s, n in order.items():
+        s = _sz(s, names)
+        if s in named:
+            errs.add("bad_input", f"Cỡ {s} được ghi hai lần trong order")
+            return None
+        named[s] = n
         if n > 0 and s not in defs:
             errs.add("bad_input", f"Cỡ {s} có đơn hàng nhưng không có chi tiết rập")
             return None
-    return float(W), order, defs
+    return float(W), named, defs
 
 
 # -------------------------------------------------------------- geometry
@@ -308,7 +337,8 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
     if shapely is None:
         errs.add("internal_error", "Thiếu thư viện shapely")
         return
-    parsed = _parse_input(inp, errs)
+    names = _names(inp)
+    parsed = _parse_input(inp, errs, names)
     # limits
     lim = {"max_layers": None, "max_sets": None, "max_length": None}
     if limits is not None:
@@ -330,11 +360,11 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
             errs.add("bad_piece_rot", "piece_rot phải là danh sách")
         else:
             for e in piece_rot:
-                if (not isinstance(e, dict) or not isinstance(e.get("size"), str) or not _hashable_id(e.get("id"))
+                if (not isinstance(e, dict) or _sz(e.get("size"), names) is None or not _hashable_id(e.get("id"))
                         or e.get("angle") not in (0, 180) or isinstance(e.get("angle"), bool)):
                     errs.add("bad_piece_rot", f"Mục piece_rot không hợp lệ: {e!r}")
                 else:
-                    prot[(e["size"], e["id"])] = int(e["angle"])
+                    prot[(_sz(e["size"], names), e["id"])] = int(e["angle"])
 
     # ---- schema of result
     if not isinstance(res, dict) or not isinstance(res.get("markers"), list) or not isinstance(res.get("placements"), list):
@@ -359,7 +389,7 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
     recs = []  # valid-schema placements
     for idx, p in enumerate(pls):
         if (not isinstance(p, dict) or not _isint(p.get("marker_id")) or not _hashable_id(p.get("set_id"))
-                or not isinstance(p.get("size"), str) or not _hashable_id(p.get("piece_id"))):
+                or _sz(p.get("size"), names) is None or not _hashable_id(p.get("piece_id"))):
             errs.add("bad_schema", f"placements[{idx}] thiếu/sai marker_id, set_id, size hoặc piece_id", piece_index=idx)
             continue
         arr, prob = _parse_vertices(p.get("vertices"))
@@ -370,7 +400,7 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
             errs.add("unknown_marker", f"Chi tiết tham chiếu sơ đồ {p['marker_id']} không tồn tại",
                      marker_id=p["marker_id"], set_id=p["set_id"], piece_index=idx)
             continue
-        r = {"idx": idx, "mid": p["marker_id"], "sid": p["set_id"], "size": p["size"], "pid": p["piece_id"], "V": arr}
+        r = {"idx": idx, "mid": p["marker_id"], "sid": p["set_id"], "size": _sz(p["size"], names), "pid": p["piece_id"], "V": arr}
         recs.append(r)
         markers[r["mid"]]["pl"].append(r)
 
@@ -499,7 +529,7 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
         got = produced.get(s, 0)
         if got != want:
             errs.add("order_mismatch", f"Cỡ {s}: cắt được {got}, đơn hàng {want}")
-    out["produced"] = {s: produced.get(s, 0) for s in sorted(set(order) | set(produced))}
+    out["produced"] = {s: produced.get(s, 0) for s in sort_sizes(set(order) | set(produced))}
     out["marker_length_mm"] = {str(k): v for k, v in marker_len.items()}
 
     # ---- overlaps

@@ -3,8 +3,10 @@ from __future__ import annotations
 import math
 from typing import Annotated, Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from .sizemap import match, match_counts, names_of
+from .sizes import SizeError, size_name, unify
 
-SizeName = Literal["S", "M", "L", "XL"]
+SizeName = str          # any name (S, 2XL, 41, "Free size"); the request models give every size of one order one spelling, see sizes.py
 Mode = Literal["one_way", "per_set", "free"]
 JobKind = Literal["plan", "marker", "renest", "table_curve"]
 
@@ -30,6 +32,27 @@ def _check_vertices(v: list[list[float]]) -> list[list[float]]:
     return v
 
 
+def _size_text(v):
+    """A size written as a JSON number (41, 41.5) is text from here on; the names themselves are matched to the order's later."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        try: return size_name(v)
+        except SizeError as e: raise ValueError(str(e))
+    return v
+
+
+def _shaped(inp) -> bool:
+    return (isinstance(inp, dict) and isinstance(inp.get("order"), dict) and isinstance(inp.get("pieces"), list)
+            and all(isinstance(p, dict) and isinstance(p.get("size"), (str, int, float)) for p in inp["pieces"]))
+
+
+def _unified(inp):
+    """The input with one name per size (numbers become text; the pieces take the names of `order`). Input that is not shaped like an order
+    is left as it is for the model to report."""
+    if not _shaped(inp): return inp
+    try: return unify(inp)
+    except SizeError as e: raise ValueError(str(e))
+
+
 class PieceIn(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: str = Field(min_length=1, max_length=64)
@@ -51,6 +74,10 @@ class InputIn(BaseModel):
     W: float = Field(gt=0, le=MAX_CLOTH_MM, allow_inf_nan=False)
     order: dict[SizeName, int]
     pieces: list[PieceIn] = Field(min_length=1, max_length=MAX_PIECE_TYPES)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_name_per_size(cls, d): return _unified(d)
 
     @field_validator("order")
     @classmethod
@@ -78,6 +105,7 @@ class PieceRotIn(BaseModel):
     size: SizeName
     id: str = Field(max_length=64)
     angle: Literal[0, 180]
+    _size = field_validator("size", mode="before")(lambda cls, v: _size_text(v))
 
 
 class PlacementIn(BaseModel):
@@ -88,6 +116,7 @@ class PlacementIn(BaseModel):
     piece_id: str = Field(max_length=64)
     vertices: list[Point]
     rotation: Optional[int] = None
+    _size = field_validator("size", mode="before")(lambda cls, v: _size_text(v))
 
     @field_validator("vertices")
     @classmethod
@@ -108,6 +137,21 @@ class JobRequest(BaseModel):
     parent_job_id: Optional[str] = Field(None, max_length=32, description="The job this one continues (for example the plan that was re-nested); must be one of yours")
     lengths: Optional[list[float]] = Field(None, max_length=12, description="kind=table_curve: table lengths (mm) to compute; omitted = chosen automatically")
     from_job_id: Optional[str] = Field(None, max_length=64, description="kind=table_curve: a finished job whose table length is the current one")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _sizes_of_the_order(cls, d):
+        """Every size name in the request (input, counts, piece_rot, placements) becomes the name the order uses; a size the input does not have is an error."""
+        if not isinstance(d, dict): return d
+        inp = _unified(d.get("input")); d = {**d, "input": inp}
+        if not _shaped(inp): return d
+        names = names_of(inp)
+        try:
+            if isinstance(d.get("counts"), dict): d["counts"] = match_counts(d["counts"], names)
+            for key in ("piece_rot", "placements"):
+                if isinstance(d.get(key), list): d[key] = [{**x, "size": match(x["size"], names)} if isinstance(x, dict) and isinstance(x.get("size"), (str, int, float)) else x for x in d[key]]
+        except SizeError as e: raise ValueError(str(e))
+        return d
 
     @field_validator("counts")
     @classmethod
@@ -252,8 +296,7 @@ def vietnamese_errors(errors: list[dict], limit: int = 5) -> str:
         else: text = e["msg"]
         if e["type"] == "literal_error":
             expected = str((e.get("ctx") or {}).get("expected", "")).replace("'", "").replace('"', "").replace(" or ", " hoặc ")
-            text = "tên cỡ không hợp lệ, chỉ dùng S, M, L hoặc XL" if "XL" in expected else f"giá trị không hợp lệ (cho phép: {expected})"
-            where = ".".join(str(x) for x in e.get("loc", ()) if x not in ("body",) and not (isinstance(x, str) and x == "[key]"))   # a bad key of `order` names the key
+            text = f"giá trị không hợp lệ (cho phép: {expected})"
         parts.append(f"{where}: {text}" if where else text)
     more = f" (và {len(errors) - limit} lỗi khác)" if len(errors) > limit else ""
     return "Dữ liệu không hợp lệ. " + "; ".join(parts) + more

@@ -140,7 +140,7 @@ class Store:
             job = c.execute("SELECT order_id, kind, mode, max_layers, max_sets, max_length, created_at FROM jobs WHERE id=?", (row["job_id"],)).fetchone()
             order = c.execute("SELECT name, cloth_width FROM orders WHERE id=?", (job["order_id"],)).fetchone()
             shown = {k: v for k, v in plans_repo.full(c, row).items() if k != "job_id"}            # a shared link reveals the plan, not where it came from
-            return {"plan": shown, "order": {"name": order["name"], "W": order["cloth_width"], "order": {s: q for s, q in orders_repo._quantities(c, [job["order_id"]])[job["order_id"]].items() if q > 0}},
+            return {"plan": shown, "order": {"name": order["name"], "W": order["cloth_width"], "order": orders_repo.positive(orders_repo._quantities(c, [job["order_id"]])[job["order_id"]])},
                     "job": {"kind": job["kind"], "mode": job["mode"], "limits": {k: job[k] for k in ("max_layers", "max_sets", "max_length")}, "created_at": job["created_at"]}}
 
     # ---- writes for the API

@@ -12,6 +12,7 @@ sum(n_s * y) = order_s and minimum sum(L * y) is an integer programme. Good colu
 from __future__ import annotations
 import itertools, json, math, os, random, threading, time
 from dataclasses import dataclass
+from typing import Iterator
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
@@ -51,6 +52,20 @@ CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
 class Infeasible(Exception): pass
+
+
+def compositions(k: int, caps) -> Iterator[tuple]:
+    """Every tuple of whole numbers with sum k and part i at most caps[i], in the order of itertools.product(range(k + 1), repeat=len(caps)) filtered
+    by the sum (the first part grows slowest). The product has (k + 1) ** len(caps) tuples, which is far too many for eight or twelve sizes."""
+    caps = [int(c) for c in caps]
+
+    def rest(i: int, left: int):
+        if i == len(caps) - 1:
+            if left <= caps[i]: yield (left,)
+            return
+        for v in range(min(left, caps[i]) + 1):
+            for tail in rest(i + 1, left - v): yield (v, *tail)
+    yield from rest(0, k)
 
 
 @dataclass
@@ -217,8 +232,8 @@ class Planner:
         if CFG["small_kits"] and not k_cap:                  # few sizes and few pieces: larger fresh markers are cheap, and three sets would leave almost nothing to choose from
             while self.kf < min(ms, CFG["small_kits"]) and (self.kf + 1) * self.pc.max() <= 66 and math.comb(self.kf + 1 + len(self.S), len(self.S)) - 1 <= 40: self.kf += 1
             self.km = max(self.km, self.kf)
-        self.cand = [n for k in range(1, self.kf + 1) for n in itertools.product(range(k + 1), repeat=len(self.S))
-                     if sum(n) == k and all(v <= q for v, q in zip(n, self.q)) and self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
+        self.cand = [n for k in range(1, self.kf + 1) for n in compositions(k, self.q)
+                     if self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
         self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None; self.ptab = None

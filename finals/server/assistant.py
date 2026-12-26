@@ -13,8 +13,9 @@ from collections import defaultdict, deque
 from pathlib import Path
 from fastapi import APIRouter, Body, HTTPException, Request
 from .proxy import client_address
+from .sizes import size_key, sort_sizes
 
-SIZES = ("S", "M", "L", "XL")
+SIZES = ("S", "M", "L", "XL")            # the sizes when there is no order yet; with an order, size_names() gives its own
 MODES = ("one_way", "per_set", "free")
 MODE_TEXT = {"one_way": "Tất cả 1 chiều", "per_set": "Mỗi bộ 1 chiều", "free": "Tự do (xoay 180°)"}
 LIMIT_KEYS = ("max_length", "max_layers", "max_sets")
@@ -104,12 +105,69 @@ def empty_proposal() -> dict:
 # ---------------------------------------------------------------- deterministic parser (the basic mode)
 AUTO_WORDS = r"(?:tu de xuat|tu chon|tu dong|tu tinh|may tu|de may|khong gioi han|bo gioi han|khong can gioi han|mac dinh|de xuat giup|de phan mem)"
 FIELD_WORDS = {"max_layers": r"\blop\b", "max_sets": r"\b(?:so bo|bo toi da|bo moi so do|so bo toi da)\b", "max_length": r"\b(?:ban cat|chieu dai|do dai|ban)\b"}
-SZ = r"(xl|s|m|l)"
+
+
+def size_names(ctx) -> list:
+    """The sizes of the order the page shows (any names, small to large); S, M, L, XL while there is no order."""
+    cur = (ctx or {}).get("order")
+    try: return sort_sizes(cur) if isinstance(cur, dict) and cur else list(SIZES)
+    except ValueError: return list(SIZES)          # a name that is not a size name (SizeError): behave as without an order
+
+
+def _canon(x, names) -> str | None:
+    """The order's name for a size written in any way (S = s = Size S; 41 = "41" = 41.0), None when the order has no such size."""
+    try: k = size_key(x)
+    except ValueError: return None
+    return next((n for n in names if size_key(n) == k), None)
+
+
+def _alt(text: str) -> str: return re.escape(text).replace(r"\ ", r"\s*").replace(r"\.", "[.,]")
+
+
+class SizeScan:
+    """How sizes are found in a sentence (written without accents, lower case). Letters and other names are found as they are; a number only where it
+    is clearly a size: after "size", "co" (cỡ), or followed by ":", "=", "x" and a quantity, so that the time, the length or the layers in the same
+    sentence are not taken for sizes 41 or 42 (only a pair "41 200" with two bare numbers needs an order word, like the letters do)."""
+    PREFIX = r"(?:size|sz|co)"
+
+    def __init__(self, ctx):
+        names = size_names(ctx); self.names = names; words, nums = [], []
+        for n in names:
+            m = norm(n)
+            if re.fullmatch(r"\d+(?:[.,]\d+)?", m): nums.append(_alt(m)); continue
+            words.append(_alt(m)); k = size_key(n)
+            if (a := re.fullmatch(r"(\d)X([SL])", k)): words += [rf"{a[1]}\s?x{a[2].lower()}", "x" * int(a[1]) + a[2].lower()]           # 2XL = 2 xl = xxl
+            elif k in ("1XL", "1XS"): words.append("x" + k[-1].lower())
+        self.word = "|".join(sorted(set(words), key=lambda w: (-len(w), w))) or "(?!)"
+        self.num = "|".join(sorted(set(nums), key=lambda w: (-len(w), w)))
+        N = rf"(?<![\d.,])(?:{self.num})(?![\d]|[.,]\d)" if self.num else "(?!)"
+        self.N = N; self.explicit = rf"((?:{self.PREFIX}\s*{N})|(?:{N})(?=\s*[:=x*]))"          # one group: the size as written
+        self.word_group = rf"({self.word})"
+
+    def size(self, text: str) -> str | None:
+        return _canon(re.sub(rf"^{self.PREFIX}\s*", "", text.strip()), self.names)
+
+    def per_a(self, n):      # "2 bo M", "3 bo co 41"
+        yield from ((m.group(2), int(m.group(1)), m.span()) for rx in (rf"(\d+)\s*bo\s*(?:co\s*)?{self.word_group}\b", rf"(\d+)\s*bo\s*(?:co|size|sz)\s*({self.N})") for m in re.finditer(rx, n))
+
+    def per_b(self, n):      # "M 2 bo", "41: 2 bo"
+        yield from ((m.group(1), int(m.group(2)), m.span()) for rx in (rf"\b{self.word_group}\s*[:=]?\s*(\d+)\s*bo\b", rf"{self.explicit}\s*[:=x*]?\s*(\d+)\s*bo\b") for m in re.finditer(rx, n))
+
+    def pairs(self, n):      # -> (found with a clear pattern, found by the letters or bare numbers only), each {name: quantity}
+        tail = r"(\d[\d.]*)\b(?!\s*(?:mm|cm|met|m\b|lop|bo\b|phut|giay|%|chieu))"; clear, loose = {}, {}
+        for m in re.finditer(rf"\b{self.word_group}\s*[:=]?\s*{tail}", n):
+            if (s := self.size(m.group(1))): loose[s] = int(to_num(m.group(2)))
+        if self.num:
+            for m in re.finditer(rf"{self.explicit}\s*[:=x*]?\s*{tail}", n):
+                if (s := self.size(m.group(1))): clear[s] = int(to_num(m.group(2)))
+            for m in re.finditer(rf"{self.N}\s+{tail}", n):
+                if (s := self.size(m.group(0).split()[0])) and s not in clear: loose[s] = int(to_num(m.group(1)))
+        return clear, loose
 
 
 def parse_settings_basic(text: str, ctx: dict | None = None) -> dict:
     """Regex parser for Vietnamese settings sentences, with or without diacritics. Returns a proposal (see empty_proposal)."""
-    P = empty_proposal(); n = " " + words_to_digits(norm(text)) + " "
+    P = empty_proposal(); n = " " + words_to_digits(norm(text)) + " "; sc = SizeScan(ctx)
     wm = re.search(rf"\bkho vai\b|\bkho\b\s*(?:vai\s*)?(?:{NUM})\s*(?:mm|cm|met|m)\b|\b(?:doi|sua|chinh|thay)\s+kho\b", n)   # cloth width: the exam fixes it, so only explain
     wspan = None
     if wm: P["width_request"] = True; wspan = wm.span()
@@ -128,18 +186,17 @@ def parse_settings_basic(text: str, ctx: dict | None = None) -> dict:
         tv.append(v / 60 if u in ("giay", "s") else v)
     if len(set(round(x, 3) for x in tv)) > 1: P["question"] = P["question"] or f"Bạn muốn chạy {vi(tv[0])} hay {vi(tv[1])} phút?"
     elif tv: P["values"]["time_budget"] = tv[0]
-    per = {}
-    for m in re.finditer(rf"(\d+)\s*bo\s*(?:co\s*)?{SZ}\b", n): per[m.group(2).upper()] = int(m.group(1))
-    if not per:
-        for m in re.finditer(rf"\b{SZ}\s*[:=]?\s*(\d+)\s*bo\b", n): per[m.group(1).upper()] = int(m.group(2))
+    per = {k: v for a in (sc.per_a(n),) for z, v, _ in a if (k := sc.size(z))}
+    if not per: per = {k: v for z, v, _ in sc.per_b(n) if (k := sc.size(z))}
     n_rest = n
-    if per: n_rest = re.sub(rf"(\d+)\s*bo\s*(?:co\s*)?{SZ}\b", " ", n); n_rest = re.sub(rf"\b{SZ}\s*[:=]?\s*(\d+)\s*bo\b", " ", n_rest)
-    pairs = {}
-    for m in re.finditer(rf"\b{SZ}\s*[:=]?\s*(\d[\d.]*)\b(?!\s*(?:mm|cm|met|m\b|lop|bo\b|phut|giay|%|chieu))", n_rest):
-        pairs[m.group(1).upper()] = int(to_num(m.group(2)))
-    if "ty le" in n_rest and pairs and not per: per, pairs = pairs, {}
-    elif pairs and not (re.search(r"\b(?:don hang|dat|so luong|can cat|san pham|ao|cai|chiec|order)\b", n_rest) or len(pairs) >= 3): pairs = {}
-    P["sets_per_size"] = per; P["order"] = pairs
+    if per:
+        spans = sorted({sp for found in (sc.per_a(n), sc.per_b(n)) for _z, _v, sp in found}, reverse=True); last = len(n)
+        for a, b in spans:
+            if b <= last: n_rest = n_rest[:a] + " " + n_rest[b:]; last = a
+    clear, pairs = sc.pairs(n_rest)
+    if "ty le" in n_rest and (pairs or clear) and not per: per, pairs, clear = {**pairs, **clear}, {}, {}
+    elif pairs and not (re.search(r"\b(?:don hang|dat|so luong|can cat|san pham|ao|cai|chiec|order)\b", n_rest) or len(pairs) + len(clear) >= 3): pairs = {}
+    P["sets_per_size"] = per; P["order"] = {**pairs, **clear}
     lv = {int(to_num(m.group(1))) for m in re.finditer(rf"({NUM})\s*lop\b", n_rest)} | {int(to_num(m.group(1))) for m in re.finditer(rf"so lop(?: toi da)?\s*[:=]?\s*({NUM})\b", n_rest)}
     sv = {int(to_num(m.group(1))) for m in re.finditer(rf"({NUM})\s*bo\b", n_rest)} | {int(to_num(m.group(1))) for m in re.finditer(rf"so bo(?: toi da)?\s*[:=]?\s*({NUM})\b", n_rest)}
     lens = []
@@ -179,9 +236,9 @@ UNIT_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0}
 def _isnum(x) -> bool: return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
-def proposal_from_ai(d: dict) -> dict:
+def proposal_from_ai(d: dict, names=None) -> dict:
     """Converts the model's JSON into the same proposal shape the basic parser produces. Never trusts types."""
-    P = empty_proposal()
+    P = empty_proposal(); names = names or SIZES
     if not isinstance(d, dict): raise ValueError("not an object")
     if d.get("intent") == "clarify" and str(d.get("question") or "").strip(): P["question"] = str(d["question"]).strip()[:240]
     if d.get("mode") in MODES: P["mode"] = d["mode"]
@@ -194,7 +251,7 @@ def proposal_from_ai(d: dict) -> dict:
     P["auto"] = [k for k in dict.fromkeys(d.get("auto_fields") or []) if k in LIMIT_KEYS and k not in P["values"]]
     for key, arr, vk in (("sets_per_size", d.get("sets_per_size"), "sets"), ("order", d.get("order"), "quantity")):
         for it in (arr or [])[:8]:
-            if isinstance(it, dict) and it.get("size") in SIZES and _isnum(it.get(vk)): P[key][it["size"]] = int(round(it[vk]))
+            if isinstance(it, dict) and isinstance(it.get("size"), str) and (z := _canon(it["size"], names)) and _isnum(it.get(vk)): P[key][z] = int(round(it[vk]))
     P["width_request"] = bool(d.get("wants_to_change_width"))
     return P
 
@@ -209,7 +266,7 @@ def finalize(P: dict, ctx: dict | None) -> dict:
     ctx = ctx or {}; notes = list(P.get("notes") or []) + list(P.get("unit_guess") or []); q = P.get("question"); ch = []
     cur_limits = ctx.get("limits") if isinstance(ctx.get("limits"), dict) else {}
     cur_order = ctx.get("order") if isinstance(ctx.get("order"), dict) else {}
-    order_sizes = [s for s in SIZES if s in cur_order] or list(SIZES)
+    names = size_names(ctx); order_sizes = [s for s in names if s in cur_order] or list(names)
     W = ctx.get("W")
     if P.get("width_request"):
         notes.append(f"Khổ vải cố định theo đề{f' (W = {vi(float(W), 0)} mm)' if _isnum(W) else ''}, mình không đổi được. Chỉ chiều dài bàn cắt, số lớp, số bộ mới chỉnh được.")
@@ -225,8 +282,8 @@ def finalize(P: dict, ctx: dict | None) -> dict:
             if abs(v - round(v)) > 1e-9: notes.append(f"{LABELS[k]} phải là số nguyên, mình làm tròn {vi(v)} thành {int(round(v))}.")
             v = int(round(v))
         vals[k] = v
-    new_sets = {s: c for s, c in (P.get("sets_per_size") or {}).items() if s in SIZES and c >= 0}
-    new_order = {s: c for s, c in (P.get("order") or {}).items() if s in SIZES and c > 0}
+    new_sets = {z: c for s, c in (P.get("sets_per_size") or {}).items() if (z := _canon(s, names)) and c >= 0}
+    new_order = {z: c for s, c in (P.get("order") or {}).items() if (z := _canon(s, names)) and c > 0}
     if new_sets and not q:
         tot = sum(new_sets.values()); lim = vals.get("max_sets", None if "max_sets" in (P.get("auto") or []) else cur_limits.get("max_sets"))
         if tot <= 0: q = "Tổng số bộ trên một sơ đồ phải lớn hơn 0."
@@ -246,9 +303,9 @@ def finalize(P: dict, ctx: dict | None) -> dict:
     if new_order:
         merged = {s: int(v) for s, v in cur_order.items() if _isnum(v)}; merged.update(new_order)
         if merged != {s: int(v) for s, v in cur_order.items() if _isnum(v)}:
-            ch.append({"key": "order", "label": LABELS["order"], "old_text": " · ".join(f"{s} {int(cur_order[s])}" for s in SIZES if s in cur_order) or "Chưa có file đơn hàng",
-                       "new_text": " · ".join(f"{s} {merged[s]}" for s in SIZES if s in merged), "value": merged, "warn": "Đổi đơn hàng sẽ xóa kết quả đang có (bộ rập giữ nguyên)."})
-    if new_sets: ch.append({"key": "sets_per_size", "label": LABELS["sets_per_size"], "old_text": "Tự đề xuất", "new_text": " · ".join(f"{s} {new_sets[s]}" for s in SIZES if s in new_sets), "value": new_sets, "warn": "Dùng cho tab Giác theo tỷ lệ cỡ."})
+            ch.append({"key": "order", "label": LABELS["order"], "old_text": " · ".join(f"{s} {int(cur_order[s])}" for s in names if s in cur_order) or "Chưa có file đơn hàng",
+                       "new_text": " · ".join(f"{s} {merged[s]}" for s in names if s in merged), "value": merged, "warn": "Đổi đơn hàng sẽ xóa kết quả đang có (bộ rập giữ nguyên)."})
+    if new_sets: ch.append({"key": "sets_per_size", "label": LABELS["sets_per_size"], "old_text": "Tự đề xuất", "new_text": " · ".join(f"{s} {new_sets[s]}" for s in names if s in new_sets), "value": new_sets, "warn": "Dùng cho tab Giác theo tỷ lệ cỡ."})
     found = bool(ch or P.get("width_request") or P.get("auto") or vals or P.get("mode") or new_order or new_sets)
     if found and not ch and not P.get("width_request"): notes.append("Các giá trị bạn nêu đã trùng với thông số hiện tại, không có gì cần đổi.")
     return {"question": None, "changes": ch, "notes": notes, "found": found}
@@ -316,7 +373,7 @@ def build_summary(job_state: dict, req: dict | None = None, selected_plan_id: st
     plans = job_state.get("plans") or []
     if not plans: return None
     req = req or {}; inp = req.get("input") or {}; lim = req.get("limits") or {}
-    out = {"don_hang": {s: int(v) for s, v in (inp.get("order") or {}).items() if s in SIZES}, "kho_vai_mm": inp.get("W"), "che_do": MODE_TEXT.get(req.get("mode"), req.get("mode")),
+    out = {"don_hang": {s: int(v) for s, v in (inp.get("order") or {}).items() if _isnum(v)}, "kho_vai_mm": inp.get("W"), "che_do": MODE_TEXT.get(req.get("mode"), req.get("mode")),
            "gioi_han_nguoi_dung_nhap": {k: lim.get(k) for k in LIMIT_KEYS if lim.get(k) is not None}, "thoi_gian_chay_s": job_state.get("elapsed_s"),
            "trang_thai": job_state.get("status"), "da_chinh_tay_tren_man_hinh": bool(edited),
            "nhat_ky": [str(x.get("msg", ""))[:160] for x in (job_state.get("log") or [])[-8:]]}
@@ -386,8 +443,10 @@ class AIError(Exception):
     def __init__(self, kind: str): super().__init__(kind); self.kind = kind
 
 
-SETTINGS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["intent", "question", "mode", "numbers", "auto_fields", "sets_per_size", "order", "wants_to_change_width"],
-    "properties": {
+def settings_schema(names) -> dict:
+    """The JSON schema of the model's answer; `names` are the sizes of the order (the model may only use these)."""
+    return {"type": "object", "additionalProperties": False, "required": ["intent", "question", "mode", "numbers", "auto_fields", "sets_per_size", "order", "wants_to_change_width"],
+        "properties": {
         "intent": {"type": "string", "enum": ["apply", "clarify", "unrelated"], "description": "clarify nếu câu mơ hồ hoặc tự mâu thuẫn; unrelated nếu không liên quan thông số cắt"},
         "question": {"type": "string", "description": "Một câu hỏi tiếng Việt ngắn khi intent=clarify, nếu không thì chuỗi rỗng"},
         "mode": {"type": "string", "enum": ["one_way", "per_set", "free", "unchanged"], "description": "one_way: tất cả 1 chiều; per_set: mỗi bộ 1 chiều; free: xoay tự do 180 độ; unchanged: câu không nói tới"},
@@ -396,9 +455,12 @@ SETTINGS_SCHEMA = {"type": "object", "additionalProperties": False, "required": 
             "value": {"type": "number", "description": "Đúng con số người dùng viết, KHÔNG đổi đơn vị"},
             "unit": {"type": "string", "enum": ["mm", "cm", "m", "layers", "sets", "seconds", "minutes"]}}}},
         "auto_fields": {"type": "array", "items": {"type": "string", "enum": ["max_length", "max_layers", "max_sets"]}, "description": "Giới hạn mà người dùng muốn để phần mềm tự đề xuất"},
-        "sets_per_size": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["size", "sets"], "properties": {"size": {"type": "string", "enum": list(SIZES)}, "sets": {"type": "integer"}}}},
-        "order": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["size", "quantity"], "properties": {"size": {"type": "string", "enum": list(SIZES)}, "quantity": {"type": "integer"}}}},
+        "sets_per_size": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["size", "sets"], "properties": {"size": {"type": "string", "enum": list(names)}, "sets": {"type": "integer"}}}},
+        "order": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["size", "quantity"], "properties": {"size": {"type": "string", "enum": list(names)}, "quantity": {"type": "integer"}}}},
         "wants_to_change_width": {"type": "boolean", "description": "true nếu người dùng muốn đổi khổ vải"}}}
+
+
+SETTINGS_SCHEMA = settings_schema(SIZES)
 ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["text"], "properties": {"text": {"type": "string", "description": "Câu trả lời tối đa 5 câu, chép số y nguyên từ dữ liệu"}}}
 SYS_SETTINGS = ("Bạn trích xuất thông số cho phần mềm giác sơ đồ cắt vải từ một câu tiếng Việt (có thể thiếu dấu). Quy tắc: "
                 "chỉ ghi điều người dùng nêu rõ, không đoán; không đổi đơn vị, ghi đúng số và đơn vị họ viết (m, cm, mm; phút, giây); "
@@ -459,8 +521,8 @@ def understand_settings(text: str, ctx: dict, use_ai: bool, ai_ok: bool = True) 
     if not ai_ok: return basic(NO_BUDGET)
     cur = {"mode": ctx.get("mode"), "gioi_han": ctx.get("limits"), "thoi_gian_phut": ctx.get("time_budget_min")}
     try:
-        raw = call_json(SYS_SETTINGS, f"<yeu_cau>{text}</yeu_cau>\nThông số hiện tại (chỉ để tham khảo): {json.dumps(cur, ensure_ascii=False)}", SETTINGS_SCHEMA, MAX_TOKENS_SETTINGS)
-        P = proposal_from_ai(raw)
+        raw = call_json(SYS_SETTINGS, f"<yeu_cau>{text}</yeu_cau>\nThông số hiện tại (chỉ để tham khảo): {json.dumps(cur, ensure_ascii=False)}", settings_schema(size_names(ctx)), MAX_TOKENS_SETTINGS)
+        P = proposal_from_ai(raw, size_names(ctx))
         if parse_settings_basic(text)["width_request"]: P["width_request"] = True      # never let the model decide whether to explain the fixed cloth width
     except AIError as e: return basic(AI_MSG[e.kind])
     except (ValueError, TypeError, KeyError): return basic(AI_MSG["malformed"])

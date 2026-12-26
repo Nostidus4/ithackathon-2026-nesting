@@ -13,6 +13,8 @@ from .limits import RateLimiter
 from .plans import build_plan
 from .scheduler import JobQueue, QueueFull
 from .schemas import JobRequest, PlanVersionRequest
+from .sizemap import match, names_of
+from .sizes import SizeError
 from .settings import Settings
 from .workspace import current_workspace
 
@@ -120,7 +122,9 @@ class JobService:
         if state["status"] != "done": raise ValueError("Chỉ lưu bản chỉnh tay cho lượt tính đã xong.")
         parent = self.store.plan(workspace_id, job_id, parent_code)
         if parent is None: raise NotSaved() if any(p["id"] == parent_code for p in state["plans"]) else ValueError(f"Không có phương án {parent_code}")
-        req = job.req; edited = {m.marker_id: [q.model_dump(exclude_none=True) for q in m.placements] for m in body.markers}
+        req = job.req; names = names_of(req["input"])
+        try: edited = {m.marker_id: [{**q.model_dump(exclude_none=True), "size": match(q.size, names)} for q in m.placements] for m in body.markers}      # the sizes of the order, whatever spelling the page sent
+        except SizeError as e: raise ValueError(str(e))
         unknown = sorted(set(edited) - {m["marker_id"] for m in parent["markers"]})
         if unknown: raise ValueError("Không có sơ đồ số " + ", ".join(map(str, unknown)) + " trong phương án này")
         specs = [(m["counts"], m["layers"], edited.get(m["marker_id"], m["placements"])) for m in parent["markers"]]

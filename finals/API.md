@@ -1,6 +1,6 @@
 # API contract (server FastAPI, port 8700; web app served from finals/web/dist at "/")
 Interactive docs (OpenAPI): `/api/docs`, schema `/api/openapi.json`. Configuration: environment variables, see `server/settings.py` and README.
-All lengths mm unless the name says otherwise. `Input` = exam JSON {W, order, pieces}. Sizes: S,M,L,XL. Coordinates: x along the cloth, y across (0..W), origin bottom-left.
+All lengths mm unless the name says otherwise. `Input` = exam JSON {W, order, pieces}. Sizes: any names, 1 to 12 per order (see "Size names" below). Coordinates: x along the cloth, y across (0..W), origin bottom-left.
 
 GET  /api/samples                 -> [{name, W, order, thumbs:[{id, vertices}]}]   (thumbs: rough outlines for the list only)
 GET  /api/samples/{name}          -> Input
@@ -20,7 +20,7 @@ JobRequest = {
   piece_rot?: [{size, id, angle: 0|180}],      // free mode only; pieces not listed are chosen by the software
   limits: {max_layers: int|null, max_sets: int|null, max_length: number|null},   // null = software proposes
   time_budget_s: number,
-  counts?: {S:int,...} | null,                  // kind=marker: sets per size on the marker; null = software proposes
+  counts?: {<size>:int,...} | null,                  // kind=marker: sets per size on the marker; null = software proposes
   placements?: Placement[],                     // kind=renest: current marker layout, all pieces
   locked?: int[]                                // kind=renest: indices into placements that must not move
 }
@@ -36,17 +36,18 @@ JobState = {
 }
 Stop on a queued job cancels it at once (status "error", error "Đã hủy trước khi bắt đầu tính."). Stop on a running job keeps the best result so far (status "done"), or "infeasible" when nothing valid exists yet.
 kind=renest: `placements` may lack pieces the user deleted; for every set_id present the software places the missing pieces itself (appended past the right end, then packed by the engine). Pieces in `locked` keep their exact coordinates. Sets whose pieces were all deleted are dropped.
+Size names (any file): `order` and `pieces` may spell sizes as letters (S, M, 2XL), numbers (41, "41.5", also JSON numbers in `pieces[].size`) or other text ("Free size", "38-40"), 1 to 12 sizes. The same size may be written differently in `order` and `pieces` and in the other fields that carry sizes (`counts`, `piece_rot[].size`, `placements[].size`, the result file given to /api/validate): "41" = 41 = "Size 41" = "41.0", "M" = "m" = "Size M", "XXL" = "2XL" = "xx-large"; a number is never matched with a letter. The server reads each size by its key (rules in `server/sizes.py`, shared cases `tests/size_cases.json`) and from then on uses ONE name per size, the one written in `order`; that name is in every response (`counts`, `consumption_by_size`, `placements[].size`, export file, orders, shared view). Sizes only the pieces have keep the first spelling. Two spellings of one size in `order` -> 400 "...hai cách ghi của cùng một cỡ..."; more than 12 sizes -> 400 "...Tối đa 12 cỡ."; a size in `counts`, `piece_rot`, `placements` that the input does not have -> 400 "Cỡ «X» không có trong dữ liệu đầu vào (các cỡ có: ...)"; ordered size without pieces -> 400 "cỡ X có trong đơn hàng nhưng không có rập". `markers[].counts` has every size of the order (value 0 where the marker has none), small to large (letters from small to large, then numbers ascending, then other names). The /api/validate endpoint accepts a result whose size spelling differs from the input's and still rejects a size the input does not have. Plan names: `plans.mix_text` writes "2S + 1L + 1XL" for capital-letter names of up to 4 letters and "2x41 + 1x42", "3xFree size", "1x2XL" otherwise.
 Errors (all `detail` strings are Vietnamese):
 - 400 malformed body or value out of bounds, e.g. "Dữ liệu không hợp lệ. input.W: phải lớn hơn 0"; an extra `errors: [{loc, type}]` lists the fields. 422 when the body is not JSON. 413 body over 8 MB.
 - 404 unknown job id, or an id that belongs to another browser (never distinguishable), or older than the retention (30 days / 50 jobs). 429 queue full or too many active jobs for one client (default 6 queued/running per browser, 8 per network address, 12 waiting in total): show `detail` and retry later.
-- Bounds: W <= 20000 mm; sizes S/M/L/XL only; order <= 1,000,000 per size; <= 400 piece entries, <= 2000 vertices each, quantity 1..200; max_layers <= 10000, max_sets <= 1000; counts <= 1000 per size; time_budget_s 5..570 (server setting); <= 6000 placements for renest.
+- Bounds: W <= 20000 mm; size names: any text up to 24 characters or number, at most 12 sizes with a quantity > 0; order <= 1,000,000 per size; <= 400 piece entries, <= 2000 vertices each, quantity 1..200; max_layers <= 10000, max_sets <= 1000; counts <= 1000 per size; time_budget_s 5..570 (server setting); <= 6000 placements for renest.
 Jobs are saved in SQLite (`finals/var/jobs.db`, design and limits in DATABASE.md): after a restart GET /api/jobs/{id} still returns finished jobs of the same browser. A job that was queued or running during the restart is reported with `interrupted: true`, `outcome: "interrupted"`: status "done" with the last best marker as the plan (kinds marker and renest, when one was saved), otherwise status "error" with a message.
 Queue: one optimisation runs at a time on the whole machine, the others wait in arrival order. While queued, `ahead` (running job counts), `queue_position` (1 = next), `queue_length` and `wait_estimate_s` are filled. A running job saved every ~5 s; engine processes are killed on stop and on server shutdown.
 Optional fields added to JobState (existing clients can ignore them): `outcome` ("completed"|"stopped"|"cancelled"|"interrupted"), `interrupted`, `queue_position`, `queue_length`, `wait_estimate_s`, `time_budget_s`.
 Plan = {
   id, name, description, recommended: bool,
-  markers: [{marker_id, counts: {S,M,L,XL}, spreads: int[], layers: int, length_mm, efficiency (%), placements: Placement[]}],
-  metrics: {n_markers, n_spreads, total_fabric_m, efficiency (%), consumption_avg_m, consumption_by_size: {S: m,...}, waste_m, time_min},
+  markers: [{marker_id, counts: {<size>: int, ...}, spreads: int[], layers: int, length_mm, efficiency (%), placements: Placement[]}],
+  metrics: {n_markers, n_spreads, total_fabric_m, efficiency (%), consumption_avg_m, consumption_by_size: {<size>: m,...}, waste_m, time_min},
   suggested: {max_layers, max_sets, max_length}, // values used; entries typed by the user are echoed
   suggested_source: {max_layers: "user"|"auto", max_sets: ..., max_length: ...},
   validation: Validation
@@ -59,7 +60,7 @@ Exported result file (exam section 3.2/3.3) = {markers:[{marker_id, spreads}], p
 No accounts. `POST /api/jobs` answers with `Set-Cookie: cp_workspace=<random>; HttpOnly; SameSite=Lax` when the browser has none; every later request of that browser (`fetch` same-origin sends it by itself) sees only its own jobs, orders and plans. Without a cookie: lists are empty and ids answer 404. A client that does not keep cookies (curl without a jar) cannot poll its job: use a cookie jar. Repeating an order always computes again; stored results are history only (dates in `created_at`, never served instead of a run).
 `JobRequest.parent_job_id` (optional) links a job to the one it continues (for example the re-nest of a plan). `JobState.saved` is false when the disk refused the write (the job still computes and is readable from memory).
 
-    GET    /api/orders?limit&offset            -> [{order_id, name, W, order:{S,M,L,XL}, created_at, last_used, n_jobs, best_efficiency}]   (X-Total-Count)
+    GET    /api/orders?limit&offset            -> [{order_id, name, W, order:{<size>: qty}, created_at, last_used, n_jobs, best_efficiency}]   (X-Total-Count)
     GET    /api/orders/{id}                    -> same + jobs: JobSummary[]   (the order history drawer)
     GET    /api/orders/{id}/input              -> Input (reload the order into the app)
     GET    /api/orders/{id}/compare?limit&all  -> {order, plans: [{job_id, job_name, job_kind, job_created_at, settings, code, name, source, recommended, valid, parent_code, note, shared, n_markers, n_spreads, total_fabric_m, efficiency, consumption_avg_m, consumption_by_size, waste_m, time_min}]}   best plan per job + saved versions; valid first, least fabric first

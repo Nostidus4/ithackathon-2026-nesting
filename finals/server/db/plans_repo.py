@@ -3,8 +3,8 @@ from __future__ import annotations
 import json, time
 from typing import Optional
 from . import codec
+from ..sizes import sort_sizes
 
-SIZES = ("S", "M", "L", "XL")
 EDITED_RANK = 100
 
 
@@ -22,7 +22,7 @@ def insert_plan(conn, job_id: str, plan: dict, rank: int, source: str = "algorit
         conn.execute("INSERT INTO markers (plan_id, number, layers, length_mm, efficiency, placements_blob) VALUES (?,?,?,?,?,?)",
                      (plan_pk, marker["marker_id"], marker["layers"], marker["length_mm"], marker["efficiency"], codec.pack(marker["placements"])))
         marker_pk = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-        conn.executemany("INSERT INTO marker_sets (marker_id, size, sets) VALUES (?,?,?)", [(marker_pk, s, int(marker["counts"].get(s, 0))) for s in SIZES])
+        conn.executemany("INSERT INTO marker_sets (marker_id, size, sets) VALUES (?,?,?)", [(marker_pk, s, int(n)) for s, n in marker["counts"].items()])       # every size of the order, with 0 where the marker has none
         conn.executemany("INSERT INTO spreads (marker_id, number, layers) VALUES (?,?,?)", [(marker_pk, i + 1, y) for i, y in enumerate(marker["spreads"])])
     return plan_pk
 
@@ -37,7 +37,7 @@ def load_markers(conn, plan_pk: int) -> list[dict]:
     sets: dict = {}; spreads: dict = {}
     for r in conn.execute("SELECT s.marker_id, s.size, s.sets FROM marker_sets s JOIN markers m ON m.id = s.marker_id WHERE m.plan_id=?", (plan_pk,)): sets.setdefault(r[0], {})[r[1]] = r[2]
     for r in conn.execute("SELECT s.marker_id, s.layers FROM spreads s JOIN markers m ON m.id = s.marker_id WHERE m.plan_id=? ORDER BY s.number", (plan_pk,)): spreads.setdefault(r[0], []).append(r[1])
-    return [{"marker_id": m["number"], "counts": {s: sets[m["id"]][s] for s in SIZES}, "spreads": spreads[m["id"]], "layers": m["layers"], "length_mm": m["length_mm"],
+    return [{"marker_id": m["number"], "counts": {s: sets[m["id"]][s] for s in sort_sizes(sets[m["id"]])}, "spreads": spreads[m["id"]], "layers": m["layers"], "length_mm": m["length_mm"],
              "efficiency": m["efficiency"], "placements": codec.unpack(m["placements_blob"])} for m in markers]
 
 

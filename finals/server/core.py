@@ -7,8 +7,9 @@ from pathlib import Path
 import numpy as np
 import shapely
 from shapely.geometry import LinearRing, LineString, MultiPolygon, Point, Polygon
+from .sizes import sort_sizes, unify
 
-SIZES = ["S", "M", "L", "XL"]
+SIZES = ["S", "M", "L", "XL"]       # only what an order with no size names of its own looks like (assistant default); an order uses its own names
 MODES = ("one_way", "per_set", "free")
 ROOT = Path(__file__).resolve().parents[1]
 # Fewer circles per piece in the engine's overlap measure: more moves per second, +0.47 points on whole orders (issue #72).
@@ -31,6 +32,7 @@ class Order:
 
     @staticmethod
     def parse(d: dict, name="") -> "Order":
+        d = unify(d)                                    # one name per size from here on (harmless when the request model has done it already)
         W = float(d["W"])
         order = {s: int(q) for s, q in d["order"].items() if int(q) > 0}
         if not order: raise ValueError("Đơn hàng trống")
@@ -43,7 +45,7 @@ class Order:
 
     @property
     def sizes(self):
-        return sorted(self.order, key=lambda s: SIZES.index(s) if s in SIZES else 99)
+        return sort_sizes(self.order)
 
 
 def rot(v, deg):

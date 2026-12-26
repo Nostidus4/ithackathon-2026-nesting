@@ -34,7 +34,7 @@ def test_plan_respects_cutting_table_length_or_says_infeasible(client):
 def test_marker_with_given_counts(client):
     jid = submit(client, job_body("marker", budget=2, counts={"S": 1, "M": 1})); s = wait_for(client, jid)
     m = s["plans"][0]["markers"][0]
-    assert s["status"] == "done" and len(s["plans"]) == 1 and m["counts"] == {"S": 1, "M": 1, "L": 0, "XL": 0} and m["layers"] == 1 and s["mixes"] is None
+    assert s["status"] == "done" and len(s["plans"]) == 1 and m["counts"] == {"S": 1, "M": 1} and m["layers"] == 1 and s["mixes"] is None
     assert s["plans"][0]["id"] == "M1" and s["preview"]["counts"] == {"S": 1, "M": 1} and s["preview"]["placements"]
 
 
