@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ClipboardPaste, FileUp, Settings2 } from "lucide-react";
+import { AlertTriangle, ClipboardPaste, FileUp, Play, Settings2 } from "lucide-react";
 import clsx from "clsx";
 import { useApp } from "../store";
 import { api } from "../api";
@@ -7,7 +7,8 @@ import { checkInput, checkSets, parseInput } from "../inputCheck";
 import { bbox, sizesOf } from "../geometry";
 import { sizeColor } from "../colors";
 import type { Angle, InPiece, Input, Limits, Mode, SampleInfo } from "../types";
-import { Modal, Section, Seg, fmtInt } from "./ui";
+import { Modal, Section, Seg, SizeSwatch, fmtInt } from "./ui";
+import { useUx } from "../ux";
 
 export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   const b = bbox(p.vertices); const w = b.x1 - b.x0 || 1, h = b.y1 - b.y0 || 1; const k = (size - 8) / Math.max(w, h);
@@ -80,7 +81,7 @@ function InputSection() {
             <thead><tr><th>Cỡ</th><th className="text-right">Số lượng đặt</th><th className="text-right">Chi tiết/bộ</th></tr></thead>
             <tbody>
               {sizes.map((s) => { const q = input.pieces.filter((p) => p.size === s).reduce((a, p) => a + p.quantity, 0); return (
-                <tr key={s}><td><span className="mr-1.5 inline-block h-2.5 w-2.5 align-middle" style={{ background: sizeColor(s) }} />{s}</td><td className="num text-right">{fmtInt(input.order[s] || 0)}</td><td className="num text-right">{q}</td></tr>); })}
+                <tr key={s}><td><SizeSwatch size={s} />{s}</td><td className="num text-right">{fmtInt(input.order[s] || 0)}</td><td className="num text-right">{q}</td></tr>); })}
               <tr className="font-semibold"><td>Tổng</td><td className="num text-right">{fmtInt(sizes.reduce((a, s) => a + (input.order[s] || 0), 0))}</td><td /></tr>
             </tbody>
           </table>
@@ -95,8 +96,9 @@ function InputSection() {
               </ul>
             </div>
           )}
-          <div>
-            <div className="mb-1 flex items-center justify-between"><span className="text-[12px] font-semibold text-muted">Bộ rập theo cỡ</span>
+          <details>
+            <summary className="cursor-pointer text-[12.5px] font-semibold text-accent">Xem bộ rập theo cỡ</summary>
+            <div className="mb-1 mt-2 flex items-center justify-between"><span className="text-[12px] text-muted">Cỡ</span>
               <Seg size="sm" value={sz} options={sizes.map((s) => ({ v: s, label: s }))} onChange={setGSize} /></div>
             <div className="grid grid-cols-4 gap-1.5">
               {pieces.map((p, i) => (
@@ -107,7 +109,7 @@ function InputSection() {
                 </div>))}
               {pieces.length === 0 && <div className="col-span-4 text-[12px] text-bad">Cỡ này không có chi tiết.</div>}
             </div>
-          </div>
+          </details>
         </div>
       )}
     </Section>
@@ -154,9 +156,9 @@ const MODES: { v: Mode; label: string; desc: string }[] = [
   { v: "free", label: "Tự do (xoay 180°)", desc: "Từng chi tiết 0° hoặc 180°, đặt riêng bên dưới." },
 ];
 const LIMITS: { k: keyof Limits; label: string; unit: string; hint: string }[] = [
-  { k: "max_layers", label: "Số lớp tối đa / bàn trải", unit: "lớp", hint: "ví dụ 100" },
   { k: "max_sets", label: "Số bộ tối đa / sơ đồ", unit: "bộ", hint: "ví dụ 8" },
-  { k: "max_length", label: "Chiều dài bàn cắt", unit: "mm", hint: "ví dụ 12000" },
+  { k: "max_length", label: "Chiều dài bàn cắt", unit: "mm", hint: "ví dụ 8000 (= 8 m)" },
+  { k: "max_layers", label: "Số lớp tối đa / bàn trải", unit: "lớp", hint: "ví dụ 100" },
 ];
 
 function SettingsSection() {
@@ -177,12 +179,12 @@ function SettingsSection() {
         )}
         {rot && <RotModal onClose={() => setRot(false)} />}
       </Section>
-      <Section title="3. Giới hạn">
+      <Section title="3. Giới hạn (để trống: phần mềm đề xuất)">
         <div className="space-y-2.5">
           {LIMITS.map((l) => { const s = settings.limits[l.k]; return (
             <div key={l.k}>
               <div className="mb-1 flex items-center justify-between gap-2"><span className="text-[13px] font-medium">{l.label}</span>
-                <Seg size="sm" value={s.auto ? "auto" : "manual"} options={[{ v: "auto", label: "Tự đề xuất" }, { v: "manual", label: "Nhập" }]}
+                <Seg size="sm" value={s.auto ? "auto" : "manual"} options={[{ v: "auto", label: "Đề xuất" }, { v: "manual", label: "Tôi nhập" }]}
                   onChange={(v) => patchSettings({ limits: { ...settings.limits, [l.k]: { ...s, auto: v === "auto" } } })} /></div>
               {!s.auto && (
                 <div className="flex items-center gap-1.5"><input className={clsx("field num font-mono", limitErrors[l.k] && "border-bad")} inputMode="numeric" placeholder={l.hint} value={s.value} aria-label={l.label}
@@ -199,6 +201,18 @@ function SettingsSection() {
   );
 }
 
-export function Sidebar() {
-  return <div className="flex flex-col"><InputSection /><SettingsSection /></div>;
+function RunBar() {
+  const { input, planJob, limitErrors } = useApp(); const { startPlan } = useUx(); const running = planJob.busy;
+  const blocked = !input ? "Chọn dữ liệu ở bước 1 để bắt đầu." : Object.keys(limitErrors).length ? "Giá trị giới hạn nhập chưa hợp lệ." : null;
+  return (
+    <div className="sticky bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-4px_8px_rgba(15,26,34,.06)]">
+      <button className="btn btn-primary w-full !py-2.5 text-[14.5px]" onClick={startPlan} disabled={!!blocked || running} data-testid="run">
+        <Play size={15} fill="currentColor" />{running ? "Đang tính..." : planJob.state ? "Tính lại kế hoạch cắt" : "Lập kế hoạch cắt"}</button>
+      {blocked && <div className="mt-1.5 text-[12.5px] text-muted">{blocked}</div>}
+    </div>);
+}
+
+/** Slot for the assistant (components/Assistant.tsx): mounted just above the settings so it can fill them. */
+export function Sidebar({ assistant }: { assistant?: React.ReactNode } = {}) {
+  return <div className="flex min-h-full flex-col"><div className="flex-1"><InputSection />{assistant}<SettingsSection /></div><RunBar /></div>;
 }

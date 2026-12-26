@@ -5,9 +5,10 @@ import type { MarkerT, Plan } from "../types";
 import { sizesOf } from "../geometry";
 import { produced, sum } from "../metrics";
 import { download, markerDxf, markerSvg, planCsv, resultJson, safeName } from "../exporters";
-import { sizeColor } from "../colors";
 import { MarkerViewer } from "./MarkerViewer";
-import { Badge, Seg, fmt, fmtInt } from "./ui";
+import { Badge, Seg, SizeSwatch, fmt, fmtInt } from "./ui";
+import { LimitsPanel, SpreadFlow } from "./Answer";
+import { fits, tableOf } from "../ux";
 import { EditorModal } from "./EditorModal";
 
 export function MetricsGrid({ plan }: { plan: Plan }) {
@@ -55,7 +56,7 @@ export function PlanTable({ plan }: { plan: Plan }) {
 }
 
 function MarkerCard({ plan, idx, onEdit }: { plan: Plan; idx: number; onEdit: () => void }) {
-  const { input, settings } = useApp(); const m: MarkerT = plan.markers[idx];
+  const { input, settings } = useApp(); const m: MarkerT = plan.markers[idx]; const tb = tableOf(plan);
   const [colorBy, setColorBy] = useState<"size" | "set">("size"); const [labels, setLabels] = useState(true);
   if (!input) return null; const sizes = sizesOf(input).filter((s) => (m.counts[s] || 0) > 0);
   const base = safeName(`${plan.id}_somo${m.marker_id}`);
@@ -63,18 +64,19 @@ function MarkerCard({ plan, idx, onEdit }: { plan: Plan; idx: number; onEdit: ()
     <div className="card avoid-break" data-testid="marker-card">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-3 py-2">
         <div className="text-[14px] font-semibold">Sơ đồ {m.marker_id}</div>
-        <div className="text-[13px] text-muted">{sizes.map((s) => <span key={s} className="mr-2"><span className="mr-1 inline-block h-2 w-2" style={{ background: sizeColor(s) }} />{s}: <b className="text-fg">{m.counts[s]}</b> bộ</span>)}</div>
+        <div className="text-[13px] text-muted">{sizes.map((s) => <span key={s} className="mr-2"><SizeSwatch size={s} />{s}: <b className="text-fg">{m.counts[s]}</b> bộ</span>)}</div>
         <div className="num text-[13px] text-muted">Dài <b className="text-fg">{fmt(m.length_mm / 1000)} m</b> · Hiệu suất <b className="text-fg">{fmt(m.efficiency)}%</b> · {m.placements.length} chi tiết · {m.spreads.join(" + ")} lớp</div>
+        {tb.mm != null && (fits(m, tb.mm) ? <Badge kind="good"><Check size={12} />Vừa bàn cắt, dư {fmt((tb.mm - m.length_mm) / 1000)} m</Badge> : <Badge kind="bad"><X size={12} />Vượt bàn cắt {fmt((m.length_mm - tb.mm) / 1000)} m</Badge>)}
         <div className="no-print ml-auto flex flex-wrap items-center gap-1.5">
           <Seg size="sm" value={colorBy} options={[{ v: "size", label: "Màu theo cỡ" }, { v: "set", label: "Màu theo bộ" }]} onChange={setColorBy} />
           <button className={"btn btn-sm " + (labels ? "btn-on" : "")} onClick={() => setLabels(!labels)}>Nhãn</button>
           <button className="btn btn-sm" onClick={() => download(base + ".svg", markerSvg(m, input.W, { colorBy }), "image/svg+xml")}><Download size={13} />SVG</button>
           <button className="btn btn-sm" onClick={() => download(base + ".dxf", markerDxf(m, input.W), "application/dxf")}><Download size={13} />DXF</button>
-          <button className="btn btn-sm btn-primary" onClick={onEdit}><Pencil size={13} />Chỉnh tay</button>
+          <button className="btn btn-sm btn-primary" onClick={onEdit} title="Di chuyển, khóa chi tiết, rồi để phần mềm giác lại phần còn lại" data-testid="edit-marker"><Pencil size={13} />Chỉnh tay sơ đồ này</button>
         </div>
       </div>
-      <MarkerViewer className="h-[230px]" placements={m.placements} W={input.W} length={m.length_mm} colorBy={colorBy} labels={labels} compact limitLength={plan.suggested_source.max_length === "user" ? plan.suggested.max_length : null} fitKey={plan.id + m.marker_id + m.length_mm.toFixed(0)} />
-      <div className="px-3 py-1 text-[11.5px] text-muted">Mũi tên trong chi tiết: hướng 0° (sang phải) hoặc 180° (sang trái). Chế độ: {settings.mode === "one_way" ? "tất cả 1 chiều" : settings.mode === "per_set" ? "mỗi bộ 1 chiều" : "tự do"}.</div>
+      <MarkerViewer className="h-[300px]" placements={m.placements} W={input.W} length={m.length_mm} colorBy={colorBy} labels={labels} compact limitLength={tb.mm} limitKind={tb.kind} fitKey={plan.id + m.marker_id + m.length_mm.toFixed(0)} />
+      <div className="px-3 py-1 text-[11.5px] text-muted">Mũi tên trong chi tiết: hướng 0° (sang phải) hoặc 180° (sang trái). Cỡ phân biệt bằng màu và hoa văn: S trơn, M kẻ ngang, L chấm, XL lưới. Chế độ: {settings.mode === "one_way" ? "tất cả 1 chiều" : settings.mode === "per_set" ? "mỗi bộ 1 chiều" : "tự do"}.</div>
     </div>
   );
 }
@@ -85,8 +87,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
   const isEdited = edited.has(plan.id); const busy = validating.has(plan.id); const v = plan.validation;
   const orig = useMemo(() => originals.find((p) => p.id === plan.id), [originals, plan.id]);
   if (!input) return null;
-  const src = (s: string) => (s === "user" ? <Badge kind="info">người dùng nhập</Badge> : <Badge kind="neutral">phần mềm đề xuất</Badge>);
-  const base = safeName(`${inputName}_${plan.id}`);
+    const base = safeName(`${inputName}_${plan.id}`);
   return (
     <div className="space-y-4" data-testid="plan-detail">
       <div className="flex flex-wrap items-center gap-2">
@@ -102,6 +103,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
         </div>
       </div>
       <p className="text-[13px] text-muted">{plan.description}</p>
+      <LimitsPanel plan={plan} />
       {!v.ok && !busy && (
         <div className="rounded border border-bad/50 bg-bad-soft p-2.5 text-[13px] text-bad" role="alert" data-testid="validation-errors">
           <div className="mb-1 font-semibold">Máy chủ kiểm tra phát hiện lỗi (chồng lấn lớn nhất {fmt(v.max_overlap_mm)} mm, lọt ra ngoài lớn nhất {fmt(v.max_outside_mm)} mm)</div>
@@ -110,14 +112,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
       {validateError && <div className="rounded border border-bad/50 bg-bad-soft p-2 text-[13px] text-bad">Không kiểm tra được với máy chủ: {validateError} <button className="underline" onClick={() => revalidate(plan)}>Thử lại</button></div>}
       <section><h3 className="h-sec mb-1.5">Chỉ tiêu kết quả</h3><MetricsGrid plan={plan} /></section>
       <section className="avoid-break"><h3 className="h-sec mb-1.5">Kế hoạch cắt</h3><div className="card p-2"><PlanTable plan={plan} /></div></section>
-      <section className="avoid-break">
-        <h3 className="h-sec mb-1.5">Giá trị giới hạn đã dùng</h3>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {([["max_layers", "Số lớp tối đa / bàn trải", "lớp"], ["max_sets", "Số bộ tối đa / sơ đồ", "bộ"], ["max_length", "Chiều dài bàn cắt", "mm"]] as const).map(([k, label, unit]) => (
-            <div key={k} className="rounded border border-line bg-white p-2.5"><div className="text-[12px] text-muted">{label}</div>
-              <div className="flex items-baseline justify-between gap-2"><span className="num text-[18px] font-semibold">{plan.suggested[k] == null ? "–" : fmtInt(plan.suggested[k] as number)} <span className="text-[12px] font-normal text-muted">{unit}</span></span>{src(plan.suggested_source[k])}</div></div>))}
-        </div>
-      </section>
+      <SpreadFlow plan={plan} />
       <section>
         <h3 className="h-sec mb-1.5">Hình vẽ sơ đồ ({plan.markers.length})</h3>
         <div className="space-y-3">{plan.markers.map((m, i) => <MarkerCard key={m.marker_id} plan={plan} idx={i} onEdit={() => setEditIdx(i)} />)}</div>
