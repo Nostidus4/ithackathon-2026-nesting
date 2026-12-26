@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
-from . import endgame
+from . import endgame, pairs
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
@@ -33,6 +33,9 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # share of the time for the endgame (endgame.py); learn_gain = 1: the expected gain of merging and of compressing further is learned from
        # the finished jobs instead of fixed (idea and first version: #69)
        "end_share": .38, "learn_gain": 0, "merge_gain": [.007, .006], "cont_gain": [.003, .003],
+       # interlocking pairs (pairs.py, issue #110): share of the fresh jobs that nest pairs of pieces as one item (0 = off), share of the pieces
+       # that go into pairs, lowest hull gain accepted, share of the job time for the nesting of pairs (the rest compresses the free pieces)
+       "pair_share": 0.0, "pair_frac": .6, "pair_gmin": .01, "pair_split": .6, "pair_secs": 20.0,
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -191,7 +194,7 @@ class Planner:
                      if sum(n) == k and all(v <= q for v, q in zip(n, self.q)) and self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
         self.forced = {}; self.cand_set = set(self.cand); self.gapw: dict[tuple, tuple] = {}       # mix -> (L, wide-gap share) of its current layout
-        self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None
+        self.layouts: dict[tuple, list] = {}; self.probed: set = set(); self.fatal = None; self.ptab = None
         self.gains = {"merge": [0.0, 0], "cont": [0.0, 0]}; self.expect = None; self.ending = False; self.end_share = CFG["end_share"] if end_share is None else end_share    # realised gains [sum, count]; expect: (length to beat, factor) of the job just chosen
 
     # ---- helpers
@@ -390,13 +393,16 @@ class Planner:
                 T = self.fit_time(n, T)
                 self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; expect = self.expect
                 bw = kd == "fresh" and self.mode == "per_set" and CFG["ps_borrow"] > 0 and self.r.random() < CFG["ps_borrow"]
+                pw = kd == "fresh" and not bw and bool(self.ptab) and self.r.random() < CFG["pair_share"]
                 if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
+                elif pw: run = pairs.PairRun(self, n, fl, T, jid * 7919 % 100003, self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]); self.stats["pair"] = self.stats.get("pair", 0) + 1
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
                 self.running[jid] = (run, n)
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
             try: res = run.run()
             finally: kill.cancel()
             if bw: fl = run.flips                            # the split was chosen from the free layout
+            if pw and not run.used: self.stats["pair_plain"] = self.stats.get("pair_plain", 0) + 1       # no pair fitted, or the step failed: the plain job ran
             ok = bool(res) and self.accept(n, fl, res[1])
             if not res and run.err and not run.stopped: self.diagnose(n)
             with self.lock:
@@ -472,7 +478,7 @@ class Planner:
 
     def run(self):
         total = self.budget; end = endgame.share(self, self.end_share) * total; self.budget = total - end        # the whole schedule of the search moves forward
-        self.precheck(); self.t0 = time.time(); th = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.procs)]
+        self.precheck(); self.start_pairs(); self.t0 = time.time(); th = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.procs)]
         for t in th: t.start()
         for t in th: t.join()
         if self.fatal: raise self.fatal
@@ -482,6 +488,16 @@ class Planner:
             raise Infeasible(self.why_infeasible(miss))
         if end: self.ending = True; endgame.run(self, self.left())
         return self
+
+    def start_pairs(self):
+        """The pair table in a thread of its own (cached by order): jobs use pairs from the moment it is ready and never wait for it."""
+        if not CFG["pair_share"] : return
+        def go():
+            try:
+                t = pairs.table(self.o, min(CFG["pair_secs"], .15 * self.budget))
+                self.ptab = {k: v for k, v in t.items() if v[0] > CFG["pair_gmin"]}
+            except Exception as e: self.last_err = f"pairs {e!r}"
+        threading.Thread(target=go, daemon=True).start()
 
     def why_infeasible(self, miss):
         """Vietnamese explanation: which size could not be placed under the limits, and how long the best layout found is."""
