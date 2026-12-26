@@ -31,15 +31,15 @@ def graded(base, g):
     return {s: sc(base, 1 + d) for s, d in zip(SIZES, step)}
 
 
-n = 0
+n = 0; SRC = {}   # instance -> real order it was derived from (for hold-out training)
 for i in range(150 if off else 0):                                   # (a) graded official kits
     d = R.choice(off); target = R.uniform(.5, 1.7) * 1e6; f = (target / kit_area(d["pieces"])) ** .5; W = width_choice()
     base = sc(d["pieces"], f); n += finish(f"a{i:03d}", W, graded(base, R.uniform(.03, .08)))
 for i in range(60):                                                  # (b) real kits rescaled
-    k = R.choice(sorted(real)); d = real[k]; f = R.uniform(.8, 1.2); W = width_choice()
+    k = R.choice(sorted(real)); d = real[k]; f = R.uniform(.8, 1.2); W = width_choice(); SRC[f"b{i:03d}"] = k
     n += finish(f"b{i:03d}", W, {s: sc([p for p in d["pieces"] if p["size"] == s], f) for s in SIZES})
 for i in range(60):                                                  # (c) real kits with pieces dropped / added
-    k = R.choice(sorted(real)); d = real[k]; f = R.uniform(.85, 1.15); W = width_choice(); donor = R.choice(off or list(real.values()))
+    k = R.choice(sorted(real)); d = real[k]; f = R.uniform(.85, 1.15); W = width_choice(); donor = R.choice(off or list(real.values())); SRC[f"c{i:03d}"] = k
     ids = sorted({p["id"] for p in d["pieces"]}); drop = set(R.sample(ids, R.randint(0, max(0, len(ids) // 4)))); base = {}
     extra = R.sample(donor["pieces"], R.randint(0, 5)) if off else []
     ef = (kit_area([p for p in d["pieces"] if p["size"] == "M"]) / max(1, kit_area(donor["pieces"])) * R.uniform(.05, .3)) ** .5 if off else 1
@@ -48,4 +48,5 @@ for i in range(60):                                                  # (c) real 
         keep = [p for p in d["pieces"] if p["size"] == s and p["id"] not in drop]
         base[s] = sc(keep, f) + [dict(p, id=f"x{j}") for j, p in enumerate(sc(extra, ef * (1 + dd)))]
     n += finish(f"c{i:03d}", W, base)
+json.dump(SRC, open(os.environ.get("SOURCES", OUT + "_sources.json"), "w"))
 print("instances written:", n, "->", OUT)
