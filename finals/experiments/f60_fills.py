@@ -75,10 +75,10 @@ def report(files):
 if __name__ == "__main__":
     if sys.argv[1] == "report": report(sys.argv[2:]); sys.exit()
     out = sys.argv[2]; opt = dict(zip(sys.argv[3::2], sys.argv[4::2])); T = float(opt.get("--secs", 120)); pre = float(opt.get("--pre", 240)); seeds = [int(x) for x in opt.get("--seeds", "71,72").split(",")]
-    si, sn = [int(x) for x in opt.get("--shard", "0/1").split("/")]; end = time.time() + 60 * float(opt.get("--minutes", 1e4)); root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); J = []
+    si, sn = [int(x) for x in opt.get("--shard", "0/1").split("/")]; end = time.time() + 60 * float(opt.get("--minutes", 1e4)); root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); recdir = os.path.join(os.environ["EXTRA"], "records") if os.environ.get("EXTRA") else os.path.join(root, "results/records"); J = []
     per = {}
     for name in opt.get("--orders", ORDERS).split(","):
-        _, o = load(name); fr = frame(o, json.loads(gzip.open(os.path.join(root, "results/records", name + ".json.gz")).read()))
+        _, o = load(name); fr = frame(o, json.loads(gzip.open(os.path.join(recdir, name + ".json.gz")).read()))
         per[name] = (o, [(n, c["L"]) for n, c in sorted(fr.items(), key=lambda t: -t[1]["L"] * t[1]["v"]) if 4 <= sum(n) <= 10][:3])
     for sd in seeds:
         for k in range(3):
