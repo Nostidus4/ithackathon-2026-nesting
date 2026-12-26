@@ -3,7 +3,7 @@ import { ArrowUpRight, Search, ClipboardPaste, Upload, Shapes } from "lucide-rea
 import type { InPiece, SampleInfo } from "../types";
 import { area, bbox } from "../geometry";
 import { api } from "../api";
-import { Skeleton, fmtInt } from "./ui";
+import { EmptyState, Skeleton, fmtInt } from "./ui";
 import { sum } from "../metrics";
 
 function Swatch({ name }: {name: string}) {
@@ -64,7 +64,7 @@ export function Landing({ samples, loading, over, error, onFile, onPaste, onPick
         aria-label="Tìm mã đơn" onChange={e => setQuery(e.target.value)} /></label>
     </div>
     {!samples.length && !error && <div className="orders" aria-busy aria-label="Đang tải danh sách đơn hàng">{Array.from({ length: 6 }, (_, i) => <div key={i} className="orders-skel"><Skeleton className="h-8 w-28" /><Skeleton className="h-4 w-16" /><Skeleton className="ml-auto h-4 w-20" /></div>)}</div>}
-    {samples.length > 0 && !filtered.length && <p role="status">Không tìm thấy đơn hàng.</p>}
+    {samples.length > 0 && !filtered.length && <EmptyState icon={<Search size={20}/>} title="Không tìm thấy đơn hàng" action={<button className="text-accent underline" onClick={() => setQuery("")}>Xóa tìm kiếm</button>}>Thử mã đơn khác.</EmptyState>}
     <div className="orders">{filtered.map((s, i) =>
       <button key={s.name} className="nep-rise" style={{ "--i": Math.min(i, 10) + 3 } as React.CSSProperties} disabled={loading} onClick={() => onPick(s.name)}>
         <Swatch name={s.name}/>

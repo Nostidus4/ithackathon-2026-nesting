@@ -57,7 +57,7 @@ export function InputSection({landing = false}: {landing?: boolean}) {
   </>;
   const totalQty = input ? sizes.reduce((a, s) => a + (input.order[s] || 0), 0) : 0;
   return (
-    <Section title="Đơn hàng">
+    <Section title="Đơn hàng" attrs={{ "data-setting": "order sets_per_size" }}>
       <Disclosure title={input ? inputName : "Chọn dữ liệu"} summary={input ? "Đổi đơn" : undefined} open={!input || errors.length > 0 ? true : undefined} defaultOpen={false} testid="order-disc">
         <div className="space-y-2 pb-1 pt-2">
           <select className="field" value={samples.some((s) => s.name === inputName) ? inputName : ""} disabled={loading} onChange={(e) => pickSample(e.target.value)} aria-label="Chọn bộ dữ liệu mẫu">
@@ -185,7 +185,7 @@ function SettingsSection({ showTime }: { showTime: boolean }) {
   return (
     <>
       <Section title="Chiều hướng giác">
-        <div className="space-y-1.5" role="radiogroup" aria-label="Chiều hướng giác">
+        <div className="space-y-1.5" role="radiogroup" aria-label="Chiều hướng giác" data-setting="mode">
           {MODES.map((m, i) => <div key={m.v} className="nep-rise" style={{ "--i": i } as React.CSSProperties}><RadioCard name="mode" checked={settings.mode === m.v} onChange={() => patchSettings({ mode: m.v })} title={m.label} desc={settings.mode === m.v ? m.desc : undefined} /></div>)}
         </div>
         {settings.mode === "free" && (
@@ -193,7 +193,7 @@ function SettingsSection({ showTime }: { showTime: boolean }) {
         )}
         {rot && <RotModal onClose={() => setRot(false)} />}
       </Section>
-      <section className="border-b border-line px-5 py-3">
+      <section className="border-b border-line px-5 py-3" data-setting="max_length max_layers max_sets">
         <Disclosure title="Giới hạn" summary={typed ? `${typed} giá trị do bạn nhập` : "Phần mềm tự đề xuất"} defaultOpen={typed > 0} testid="limits-disc">
           <div className="space-y-3 pb-1 pt-3">
             {LIMITS.map((l) => { const s = settings.limits[l.k]; return (
@@ -207,7 +207,7 @@ function SettingsSection({ showTime }: { showTime: boolean }) {
           </div>
         </Disclosure>
       </section>
-      {showTime && <Section title="Thời gian tối đa">
+      {showTime && <Section title="Thời gian tối đa" attrs={{ "data-setting": "time_budget" }}>
         <Seg label="Thời gian tối đa" value={settings.timeBudget} options={[1, 3, 5, 10].map((m) => ({ v: m, label: `${m} phút` }))} onChange={(v) => patchSettings({ timeBudget: v })} />
         <p className="mt-2 text-[12.5px] text-muted">Bấm Dừng bất kỳ lúc nào để giữ kết quả tốt nhất đã có.</p>
       </Section>}
@@ -223,12 +223,22 @@ function RunBar() {
   return (
     <div className="bottom-0 z-10 border-t border-line-strong bg-white px-4 py-3 shadow-[0_-6px_12px_rgba(16,28,55,.05)] lg:sticky">
       {input && !blocked && <div className="mb-2 text-[12.5px] text-muted">Giác {MODE_SHORT[settings.mode]} · {typed ? `${typed} giới hạn tự nhập` : "giới hạn tự đề xuất"} · tối đa {settings.timeBudget} phút</div>}
-      <Button variant="primary" size="lg" className="w-full" onClick={startPlan} disabled={!!blocked} loading={running} data-testid="run" icon={<Play size={15} fill="currentColor" />}>{running ? "Đang tính..." : planJob.state ? "Tính lại kế hoạch cắt" : "Lập kế hoạch cắt"}</Button>
+      <Button variant={planJob.state && !running ? "secondary" : "primary"} size="lg" className="w-full" onClick={startPlan} disabled={!!blocked} loading={running} data-testid="run" icon={<Play size={15} fill="currentColor" />}>{running ? "Đang tính..." : planJob.state ? "Tính lại kế hoạch cắt" : "Lập kế hoạch cắt"}</Button>
       {blocked && <div className="mt-1.5 text-[12.5px] text-muted">{blocked}</div>}
     </div>);
 }
 
 /** Slot for the assistant (components/Assistant.tsx): mounted just above the settings so it can fill them. */
 export function Sidebar({ assistant, showRun = true }: { assistant?: React.ReactNode; showRun?: boolean } = {}) {
+  // the assistant announces which settings it changed; pulse them so the change is seen
+  useEffect(() => {
+    const on = (e: Event) => {
+      const keys = (e as CustomEvent<string[]>).detail ?? [];
+      const hit = new Set<HTMLElement>();
+      for (const k of keys) document.querySelectorAll<HTMLElement>(`[data-setting~="${k}"]`).forEach((el) => hit.add(el));
+      hit.forEach((el) => { el.classList.remove("setting-pulse"); void el.offsetWidth; el.classList.add("setting-pulse"); window.setTimeout(() => el.classList.remove("setting-pulse"), 1700); });
+    };
+    window.addEventListener("settings:applied", on); return () => window.removeEventListener("settings:applied", on);
+  }, []);
   return <div className="flex min-h-full flex-col"><div className="flex flex-1 flex-col"><InputSection />{assistant}<SettingsSection showTime={showRun} /></div>{showRun && <RunBar />}</div>;
 }
