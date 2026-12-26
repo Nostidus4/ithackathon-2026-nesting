@@ -64,7 +64,7 @@ export function Landing({ samples, loading, over, error, onFile, onPaste, onPick
       <div className="fabric-photo" style={{ backgroundImage: PLACEHOLDER, backgroundSize: "cover", backgroundPosition: "right center" }} aria-hidden>
         <picture>
           <source type="image/avif" srcSet={IMG("avif")} sizes="(min-width: 900px) 1100px, 100vw" />
-          <img src="/images/cutting-studio-1200.webp" srcSet={IMG("webp")} sizes="(min-width: 900px) 1100px, 100vw" width="1200" height="400" alt="" fetchPriority="high" decoding="async" />
+          <img src="/images/cutting-studio-1200.webp" srcSet={IMG("webp")} sizes="(min-width: 900px) 1100px, 100vw" width="1200" height="400" alt="" fetchPriority="auto" decoding="async" />
         </picture>
       </div>
     </div>
