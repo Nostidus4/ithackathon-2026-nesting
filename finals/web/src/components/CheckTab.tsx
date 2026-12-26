@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
 import { FileUp, FileCheck2, ShieldCheck, Check, X as XIcon, Crosshair } from "lucide-react";
 import clsx from "clsx";
+import "./check.css";
 import { useApp } from "../store";
 import { api } from "../api";
 import { checkInput, stripBom } from "../inputCheck";
 import { checkResult } from "../resultCheck";
 import { area, sizesOf } from "../geometry";
 import type { Input, Mode, Placement, ResultFile, Validation } from "../types";
-import { Badge, Button, EmptyState, Seg, Skeleton, fmt } from "./ui";
+import { Badge, Button, Seg, Skeleton, Switch, fmt } from "./ui";
 import { MarkerViewer } from "./MarkerViewer";
 import { sum } from "../metrics";
 import { maxOf } from "../safe";
@@ -91,24 +92,25 @@ export function CheckTab() {
       <div className="check-form">
         <h2>Kiểm tra kết quả</h2>
         <p>Đối chiếu sơ đồ cắt với đơn hàng và các giới hạn đã đặt.</p>
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            {appInput && <label className="use-current"><input type="checkbox" checked={useApp_} onChange={(e) => setUseApp(e.target.checked)} />Dùng dữ liệu đang nạp ({inputName})</label>}
-            {!(useApp_ && appInput) && <Drop label="File dữ liệu đầu vào" name={inp?.name ?? null} onText={loadIn} />}
-          </div>
+        {appInput && <div className="use-card mb-3"><Switch checked={useApp_} onChange={setUseApp} label={<span><b>Dùng đơn hàng đang mở</b><small>{inputName}{!useApp_ && " · đang dùng file khác"}</small></span>} /></div>}
+        <div className={useApp_ && appInput ? "grid gap-3" : "grid gap-3 md:grid-cols-2"}>
+          {!(useApp_ && appInput) && <Drop label="File dữ liệu đầu vào" name={inp?.name ?? null} onText={loadIn} />}
           <Drop label="File kết quả" name={res?.name ?? null} onText={loadRes} />
         </div>
-        <div className="check-tools flex flex-wrap items-center gap-3">
+        <div className="check-tools flex flex-wrap items-center gap-x-3 gap-y-3 max-sm:flex-col max-sm:items-stretch">
           <span className="text-muted">Chiều hướng</span>
           <Seg value={mode} onChange={setMode} options={[{ v: "one_way", label: "Tất cả 1 chiều" }, { v: "per_set", label: "Mỗi bộ 1 chiều" }, { v: "free", label: "Tự do" }]} />
-          <Button variant="primary" onClick={run} disabled={!input || !res} loading={busy} icon={<ShieldCheck size={15} />} data-testid="run-check">{busy ? "Đang kiểm tra..." : "Kiểm tra"}</Button>
-          {!res && <span className="text-[12.5px] text-muted">Chọn file kết quả để bắt đầu.</span>}
+          <Button variant="primary" onClick={run} disabled={!input || !res} loading={busy} icon={<ShieldCheck size={15} />} data-testid="run-check">{busy ? "Đang kiểm tra..." : res ? "Kiểm tra" : "Chọn file kết quả để kiểm tra"}</Button>
 
         </div>
         {errs.length > 0 && <div className="rounded border border-bad/50 bg-bad-soft p-2 text-[13px] text-bad" role="alert"><ul className="list-disc pl-4">{errs.map((e, i) => <li key={i}>{e}</li>)}</ul></div>}
         {netErr && <div className="rounded border border-bad/50 bg-bad-soft p-2 text-[13px] text-bad" role="alert">{netErr}</div>}
       </div>
-      {!val && !busy && !res && !netErr && <EmptyState icon={<ShieldCheck size={28} />} title="Chưa có file để kiểm tra">Thả file kết quả (JSON) vào ô bên trên. Phần mềm kiểm tra độc lập với thuật toán, theo từng điều kiện của đề.</EmptyState>}
+      {!val && !busy && !res && !netErr && (
+        <div className="card mx-auto max-w-[960px] p-4"><h3 className="mb-2 text-[14px] font-semibold">Phần mềm sẽ kiểm tra những điều kiện này</h3>
+          <ul className="grid gap-x-6 gap-y-1.5 text-[13px] text-muted md:grid-cols-2">{RULES.map((r) => <li key={r.id} className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-good" aria-hidden />{r.title}</li>)}</ul>
+          <p className="mt-2 text-[12.5px] text-muted">Kiểm tra độc lập với thuật toán, viết riêng từ đề.</p></div>
+      )}
       {busy && <div className="card space-y-2 p-4" aria-busy="true" aria-label="Đang kiểm tra"><Skeleton style={{ height: 22, width: "40%" }} />{RULES.map((r) => <Skeleton key={r.id} style={{ height: 18 }} />)}</div>}
       {val && !busy && (
         <div className="card min-w-0 p-4 [overflow-wrap:anywhere]" data-testid="check-result">

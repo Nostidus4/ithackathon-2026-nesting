@@ -9,7 +9,7 @@ export function HistoryButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className="btn btn-sm" title="Lịch sử đã lưu" aria-label="Lịch sử đã lưu" onClick={() => setOpen(true)} onPointerEnter={warm} onFocus={warm} data-testid="history"><History size={18} /></button>
+      <button className="btn btn-sm hdr-lbl" title="Lịch sử đã lưu" aria-label="Lịch sử đã lưu" onClick={() => setOpen(true)} onPointerEnter={warm} onFocus={warm} data-testid="history"><History size={18} /><span className="hidden whitespace-nowrap lg:inline">Lịch sử</span></button>
       {open && <Suspense fallback={null}><Drawer onClose={() => setOpen(false)} /></Suspense>}
     </>
   );

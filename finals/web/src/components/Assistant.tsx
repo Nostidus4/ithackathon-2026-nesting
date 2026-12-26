@@ -96,7 +96,7 @@ export function Assistant() {
       <div className="disc" data-open={open}>
         <div className="ai-head">
           <button type="button" className="ai-toggle" aria-expanded={open} onClick={() => { setOpen(!open); writeBool(LS_OPEN, !open); }} data-testid="assistant-toggle">
-            <ChevronRight size={15} className="disc-chev text-muted" aria-hidden /><span className="h-sec">Trợ lý</span>{badge}
+            <ChevronRight size={15} className="disc-chev text-muted" aria-hidden /><span className="h-sec side-h">Trợ lý</span>{badge}
           </button>
           {status?.ai_available && <Switch checked={useAi} onChange={toggleAi} label={<span className="text-[12px] text-muted"><span aria-hidden>AI</span><span className="sr-only">Dùng AI để hiểu câu</span></span>} />}
         </div>

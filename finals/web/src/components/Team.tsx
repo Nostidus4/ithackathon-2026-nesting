@@ -11,7 +11,7 @@ export function TeamButton() {
   const members = (d?.members ?? []).filter((m) => (m.name || "").trim() || (m.student_id || "").trim());
   return (
     <>
-      <button title="Nhóm thực hiện" aria-label="Nhóm thực hiện" className="btn btn-sm" onClick={() => setOpen(true)} data-testid="team"><Users size={18} /></button>
+      <button title="Nhóm thực hiện" aria-label="Nhóm thực hiện" className="btn btn-sm hdr-lbl" onClick={() => setOpen(true)} data-testid="team"><Users size={18} /><span className="hidden whitespace-nowrap lg:inline">Nhóm</span></button>
       {open && (
         <Modal title="Nhóm thực hiện" onClose={() => setOpen(false)} footer={<button className="btn btn-primary" onClick={() => setOpen(false)}>Đóng</button>}>
           {d?.team_name?.trim() && <div className="mb-2 text-[14px] font-semibold">{d.team_name}</div>}

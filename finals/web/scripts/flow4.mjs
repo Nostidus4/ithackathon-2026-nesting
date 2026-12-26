@@ -21,7 +21,7 @@ await T("ratio tab auto", async () => { await clickText("button", "Phần mềm 
 await T("check tab", async () => {
   await clickText("button", "Kiểm tra file"); await sleep(200);
   const inputs = await page.$$('main input[type="file"]');
-  await page.evaluate(() => { const c = [...document.querySelectorAll("input[type=checkbox]")].find((x) => x.parentElement.textContent.includes("Dùng dữ liệu đang nạp")); if (c) c.click(); });
+  await page.evaluate(() => { const c = [...document.querySelectorAll("input[type=checkbox]")].find((x) => x.parentElement.textContent.includes("Dùng đơn hàng đang mở")); if (c) c.click(); });
   await sleep(200); const ins = await page.$$('main input[type="file"]');
   void inputs; await ins[0].uploadFile("/Users/mac/Documents/ITHackathon/finals/data/dev3-105-pcs.json"); await sleep(200);
   const ins2 = await page.$$('main input[type="file"]'); await ins2[ins2.length - 1].uploadFile(SP + "/dev3_result_ok.json"); await sleep(200);
