@@ -9,6 +9,7 @@ import { MarkerViewer } from "./MarkerViewer";
 import { Badge, Seg, SizeSwatch, fmt, fmtInt } from "./ui";
 import { LimitsPanel, SpreadFlow } from "./Answer";
 import { fits, tableOf } from "../ux";
+import { planLabel } from "../planLabel";
 import { lazy, Suspense } from "react";
 const EditorModal = lazy(() => import("./EditorModal"));
 const SavedVersions = lazy(() => import("./SavedVersions"));
@@ -85,7 +86,7 @@ function MarkerCard({ plan, idx, onEdit }: { plan: Plan; idx: number; onEdit: ()
 }
 
 export function PlanDetail({ plan }: { plan: Plan }) {
-  const { input, edited, originals, setEdit, validating, revalidate, validateError, setReport, inputName } = useApp();
+  const { input, edited, originals, setEdit, validating, revalidate, validateError, setReport, inputName, plans } = useApp();
   const [view, setView] = useState("Sơ đồ");
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const isEdited = edited.has(plan.id); const busy = validating.has(plan.id); const v = plan.validation;
@@ -95,7 +96,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
   return (
     <div className="space-y-4" data-testid="plan-detail">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-[17px] font-semibold">{plan.name}</h2>
+        <h2 className="text-[17px] font-semibold">{planLabel(plan, plans)}</h2>
         {plan.recommended && <Badge kind="good">Đề xuất</Badge>}
         {isEdited && <Badge kind="warn">Đã chỉnh tay</Badge>}
         {busy ? <Badge kind="neutral"><Loader2 size={12} className="animate-spin" /> Đang kiểm tra</Badge> : v.ok ? <Badge kind="good"><Check size={12} /> Hợp lệ</Badge> : <Badge kind="bad"><X size={12} /> Không hợp lệ ({v.errors.length} lỗi)</Badge>}

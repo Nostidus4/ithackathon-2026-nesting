@@ -15,6 +15,7 @@ import { AdvisorSlot } from "./AdvisorSlot";
 import { fitSummary, useUx } from "../ux";
 import { PatternDesk as OrderPreview } from "./PatternDesk";
 import Present from "./Present";
+import { planLabel } from "../planLabel";
 
 function LogList({ st, h = "h-[150px]" }: { st: JobState | null; h?: string }) {
   const ref = useRef<HTMLOListElement>(null); const n = st?.log.length ?? 0;
@@ -119,7 +120,7 @@ function Compare({ plans, selectedId, onSelect, edited }: { plans: Plan[]; selec
           {plans.map((p) => { const f = fitSummary(p); const d = p.metrics.total_fabric_m - minFab; return (
             <tr key={p.id} onClick={() => onSelect(p.id)} tabIndex={0} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSelect(p.id))} data-testid="plan-row" aria-selected={p.id === selectedId}
               className={clsx("cursor-pointer", p.id === selectedId ? "bg-accent-soft" : "hover:bg-surface2", p.recommended && "shadow-[inset_3px_0_0_var(--good)]")}>
-              <td><span className="font-semibold">{p.name}</span> {p.recommended && <Badge kind="good">Đề xuất</Badge>} {edited.has(p.id) && <Badge kind="warn">Đã chỉnh</Badge>}</td>
+              <td><span className="font-semibold">{planLabel(p, plans)}</span> {p.recommended && <Badge kind="good">Đề xuất</Badge>} {edited.has(p.id) && <Badge kind="warn">Đã chỉnh</Badge>}</td>
               <td className="num text-right font-semibold">{fmt(p.metrics.efficiency)}
                 <div className="efficiency-bar"><div style={{width: Math.max(0,Math.min(100,p.metrics.efficiency)) + "%"}} /></div>
               </td>

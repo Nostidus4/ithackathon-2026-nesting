@@ -49,7 +49,7 @@ function Shell() {
               ? <Lazy fallback={<div className="h-[49px] border-b border-line" />}><Assistant /></Lazy>
               : <div className="flex h-[49px] items-center gap-2 border-b border-line px-4 text-[13px] text-muted"><span className="font-semibold text-fg">Trợ lý</span><span>Chọn đơn hàng để dùng</span></div>} />
           </aside>}
-          <main ref={main} className="nep-main scroll-thin min-w-0 flex-1 p-4 min-[900px]:overflow-y-auto">
+          <main ref={main} className={clsx("nep-main scroll-thin min-w-0 flex-1 p-4 min-[900px]:overflow-y-auto", tab === "plan" && input && "max-[899px]:pb-24")}>
             <div className={tab === "plan" ? "" : "hidden"}>{input ? <Lazy><PlanTab /></Lazy> : <InputSection landing />}</div>
             {seen.has("ratio") && <div className={tab === "ratio" ? "" : "hidden"}>{input ? <Lazy><RatioTab /></Lazy> : <InputSection landing compact />}</div>}
             {seen.has("check") && <div className={tab === "check" ? "" : "hidden"}><Lazy><CheckTab /></Lazy></div>}
