@@ -58,11 +58,12 @@ Từng bước góp bao nhiêu (trung bình, một lượt mỗi đơn): sơ đ�
 | Rút ngắn cuối bằng quy hoạch tuyến tính | #51 | Bớt 0,35 đến 0,56% vải, 8/8 lượt có lợi | **Đã vào main** |
 | Nén dài từ giữa giờ (lc50) | #44 | +0,12 điểm (sai số chuẩn 0,10; 16 cặp) | Chưa đủ chắc |
 | Engine tính 4 làn | #54 | Nhanh hơn 31% trên Mac, nhưng cả đơn trên x86: -0,02 [-0,20; +0,15] | Không merge |
+| Engine nhanh hơn: thoát sớm, PGO, LTO | #89 | Thoát sớm: +8% tốc độ, độ dài -0,04% [-0,34; +0,27]; PGO chậm hơn 21% | Không merge |
 | Giảm số cực của engine | #72 | Cả đơn +0,47 điểm [0,34; 0,59], thắng 26/30 cặp | **Đã vào main** |
 | Phá rồi xếp lại | #64 | Kém nén liên tục 0,79% | Loại |
 | Học tăng cường chọn bước phá | #68 | Kém nén liên tục 1,4% | Loại |
 | Bầy Săn (parallel tempering) | #71 | Sơ đồ dài hơn cách tốt nhất 1,1%, thua 4/4 bộ | Loại |
-| Giải chính xác từng vùng hở | #77 | 87% trong 444 cửa sổ không rút ngắn được khi giữ nguyên hai bên | Đang đo lần cuối, nghiêng về loại |
+| Giải chính xác từng vùng hở | #77 | Kém nén liên tục 0,46 đến 1,40% trên 12 sơ đồ; 95% cửa sổ 5-9 chi tiết đã tối ưu | Loại |
 | Nở dần: co chi tiết nhỏ rồi phồng lại | #81 | Cả đơn +0,06 điểm [-0,06; +0,17], thắng 17/30 | Không merge |
 | Chuỗi găng | #78 | Hơn chọn ngẫu nhiên 0,21% [0,10; 0,33], ngang engine (+0,03% [-0,13; +0,20]) | Đang đo lại với code nhanh hơn |
 | Chặng cuối dồn 4 nhân mỗi sơ đồ | #79 | Cùng tổng thời gian: +0,18 điểm [0,05; 0,30], thắng 15/20 cặp | **Có lợi**, có trong `record.py`, chưa vào app |
