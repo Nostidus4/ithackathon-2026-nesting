@@ -26,6 +26,12 @@ def rect(w, h): return [[0, 0], [w, 0], [w, h], [0, h]]
 def order(qty): return Order.parse({"W": 100, "order": qty, "pieces": [{"id": "R1", "size": s, "quantity": 1, "vertices": rect(40 + 2 * i, 30)} for i, s in enumerate(["S", "M", "L", "XL"])]}, "t")
 
 
+@pytest.fixture(autouse=True)
+def three_job_kinds(monkeypatch):
+    """The simulation knows fresh, merge and cont jobs, and main has no other (issue #132)."""
+    for k in ("auto_sets", "periodic"): monkeypatch.setitem(pl.CFG, k, 0)
+
+
 @pytest.fixture
 def learn(monkeypatch): return lambda v: monkeypatch.setitem(pl.CFG, "learn_gain", v)
 

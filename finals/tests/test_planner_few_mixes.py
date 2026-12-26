@@ -42,7 +42,8 @@ def test_worker_survives_a_failing_choice(monkeypatch):
     assert len(jobs) > 1 and p.stats["choose_errors"] > 1 and not t.is_alive()
 
 
-def test_small_kits_get_larger_markers_and_normal_orders_do_not():
+def test_small_kits_get_larger_markers_and_normal_orders_do_not(monkeypatch):
+    monkeypatch.setitem(PL.CFG, "auto_sets", 0)
     dev3 = PL.Planner(Order.parse(json.load(open("data/dev3-105-pcs.json")), "d"), "free", {}); assert (dev3.kf, dev3.km) == (16, 16)
     assert PL.Planner(dev3.o, "free", {"max_sets": 5}).kf == 5
     for nm in ("228", "Z80252", "44720", "232161", "282626", "54304", "9968", "IN51", "PPJ-QJM-002-100CT", "V3207-BLUE"):

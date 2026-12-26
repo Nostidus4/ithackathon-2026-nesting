@@ -33,6 +33,7 @@ class Search(Planner):
         self.pool = pool
         super().__init__(pool.o, pool.mode, pool.lim, pool.prot, budget, None, procs, seed)
         self.kf, self.km, self.cand, self.cand_set, self.singles = pool.kf, pool.km, pool.cand, pool.cand_set, pool.singles
+        self.periodic = None                                 # periodic blocks belong to the plain search
         self.running = _Running(pool); self.jobs = self.first = first; self.t0 = pool.t0
 
     stop_flag = property(lambda self: self.pool.stop_flag, lambda self, v: None)      # one Stop for all searches

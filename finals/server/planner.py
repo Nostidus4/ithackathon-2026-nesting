@@ -18,6 +18,7 @@ from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
 from . import endgame, pairs
+from .periodic import Periodic
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
@@ -30,6 +31,7 @@ GAIN_WEIGHT = 3.0         # learn_gain = 2: the prior weighs three jobs; a 300 s
 # learn_gain = 2: share of the scatter between jobs that enters the draw of each candidate. That scatter is luck of the job, not something known about
 # the pair, so it only has to break ties; the best of 105 normal draws lies 2.5 deviations up, which makes the winner's bonus a quarter of the scatter.
 GAIN_JITTER = .1
+LONGEST = 32768.0         # mm: beyond this the engine's f32 coordinates are 0.004 mm apart and accept() would refuse most layouts
 
 
 # search schedule (fractions of the budget); values chosen with experiments/bench.py
@@ -47,6 +49,9 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
        "end_replan": 0, "islands": 1,
        "gap_cont": 0.0,     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
+       # issue #132: auto_sets = 1: no fixed number of sets per merged marker (km counts only when it is 0, see size_limit); periodic = 1: blocks that
+       # interlock with their own copies (periodic.py), with at most periodic_share of the thread seconds of the search
+       "auto_sets": 1, "periodic": 1, "periodic_share": .2,
        "end_fill": 0}       # 1: the last marker of the endgame takes all the time left, and lanes that finish early go on with another round (issue F37, F53)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -225,13 +230,17 @@ class Planner:
         self.running: dict[int, tuple] = {}; self.lock = threading.RLock(); self.cv = threading.Condition(self.lock)
         self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.on_layout = on_layout; self.followed = None; self.jobs = 0; self.best_u = 0.0
         self.merged: dict[tuple, int] = {}; self.last_err = ""; self.stats = {"fresh": 0, "merge": 0, "cont": 0}
-        # size of the search space: fresh markers up to kf sets, merges up to km sets
+        # size of the search space: fresh markers up to kf sets, merges up to km sets (auto_sets: km is what the order and the user's limits allow at all)
         ms = self.lim["max_sets"] or 10**9
         self.kf = min(ms, k_cap or CFG["kf"]); self.km = min(ms, CFG["km"])
         Lm = self.lim["max_length"] or math.inf
         if CFG["small_kits"] and not k_cap:                  # few sizes and few pieces: larger fresh markers are cheap, and three sets would leave almost nothing to choose from
             while self.kf < min(ms, CFG["small_kits"]) and (self.kf + 1) * self.pc.max() <= 66 and math.comb(self.kf + 1 + len(self.S), len(self.S)) - 1 <= 40: self.kf += 1
             self.km = max(self.km, self.kf)
+        self.auto = bool(CFG["auto_sets"]); self.steps: dict[int, list] = {}; self.step = None      # steps: size class -> [sum of gains, count] of merges larger than any marker of the plan
+        if self.auto: self.km = max(self.kf, int(min(ms, self.q.sum(), Lm * o.W / self.A.min())))
+        self.periodic = Periodic(CFG["periodic_share"], CFG["merge_gain"][0]) if CFG["periodic"] else None; self.task = None
+        self.tiled: set = set(); self.from_tiled = False      # mixes whose current layout goes back to a periodic block
         self.cand = [n for k in range(1, self.kf + 1) for n in compositions(k, self.q)
                      if self.A @ n / (o.W * (1.0 if k == 1 else 0.97)) <= Lm]
         self.singles = [tuple(int(i == j) for j in range(len(self.S))) for i in range(len(self.S))]   # one set of one size each: they make every order reachable
@@ -344,9 +353,30 @@ class Planner:
         base = min(60.0, max(2.0, self.budget * CFG["base"])) * (1 + 1.5 * self.elapsed() / self.budget)
         return base * max(.35, (float(self.pc @ n) / 60) ** .8)
 
+    # ---- how many sets a marker may have (auto_sets)
+    def longest(self): return LONGEST if self.auto else math.inf
+
+    def size_limit(self, used):
+        """Most sets a merged marker may have now. Sizes open step by step: at most twice the largest marker the current plan uses, so larger ones
+        are tried only after the previous step paid. used: mixes of the LP plan."""
+        return min(self.km, 2 * max([self.kf] + [sum(n) for n in used])) if self.auto else self.km
+
+    def step_gain(self, k):
+        """(mean, sd) of the gain expected from a merge of k sets that is larger than every marker of the plan: the usual mean as a prior worth
+        GAIN_WEIGHT jobs, then what such merges brought in this run, per doubling of the size."""
+        mean, sd = self.expected("merge"); total, count = self.steps.get(k.bit_length(), (0.0, 0)); return (GAIN_WEIGHT * mean + total) / (GAIN_WEIGHT + count), sd
+
+    def plan_report(self, layers):
+        """What the chosen markers are, for experiments: also put into stats. Large = more sets than the old fixed limit."""
+        cloth = {n: self.cols[n].L * v for n, v in layers.items()}; total = sum(cloth.values()) or 1.0; big = [n for n in layers if sum(n) > CFG["km"]]; per = [n for n in layers if n in self.tiled]
+        out = {"plan_max_sets": int(max(map(sum, layers), default=0)), "plan_large": len(big), "plan_large_cloth": round(sum(cloth[n] for n in big) / total, 4),
+               "plan_periodic": len(per), "plan_periodic_cloth": round(sum(cloth[n] for n in per) / total, 4)}
+        if self.periodic: out.update(periodic_s=round(self.periodic.spent, 1), periodic_gains=[round(g, 5) for g in self.periodic.gains], periodic_end=self.periodic.why)
+        self.stats.update(out); return out
+
     def choose(self):
         """Returns (kind, n, flips, warm, seconds) under the lock."""
-        self.expect = None; f = self.elapsed() / self.budget; busy = [j[1] for j in self.running.values()]
+        self.expect = self.step = self.task = None; self.from_tiled = False; f = self.elapsed() / self.budget; busy = [j[1] for j in self.running.values()]
         todo = [n for n in self.cand if sum(n) <= 2 and n not in self.cols and n not in busy]
         if todo and (len(self.cols) + len(busy) < len(self.S) or f < .15):
             n = todo[0]; return "fresh", n, self.rand_flips(n), None, self.job_time(n) * (.6 if sum(n) > 1 else .5)
@@ -360,6 +390,11 @@ class Planner:
             if e in long and self.forced[e] % 2: return "cont", e, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, self.job_time(e) * 1.5
             return "fresh", e, self.rand_flips(e), None, self.job_time(e)
         for n, c in us.items(): ns.append(n); L.append(c.L); kind.append(("have", None))
+        act = self.lp(list(us), [c.L for c in us.values()])[1] if us else {}; used = {ns[i]: y for i, y in act.items()}; top_sets = max(map(sum, used), default=0); limit = self.size_limit(used)
+        if self.periodic:
+            try: job = self.periodic.next(self, f, us, used, limit)
+            except Exception as e: job = None; self.periodic.stop("error"); self.last_err = "periodic: " + repr(e)       # the search goes on without blocks
+            if job: self.task = job[1]; return job[0]
         if CFG["learn_gain"] == 2: self.draw_law()
         if f < CFG["merge_end"]:
             spp = self.job_time((1,) + (0,) * (len(self.S) - 1)) / self.pc[0]; Lm_ = self.lim["max_length"]
@@ -372,14 +407,15 @@ class Planner:
                     if Lm_ is not None and Lp > Lm_ * 1.01: continue                  # a mix the table cannot take (1 % slack: the model is uncertain)
                     ns.append(n); L.append(Lp); kind.append(("fresh", None))
             top = sorted(us, key=lambda n: -self.util(n, us[n].L) - .002 * (sum(n) > 1))[:14]
-            act = self.lp(list(us), [c.L for c in us.values()])[1] if us else {}
             pool = list(dict.fromkeys([list(us)[i] for i in act] + top))
             if f > CFG["merge_from"]:
                 Lm = self.lim["max_length"] or math.inf
                 for a, b in itertools.combinations_with_replacement(pool, 2):
                     n = tuple(x + y for x, y in zip(a, b)); base = us[a].L + us[b].L; m = self.merged.get((a, b), 0)
-                    if sum(n) > self.km or any(v > q for v, q in zip(n, self.q)): continue
-                    gain = max(0.0, self.rng.normal(*self.expected("merge"))) - .004 * m - .02 * busy.count(n)
+                    if sum(n) > limit or any(v > q for v, q in zip(n, self.q)): continue
+                    grows = self.auto and sum(n) > top_sets
+                    if grows and (self.job_time(n) > self.left() or base > LONGEST): continue            # a larger marker needs its full compression, or it only looks worse than it is
+                    gain = max(0.0, self.rng.normal(*(self.step_gain(sum(n)) if grows else self.expected("merge")))) - .004 * m - .02 * busy.count(n)
                     if n in us and us[n].L < base: gain -= .001
                     if base * (1 - gain) <= Lm: ns.append(n); L.append(base * (1 - gain)); kind.append(("merge", (a, b)))
         gw = {n: self.gap_w(c) for n, c in us.items()} if CFG["gap_cont"] and f > CFG["cont_from"] else {}
@@ -402,7 +438,8 @@ class Planner:
         n, (kd, ab) = ns[i], kind[i]; T = self.job_time(n)
         if kd == "fresh": return kd, n, self.rand_flips(n), None, T
         if kd == "merge":
-            self.merged[ab] = self.merged.get(ab, 0) + 1; self.expect = (us[ab[0]].L + us[ab[1]].L, 1.0)
+            self.merged[ab] = self.merged.get(ab, 0) + 1; self.expect = (us[ab[0]].L + us[ab[1]].L, 1.0); self.from_tiled = not self.tiled.isdisjoint(ab)
+            if self.auto and sum(n) > top_sets: self.step = int(sum(n)).bit_length()
             fl, warm = self.concat(us[ab[0]], us[ab[1]]); return kd, n, fl, warm, T
         c = us.get(n) or self.cols[n]; self.expect = (c.L, 60 / (60 + c.seconds)); return kd, n, c.flips, {"strip_width": c.L + .05, "items": self.shifted(c)}, T
 
@@ -450,26 +487,35 @@ class Planner:
                 if self.stop_flag or self.left() < 1: return
                 try: kd, n, fl, warm, T = self.choose()
                 except Exception as e:                       # a failed choice must not kill the worker: repeat the least tried mix instead
-                    self.expect = None; self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
+                    self.expect = self.step = self.task = None; self.from_tiled = False; self.last_err = repr(e); self.stats["choose_errors"] = self.stats.get("choose_errors", 0) + 1
                     n = min(self.cand, key=lambda n: self.cols[n].runs if n in self.cols else 0); kd, fl, warm, T = "fresh", self.rand_flips(n), None, self.job_time(n)
                 T = self.fit_time(n, T)
-                self.jobs += 1; jid = self.jobs; self.stats[kd] += 1; expect = self.expect
+                self.jobs += 1; jid = self.jobs; self.stats[kd] = self.stats.get(kd, 0) + 1; expect, step, task, tiled = self.expect, self.step, self.task, self.from_tiled
+                if self.auto and sum(n) > CFG["km"] and kd in ("merge", "repeat"): self.stats["large"] = self.stats.get("large", 0) + 1
                 bw = kd == "fresh" and self.mode == "per_set" and CFG["ps_borrow"] > 0 and self.r.random() < CFG["ps_borrow"]
                 pw = kd == "fresh" and not bw and bool(self.ptab) and self.r.random() < CFG["pair_share"]
                 if bw: run = Borrow(self, n, T, jid * 7919 % 100003); self.stats["borrow"] = self.stats.get("borrow", 0) + 1
                 elif pw: run = pairs.PairRun(self, n, fl, T, jid * 7919 % 100003, self.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]); self.stats["pair"] = self.stats.get("pair", 0) + 1
                 else: run = MarkerRun(self.o, self.items(n, fl), T, jid * 7919 % 100003, 1, .5 if kd == "fresh" else .4, warm)
+                if kd == "block": run.job["periodic"] = True
                 self.running[jid] = (run, n)
+            if kd == "repeat" and self.accept(n, fl, task.start): self.tiled.add(n); self.improved(kd, n)       # the copies are a valid marker as they are
             kill = threading.Timer(max(.5, min(T + 8, self.left())), run.stop); kill.start()
-            try: res = run.run() if bw or not self.on_layout else run.run(self.follower(jid, n, fl))
+            try: res = run.run() if bw or kd == "block" or not self.on_layout else run.run(self.follower(jid, n, fl))
             finally: kill.cancel()
+            if kd == "block":                                    # not a marker: only its repetition is
+                with self.lock: self.running.pop(jid, None)
+                self.periodic.done(self, task, fl, res, run.stopped, run.err); continue
             if bw: fl = run.flips                            # the split was chosen from the free layout
             if pw and not run.used: self.stats["pair_plain"] = self.stats.get("pair_plain", 0) + 1       # no pair fitted, or the step failed: the plain job ran
             ok = bool(res) and self.accept(n, fl, res[1])
+            if task: self.periodic.done(self, task, fl, res, run.stopped)
             if not res and run.err and not run.stopped: self.diagnose(n)
             g = self.realised(n, fl, res, ok, expect[0]) if CFG["learn_gain"] == 2 and expect and not self.stop_flag else None        # exact geometry, so outside the lock
             with self.lock:
                 self.running.pop(jid, None); c = self.cols.setdefault(n, Column(n)); c.runs += 1; c.seconds += T
+                if ok and kd in ("fresh", "merge", "repeat"): (self.tiled.add if kd == "repeat" or tiled else self.tiled.discard)(n)
+                if step is not None and not run.stopped: s = self.steps.setdefault(step, [0.0, 0]); s[0] += max(-.02, 1 - res[0] / expect[0]) if res else 0.0; s[1] += 1
                 if g is not None: self.believe(kd, g, expect[1])
                 elif expect and not run.stopped: self.learn(kd, expect, res[0] if res else None)
                 if res and kd == "fresh": self.model.add(n, T / float(self.pc @ n), self.util(n, res[0]))

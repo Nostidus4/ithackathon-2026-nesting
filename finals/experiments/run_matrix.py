@@ -45,7 +45,8 @@ def one(t):
     except Infeasible as e:
         rec.update(status="infeasible", error=str(e), seconds=round(time.time() - t0, 1)); return rec
     us = p.usable(); y = p.ilp(us)
-    if not y:
+    if y: p.plan_report(y)
+    else:
         rec.update(status="no_plan", error=p.last_err[:200], seconds=round(time.time() - t0, 1)); return rec
     cap = lim.get("max_layers") or DEFAULT_LAYERS; res = {"markers": [], "placements": []}; markers = []
     for i, (n, v) in enumerate(y.items()):
