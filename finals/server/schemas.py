@@ -105,6 +105,7 @@ class JobRequest(BaseModel):
     counts: Optional[dict[SizeName, int]] = None
     placements: Optional[list[PlacementIn]] = Field(None, max_length=MAX_PLACEMENTS)
     locked: Optional[list[int]] = Field(None, max_length=MAX_PLACEMENTS)
+    parent_job_id: Optional[str] = Field(None, max_length=32, description="The job this one continues (for example the plan that was re-nested); must be one of yours")
 
     @field_validator("counts")
     @classmethod
@@ -118,6 +119,33 @@ class JobRequest(BaseModel):
             if not self.placements: raise ValueError("sơ đồ trống, không có chi tiết để giác lại")
             if any(not 0 <= i < len(self.placements) for i in self.locked or []): raise ValueError("locked phải là danh sách chỉ số hợp lệ của placements")
         return self
+
+
+class MarkerEdit(BaseModel):
+    marker_id: int = Field(ge=1)
+    placements: list[PlacementIn] = Field(min_length=1, max_length=MAX_PLACEMENTS)
+
+
+class PlanVersionRequest(BaseModel):
+    """A hand-edited version of a plan. Only geometry is accepted: lengths, efficiency and every metric are recomputed by the server."""
+    markers: list[MarkerEdit] = Field(min_length=1, max_length=60)
+    name: Optional[str] = Field(None, max_length=120)
+    note: str = Field("", max_length=2000)
+
+    @model_validator(mode="after")
+    def _distinct_markers(self):
+        ids = [m.marker_id for m in self.markers]
+        if len(set(ids)) != len(ids): raise ValueError("mỗi sơ đồ chỉ được gửi một lần")
+        return self
+
+
+class PlanPatch(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    note: Optional[str] = Field(None, max_length=2000)
+
+
+class Rename(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
 
 
 class ValidateRequest(BaseModel):
@@ -157,6 +185,7 @@ class JobState(BaseModel):
     queue_length: Optional[int] = None
     wait_estimate_s: Optional[int] = Field(None, description="Rough wait until this job starts, from the budgets ahead")
     time_budget_s: Optional[float] = None
+    saved: bool = Field(True, description="False: the server could not write this job to disk (it still computes and answers while it runs)")
 
 
 class JobSummary(BaseModel):
@@ -173,6 +202,9 @@ class JobSummary(BaseModel):
     elapsed_s: float
     created_at: float = Field(description="Unix time the job was submitted")
     finished_at: Optional[float] = None
+    order_id: Optional[int] = None
+    order_name: Optional[str] = None
+    parent_job_id: Optional[str] = None
 
 
 class Health(BaseModel):
@@ -184,6 +216,7 @@ class Health(BaseModel):
     running: bool
     max_queued: int
     stored_jobs: int
+    saving: bool = Field(True, description="False: the database cannot be written; results are not saved")
     uptime_s: int
 
 

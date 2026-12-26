@@ -3,10 +3,15 @@
   CUTPLAN_HOST / CUTPLAN_PORT   address for run.sh / `python -m server`      0.0.0.0 / 8700
   CUTPLAN_CORES                 cores the optimiser may use (all by default)  os.cpu_count()
   CUTPLAN_DATA_DIR              where the SQLite history lives                finals/var
-  CUTPLAN_MAX_STORED_JOBS       finished jobs kept in the history             100
+  CUTPLAN_MAX_JOBS_PER_WORKSPACE finished jobs kept per browser workspace     50
+  CUTPLAN_RETENTION_DAYS        jobs older than this are deleted               30
+  CUTPLAN_MAX_DB_MB             database file size cap (oldest jobs go first)  300
+  CUTPLAN_MAX_WORKSPACE_MB      stored data per workspace                      20
+  CUTPLAN_MAX_PER_WORKSPACE     queued + running jobs of one workspace         3
+  CUTPLAN_SUBMITS_PER_MIN       job submissions per minute, per workspace and per address   10
+  CUTPLAN_NEW_WORKSPACES_PER_HOUR  workspaces one address may create          30
   CUTPLAN_MAX_QUEUED            jobs waiting in the queue, all clients        12
   CUTPLAN_MAX_PER_CLIENT        queued + running jobs of one address          8   (a whole room behind one Wi-Fi is one address)
-  CUTPLAN_PUBLIC_HISTORY        1 = GET /api/jobs lists everybody's jobs      0
   CUTPLAN_MAX_BODY_MB           request body size limit                       8
   CUTPLAN_MAX_BUDGET_S          longest time budget a job may ask for         900
   CUTPLAN_LOG_LEVEL             DEBUG / INFO / WARNING                        INFO
@@ -32,14 +37,19 @@ class Settings:
     port: int
     cores: int
     data_dir: Path
-    max_stored_jobs: int
+    max_jobs_per_workspace: int
+    retention_days: int
+    max_db_bytes: int
+    max_workspace_bytes: int
+    max_per_workspace: int
+    submits_per_min: int
+    new_workspaces_per_hour: int
     max_queued: int
     max_per_client: int
     max_body_bytes: int
     max_budget_s: int
     min_budget_s: int
     log_level: str
-    public_history: bool = False
     version: str = VERSION
 
     @staticmethod
@@ -47,11 +57,14 @@ class Settings:
         return Settings(
             host=os.environ.get("CUTPLAN_HOST", "0.0.0.0"), port=_int("CUTPLAN_PORT", 8700),
             cores=_int("CUTPLAN_CORES", os.cpu_count() or 4), data_dir=Path(os.environ.get("CUTPLAN_DATA_DIR") or ROOT / "var"),
-            max_stored_jobs=_int("CUTPLAN_MAX_STORED_JOBS", 100), max_queued=_int("CUTPLAN_MAX_QUEUED", 12, 0),
+            max_jobs_per_workspace=_int("CUTPLAN_MAX_JOBS_PER_WORKSPACE", 50), retention_days=_int("CUTPLAN_RETENTION_DAYS", 30),
+            max_db_bytes=_int("CUTPLAN_MAX_DB_MB", 300) * 1024 * 1024, max_workspace_bytes=_int("CUTPLAN_MAX_WORKSPACE_MB", 20) * 1024 * 1024,
+            max_per_workspace=_int("CUTPLAN_MAX_PER_WORKSPACE", 3), submits_per_min=_int("CUTPLAN_SUBMITS_PER_MIN", 10),
+            new_workspaces_per_hour=_int("CUTPLAN_NEW_WORKSPACES_PER_HOUR", 30),
+            max_queued=_int("CUTPLAN_MAX_QUEUED", 12, 0),
             max_per_client=_int("CUTPLAN_MAX_PER_CLIENT", 8), max_body_bytes=_int("CUTPLAN_MAX_BODY_MB", 8) * 1024 * 1024,
             max_budget_s=_int("CUTPLAN_MAX_BUDGET_S", 900, 5), min_budget_s=_int("CUTPLAN_MIN_BUDGET_S", 5),
-            log_level=os.environ.get("CUTPLAN_LOG_LEVEL", "INFO").upper(),
-            public_history=os.environ.get("CUTPLAN_PUBLIC_HISTORY", "0") == "1")
+            log_level=os.environ.get("CUTPLAN_LOG_LEVEL", "INFO").upper())
 
 
 SETTINGS = Settings.from_env()

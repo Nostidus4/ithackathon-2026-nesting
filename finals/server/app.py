@@ -11,6 +11,7 @@ from .assistant import router as assistant_router
 from .http_utils import BodyLimitMiddleware, request_log_middleware, validation_error_handler
 from .jobs import JOBS, JobService
 from .routes import router
+from .workspace import WorkspaceMiddleware
 from .samples import Samples
 
 DESCRIPTION = """Giác sơ đồ và lập kế hoạch cắt. Mọi lượt tối ưu chạy lần lượt (mỗi lượt dùng cả máy); các lượt khác xếp hàng và thấy vị trí của mình.
@@ -50,6 +51,7 @@ def create_app(settings: Settings = SETTINGS) -> FastAPI:
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_middleware(GZipMiddleware, minimum_size=2000)
     app.middleware("http")(request_log_middleware)
+    app.add_middleware(WorkspaceMiddleware, state=state, new_per_hour=settings.new_workspaces_per_hour)
     app.add_middleware(BodyLimitMiddleware, limit=settings.max_body_bytes)
     app.include_router(router)
     app.include_router(assistant_router)      # /api/assistant/*: settings from a sentence, questions about the result (basic mode works without a key)

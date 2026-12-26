@@ -1,6 +1,6 @@
 """The job queue: one optimisation at a time owns the whole machine, the others wait in arrival order.
 
-Limits protect a public site: a total number of waiting jobs and a number of active jobs per client.
+Limits protect a public site: a total number of waiting jobs and a number of active jobs per address and per workspace.
 """
 from __future__ import annotations
 import collections, logging, threading, time
@@ -10,7 +10,7 @@ from .job import Job
 from .processes import kill_engine_children
 from .runner import execute
 from .settings import Settings
-from .storage import JobStore
+from .db import Store
 
 log = logging.getLogger("cutplan.queue")
 CHECKPOINT_EVERY_S = 5.0
@@ -22,7 +22,7 @@ class QueueFull(Exception):
 
 
 class JobQueue:
-    def __init__(self, settings: Settings, store: JobStore):
+    def __init__(self, settings: Settings, store: Store):
         self.settings, self.store = settings, store
         self._lock = threading.Condition(); self._waiting: collections.deque[Job] = collections.deque()
         self._live: dict[str, Job] = {}; self._running: Optional[Job] = None; self._closing = False
@@ -36,10 +36,13 @@ class JobQueue:
             mine = sum(1 for j in self._live.values() if j.client == job.client)
             if job.client and mine >= self.settings.max_per_client:
                 raise QueueFull(f"Bạn đang có {mine} lượt tính chạy hoặc đang chờ (tối đa {self.settings.max_per_client}). Hãy đợi hoặc dừng bớt một lượt.")
+            in_workspace = sum(1 for j in self._live.values() if j.workspace_id == job.workspace_id)
+            if in_workspace >= self.settings.max_per_workspace:
+                raise QueueFull(f"Bạn đang có {in_workspace} lượt tính chạy hoặc đang chờ (tối đa {self.settings.max_per_workspace}). Hãy đợi hoặc dừng bớt một lượt.")
             if len(self._waiting) >= self.settings.max_queued:
                 raise QueueFull(f"Hàng đợi đang đầy ({len(self._waiting)} lượt chờ). Hãy thử lại sau ít phút.")
             job.queue = self; self._live[job.id] = job; self._waiting.append(job)
-            self.store.save(job); self._lock.notify_all()
+            job.saved = self.store.start_job(job); self._lock.notify_all()
         log.info("job %s queued kind=%s budget=%.0fs position=%d", job.id, job.kind, job.budget, len(self._waiting))
 
     def live(self, job_id: str) -> Optional[Job]:
@@ -72,7 +75,7 @@ class JobQueue:
         """Queued: cancel at once. Running: end the search early and keep the best result found so far."""
         with self._lock:
             if job in self._waiting:
-                self._waiting.remove(job); job.cancel_waiting(); self._live.pop(job.id, None); self.store.save(job)
+                self._waiting.remove(job); job.cancel_waiting(); self._live.pop(job.id, None); self._save(job, final=True)
                 log.info("job %s cancelled while queued", job.id); return
         job.request_stop()
 
@@ -85,7 +88,7 @@ class JobQueue:
                 job = self._running = self._waiting.popleft()
             log.info("job %s started kind=%s budget=%.0fs", job.id, job.kind, job.budget)
             execute(job)
-            self.store.save(job)
+            self._save(job, final=True)
             kill_engine_children(core.ENGINE)              # before the next job starts, or it would kill that job's engines
             with self._lock:
                 self._live.pop(job.id, None); self._running = None
@@ -97,7 +100,20 @@ class JobQueue:
             with self._lock:
                 if self._closing: return
                 self._lock.wait(CHECKPOINT_EVERY_S); job = self._running
-            if job is not None and not job.finished: self.store.save(job)
+            if job is not None and not job.finished: self._save(job, final=False)
+
+    def _save(self, job: Job, final: bool):
+        """Write the job's state; a refusal (disk full...) only marks the job as not saved. Nothing is written for a job whose owner deleted their data."""
+        if job.discard: return
+        ok = self.store.finish(job) if final else self.store.checkpoint(job)
+        job.saved = bool(ok)
+        if final and ok: self.store.run_retention()
+
+    def drop_workspace(self, workspace_id: int):
+        """The owner deletes their data: cancel what waits, stop what runs, and make sure nothing of it is written afterwards."""
+        with self._lock: mine = [j for j in self._live.values() if j.workspace_id == workspace_id]
+        for job in mine:
+            job.discard = True; self.stop(job)
 
     # ---- shutdown
     def shutdown(self):

@@ -37,7 +37,7 @@ def fake_engine(monkeypatch):
 
 
 def make_settings(tmp_path, **overrides):
-    base = dict(data_dir=tmp_path / "var", min_budget_s=1, max_per_client=50, max_queued=20, cores=2, public_history=True)
+    base = dict(data_dir=tmp_path / "var", min_budget_s=1, max_per_client=50, max_queued=20, cores=2, max_per_workspace=50, submits_per_min=1000)
     return dataclasses.replace(SETTINGS, **{**base, **overrides})
 
 
@@ -50,8 +50,10 @@ def client(tmp_path):
 def start_app(tmp_path):
     """start_app(**settings) -> TestClient inside its lifespan; all are shut down at the end. Same data dir across calls = a restart."""
     opened = []
-    def start(**overrides):
-        c = TestClient(create_app(make_settings(tmp_path, **overrides))); c.__enter__(); opened.append(c); return c
+    def start(cookies_from=None, **overrides):
+        c = TestClient(create_app(make_settings(tmp_path, **overrides))); c.__enter__(); opened.append(c)
+        if cookies_from is not None: c.cookies.update(cookies_from.cookies)       # the same browser after a restart
+        return c
     yield start
     for c in reversed(opened):
         try: c.__exit__(None, None, None)
