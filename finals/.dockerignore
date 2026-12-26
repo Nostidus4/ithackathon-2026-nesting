@@ -1,0 +1,13 @@
+engine/target
+web/node_modules
+web/dist
+web/screenshots
+var
+.venv
+.env
+.env.*
+**/__pycache__
+.pytest_cache
+experiments
+runs
+previews

@@ -38,3 +38,4 @@ finals/runs/
 .env
 .env.*
 !.env.example
+finals/var/
