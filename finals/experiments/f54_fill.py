@@ -16,7 +16,7 @@ from shapely.geometry import Polygon
 from server.core import MarkerRun, build_items, rot
 from record import frame, load
 from turned import check, clamp, usual
-WEAK = "9968,228,V3207-BLUE,232161,PPJ-QJM-002-100CT,44720"; SMALL = .15; R = 4.0; PER = int(os.environ.get("F54_PER", 4)); CAP = int(os.environ.get("F54_CAP", 24)); TL = float(os.environ.get("F54_TL", 10))
+WEAK = "9968,228,V3207-BLUE,232161,PPJ-QJM-002-100CT,44720"; SMALL = .15; R = 4.0; PER = int(os.environ.get("F54_PER", 4)); CAP = int(os.environ.get("F54_CAP", 24)); TL = float(os.environ.get("F54_TL", 10)); MOVE = int(os.environ.get("F54_MOVE", 0))
 area = lambda v: abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(v, v[1:] + v[:1]))) / 2
 
 
@@ -77,6 +77,40 @@ def choose(it, cand, demand, tlim=10., thr=R * R):
     return sel, dict(cand=n, edges=len(E), status=int(res.status), gap=getattr(res, "mip_gap", None))
 
 
+def choose2(it, cand, demand, ngrp, cost, tlim=15., thr=R * R):
+    """cand = (type, deg, tx, ty, group): group None = small copy, else the index of the large piece (exactly one place each, the current one is always a candidate)."""
+    P = [poly(it[c[0]].piece["vertices"], c[1], c[2], c[3]) for c in cand]; n = len(cand); tree = STRtree(P); a, b = tree.query(P, predicate="intersects"); m = a < b; a, b = a[m], b[m]
+    ar = shapely.area(shapely.intersection(np.array(P, object)[a], np.array(P, object)[b])); E = [(int(i), int(j)) for i, j, q in zip(a, b, ar) if q > thr and not (cand[i][4] is not None and cand[i][4] == cand[j][4])]
+    w = np.array([P[i].area if cand[i][4] is None else -cost[i] for i in range(n)]); rows, cols = [], []
+    for k, (i, j) in enumerate(E): rows += [k, k]; cols += [i, j]
+    A1 = sparse.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(len(E), n)); types = sorted({c[0] for c in cand if c[4] is None}); tr = {t: k for k, t in enumerate(types)}
+    si = [i for i in range(n) if cand[i][4] is None]; A2 = sparse.csr_matrix((np.ones(len(si)), ([tr[cand[i][0]] for i in si], si)), shape=(len(types), n))
+    li = [i for i in range(n) if cand[i][4] is not None]; A3 = sparse.csr_matrix((np.ones(len(li)), ([cand[i][4] for i in li], li)), shape=(ngrp, n))
+    cons = [LinearConstraint(A2, 0, [demand[t] for t in types]), LinearConstraint(A3, 1, 1)] + ([LinearConstraint(A1, 0, 1)] if E else [])
+    res = milp(-w, constraints=cons, integrality=np.ones(n), bounds=Bounds(0, 1), options=dict(time_limit=tlim, disp=False)); x = res.x
+    return ([] if x is None else [i for i in range(n) if x[i] > .5]), dict(cand=n, edges=len(E), status=int(res.status), gap=getattr(res, "mip_gap", None))
+
+
+def moves(it, large_pl, Lc, W, K, thr=R * R):
+    """the K large pieces with the most empty space around them and their candidate places: keep, shift x or y by 5, 10, 20 mm, turn 180"""
+    LP = [poly(it[int(i)].piece["vertices"], dd, x, y) for i, dd, x, y in large_pl]; cloth = shapely.box(0, 0, Lc, W); tree = STRtree(LP); fr = []
+    for j, p in enumerate(LP):
+        ring = p.buffer(25).intersection(cloth).difference(p); oth = [LP[q] for q in tree.query(p.buffer(25)) if q != j]
+        fr.append(ring.difference(shapely.union_all(oth)).area if oth else ring.area)
+    mv = sorted(range(len(LP)), key=lambda j: -fr[j])[:K]; out = []
+    for g, j in enumerate(mv):
+        i, dd, x, y = large_pl[j]; i = int(i); c0 = LP[j].bounds; cx, cy = (c0[0] + c0[2]) / 2, (c0[1] + c0[3]) / 2
+        V = [(dd, x, y, 0.)] + [(dd, x + a, y + b, 0.5 * (abs(a) + abs(b))) for a in (-20, -10, -5, 0, 5, 10, 20) for b in (-20, -10, -5, 0, 5, 10, 20) if (a == 0) != (b == 0)]
+        if len(it[i].angles) > 1:
+            d2 = 180 if int(round(dd)) % 360 == 0 else 0; w = poly(it[i].piece["vertices"], d2, 0, 0).bounds; V.append((d2, cx - (w[0] + w[2]) / 2, cy - (w[1] + w[3]) / 2, 10.))
+        for d_, x_, y_, c in V:
+            q = poly(it[i].piece["vertices"], d_, x_, y_); b = q.bounds
+            if b[0] < 0 or b[2] > Lc or b[1] < 0 or b[3] > W: continue
+            if any(LP[k].intersection(q).area > thr for k in tree.query(q) if k not in mv): continue
+            out.append(((i, d_, x_, y_, g), c))
+    return mv, out
+
+
 def split(it):
     A = [area([list(p) for p in t.piece["vertices"]]) for t in it]; return [a < SMALL * max(A) for a in A]
 
@@ -91,13 +125,20 @@ def compress_large(o, it, small, L, placed, d, T, seed):
     return None
 
 
-def fill_places(o, it, small, Lc, large_pl, seed, per=4, tlim=None, d=None):
+def fill_places(o, it, small, Lc, large_pl, seed, per=4, tlim=None, d=None, move=0):
     """-> (placed list for all copies, info). Chosen places for as many small copies as the program can, the rest where they overlap least."""
     rng = np.random.default_rng(seed); Nx, Ny = int(Lc // R), int(o.W // R); s_ = [i for i, s in enumerate(small) if s]
-    LP = [poly(it[int(i)].piece["vertices"], dd, x, y) for i, dd, x, y in large_pl]; B = blocked(LP, Nx, Ny)
+    mv, LC = moves(it, large_pl, Lc, o.W, move) if move else ([], [])
+    LP = [poly(it[int(i)].piece["vertices"], dd, x, y) for j, (i, dd, x, y) in enumerate(large_pl) if j not in mv]; B = blocked(LP, Nx, Ny)
     M = {(t, deg): mask(it[t].piece["vertices"], deg) for t in s_ for deg in (0, 180)}
     kinds = [(t, deg, *M[t, deg]) for t in s_ for deg in (0, 180)]; t0 = time.time(); cand = candidates(B, kinds, rng)
-    demand = {t: len(it[t].slots) for t in s_}; tc = time.time() - t0; t0 = time.time(); sel, info = choose(it, cand, demand, tlim or TL); info["t_milp"] = round(time.time() - t0, 1); info["t_cand"] = round(tc, 1)
+    demand = {t: len(it[t].slots) for t in s_}; tc = time.time() - t0; t0 = time.time()
+    if move:
+        cand2 = [(t, d_, x, y, None) for t, d_, x, y in cand] + [c for c, _ in LC]; sel, info = choose2(it, cand2, demand, len(mv), [0.] * len(cand) + [k for _, k in LC], tlim or TL); cand = cand2; info["moved"] = sum(1 for i in sel if cand2[i][4] is not None and cand2[i][1:4] != tuple(large_pl[mv[cand2[i][4]]][1:]))
+        newL = [cand2[i] for i in sel if cand2[i][4] is not None]; large_pl = [lp for j, lp in enumerate(large_pl) if j not in mv] + [(c[0], c[1], c[2], c[3]) for c in newL]; sel = [i for i in sel if cand2[i][4] is None]; cand = [c[:4] for c in cand2]
+        LP = LP + [poly(it[c[0]].piece["vertices"], c[1], c[2], c[3]) for c in newL]; B = blocked(LP, Nx, Ny)
+    else: sel, info = choose(it, cand, demand, tlim or TL)
+    info["t_milp"] = round(time.time() - t0, 1); info["t_cand"] = round(tc, 1)
     out = [cand[i] for i in sel]; cnt = {t: 0 for t in s_}
     for t, *_ in out: cnt[t] += 1
     tot = sum(demand.values()); ar = {t: area([list(p) for p in it[t].piece["vertices"]]) for t in s_}
@@ -127,10 +168,10 @@ def one_step0(a):
     return dict(dataset=name, n=n, L=L, rec=rec, small_share_area=float(sum(area([list(p) for p in t.piece["vertices"]]) * len(t.slots) for t, s in zip(it, small) if s) / sum(area([list(p) for p in t.piece["vertices"]]) * len(t.slots) for t in it)), res=res)
 
 
-def fill_arm(o, n, it, small, start, d, T, seed, per=4):
+def fill_arm(o, n, it, small, start, d, T, seed, per=4, move=0):
     t0 = time.time(); L, pl = start; c = compress_large(o, it, small, L, pl, d, 10, seed + 1)
     if not c: return None, dict(fail="large")
-    Lt, lp = c; Lc = max(Lt, L * (1 - d / 100)); P, info = fill_places(o, it, small, Lc, lp, seed + 2, per); info["large_len"] = Lt; info["t_pre"] = round(time.time() - t0, 1)
+    Lt, lp = c; Lc = max(Lt, L * (1 - d / 100)); P, info = fill_places(o, it, small, Lc, lp, seed + 2, per, move=move); info["large_len"] = Lt; info["t_pre"] = round(time.time() - t0, 1)
     r = usual(o, n, max(5., T - (time.time() - t0)), seed + 3, (Lc, clamp(it, P, o.W, L=Lc)), .2); return r, info
 
 
@@ -142,7 +183,8 @@ def one_run(a):
         arms = {}; tm = {}; info = {}
         t0 = time.time(); r = usual(o, n, T, seed + 7, st, .2) or st; tm["cont"] = time.time() - t0; arms["cont"] = r
         for d in ds:
-            t0 = time.time(); r, inf = fill_arm(o, n, it, small, st, d, T, seed + 11, per); tm[f"fill{d}"] = time.time() - t0; info[f"fill{d}"] = inf; arms[f"fill{d}"] = r or st
+            for mvk in ([0, MOVE] if MOVE else [0]):
+                nm = f"fill{d}" + (f"mv{mvk}" if mvk else ""); t0 = time.time(); r, inf = fill_arm(o, n, it, small, st, d, T, seed + 11, per, mvk); tm[nm] = time.time() - t0; info[nm] = inf; arms[nm] = r or st
         A = {}
         for k, r in arms.items(): L, ok = check(o, n, r); A[k] = dict(L=L, ok=bool(ok))
         out.append(dict(dataset=name, n=n, depth=depth, seed=seed, T=T, record=rec, start=st[0], arms=A, info=info, secs={k: round(v, 1) for k, v in tm.items()}))
