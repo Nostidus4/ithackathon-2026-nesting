@@ -16,7 +16,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
-from . import endgame, pairs
+from . import endgame, endgame_swap, pairs
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006      # exam tolerance is 0.01 mm
@@ -45,6 +45,9 @@ CFG = {"kf": 3, "km": 12, "fresh_end": .5, "merge_from": .3, "cont_from": .5, "m
        # issue #99, off: learn_gain = 2 (one draw of the mean gain per decision, almost no luck per pair); end_replan = 1: endgame that solves the
        # plan again after every improvement (endgame_replan.py); islands > 1: independent searches whose markers are pooled (pool.py)
        "end_replan": 0, "islands": 1,
+       # issue F48, off: endgame_swap.py compresses the plan, then makes new columns from the compressed markers by exchanging sets of sizes (and
+       # cloning blocks) towards the mixes the duals ask for; shares of the endgame for the first compression and for the last one, rounds in between
+       "end_swap": 0, "end_swap_a": .35, "end_swap_c": .25, "end_swap_rounds": 2,
        "gap_cont": 0.0}     # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
@@ -207,7 +210,7 @@ class Planner:
         self.rng = np.random.default_rng(seed); self.r = random.Random(seed)
         self.cols: dict[tuple, Column] = {}; self.model = Model(len(self.S))
         self.running: dict[int, tuple] = {}; self.lock = threading.RLock(); self.cv = threading.Condition(self.lock)
-        self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.jobs = 0; self.best_u = 0.0
+        self.cfg = CFG; self.end_info = None; self.stop_flag = False; self.t0 = time.time(); self.on_update = on_update; self.jobs = 0; self.best_u = 0.0
         self.merged: dict[tuple, int] = {}; self.last_err = ""; self.stats = {"fresh": 0, "merge": 0, "cont": 0}
         # size of the search space: fresh markers up to kf sets, merges up to km sets
         ms = self.lim["max_sets"] or 10**9
@@ -537,6 +540,7 @@ class Planner:
         if end:
             self.ending = True
             if CFG["end_replan"]: from .endgame_replan import endgame as replan; replan(self, self.left(), endgame.WORKERS)
+            elif CFG["end_swap"]: self.end_info = endgame_swap.run(self, self.left())
             else: endgame.run(self, self.left())
         return self
 
