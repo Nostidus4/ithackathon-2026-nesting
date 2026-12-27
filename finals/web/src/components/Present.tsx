@@ -286,24 +286,39 @@ export default function Present({ plan }: { plan: Plan }) {
                         );
                       })}
                   </div>
-                  <span>
-                    Hiệu suất sơ đồ <b>{fmt(m.efficiency)}%</b>
-                  </span>
                 </div>
               </div>
             </div>
-            <div className="stats">
+            <div className="stats stats-marker" data-testid="stage-marker-stats">
               <div>
-                Hiệu suất toàn đơn<b>{fmt(metrics.efficiency)}%</b>
+                Hiệu suất sơ đồ {String(m.marker_id).padStart(2, "0")}
+                <b>{fmt(m.efficiency)}%</b>
               </div>
               <div>
-                Tổng vải<b>{fmt(metrics.total_fabric_m)} m</b>
+                Chiều dài sơ đồ<b>{fmt(m.length_mm / 1000)} m</b>
               </div>
               <div>
-                Định mức<b>{fmt(metrics.consumption_avg_m, 4)} m/sp</b>
+                Số lớp / Bàn trải
+                <b>
+                  {sum(m.spreads)} / {m.spreads.length}
+                </b>
               </div>
               <div>
-                Sơ đồ / Bàn trải
+                Vải cho sơ đồ này<b>{fmt((m.length_mm / 1000) * sum(m.spreads))} m</b>
+              </div>
+            </div>
+            <div className="stats stats-order">
+              <div>
+                Hiệu suất cả đơn<b>{fmt(metrics.efficiency)}%</b>
+              </div>
+              <div>
+                Tổng vải cả đơn<b>{fmt(metrics.total_fabric_m)} m</b>
+              </div>
+              <div>
+                Định mức cả đơn<b>{fmt(metrics.consumption_avg_m, 4)} m/sp</b>
+              </div>
+              <div>
+                Tổng sơ đồ / Bàn trải
                 <b>
                   {metrics.n_markers} / {metrics.n_spreads}
                 </b>
