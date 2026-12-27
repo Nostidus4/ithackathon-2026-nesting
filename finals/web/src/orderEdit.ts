@@ -1,6 +1,6 @@
 /** Pure rules for editing the order table (size names and quantities). Piece shapes and W are never touched. */
 import { parseNum } from "./numParse";
-import { SizeError, sizeKey, sizeName } from "./sizes";
+import { SizeError, sizeKey, sizeName, sortSizes } from "./sizes";
 
 export const MAX_QTY = 1_000_000; // same as MAX_ORDER_PER_SIZE in server/schemas.py
 
@@ -82,3 +82,41 @@ export const differs = (a: OrderLike, b: OrderLike | null) =>
   !!b &&
   (Object.keys(a.order).length !== Object.keys(b.order).length ||
     Object.keys(a.order).some((k) => !Object.hasOwn(b.order, k) || a.order[k] !== b.order[k]));
+
+export type SizeStyle = "letters" | "numbers" | "mixed";
+
+/** How the sizes are named: S/M/L..., 39/40/41..., or something else. */
+export function styleOf(names: string[]): SizeStyle {
+  const keys = names.map(sizeKey);
+  if (keys.length && keys.every((k) => /^\d+(\.\d+)?$/.test(k))) return "numbers";
+  if (keys.length && keys.every((k) => /^(S|M|L|\d+X[SL])$/.test(k))) return "letters";
+  return "mixed";
+}
+
+/** Names for n sizes from small to large: S M L XL XXL 3XL...; from six sizes on they start at XS. */
+export function letterNames(n: number): string[] {
+  const all = ["XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "9XL"];
+  const from = n >= 6 ? 0 : 1;
+  return all.slice(from, from + n);
+}
+
+/** Rename every size at once, small to large. The names of the file come back when the file already uses that style. */
+export function restyle<T extends OrderLike>(input: T, original: OrderLike | null, style: "letters" | "numbers", first?: number): T {
+  const rows = orderRows(input, original).filter((r) => r.was || !original);
+  const olds = sortSizes(rows.map((r) => r.was));
+  const names =
+    first === undefined && styleOf(olds) === style
+      ? olds
+      : style === "letters"
+        ? letterNames(olds.length)
+        : olds.map((_, i) => String((first ?? 39) + i));
+  if (names.length < olds.length) return input;
+  const map: Record<string, string> = {};
+  for (const r of rows) map[r.size] = names[olds.indexOf(r.was)];
+  const to = (s: string) => (Object.hasOwn(map, s) ? map[s] : s);
+  return {
+    ...input,
+    order: Object.fromEntries(Object.entries(input.order).map(([k, v]) => [to(k), v])),
+    pieces: input.pieces.map((p) => ({ ...p, size: to(p.size) })),
+  };
+}

@@ -10,7 +10,7 @@ import { TINT, sizeInk } from "../colors";
 import type { InPiece, Input, SampleInfo } from "../types";
 import { Button, Disclosure, Field, Modal, Section, Seg, SizeSwatch, fmtInt, isWide } from "./ui";
 import { navigate } from "../nav";
-import { checkName, checkQty, differs, orderRows, renameSize, setQty } from "../orderEdit";
+import { checkName, checkQty, differs, orderRows, renameSize, restyle, setQty, styleOf } from "../orderEdit";
 
 export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   const b = bbox(p.vertices);
@@ -416,7 +416,11 @@ export function InputSection({ landing = false, compact = false }: { landing?: b
 function OrderRows() {
   const { input, original, editOrder, planJob, ratioJob } = useApp();
   const [draft, setDraft] = useState<Record<string, { name?: string; qty?: string }>>({});
-  useEffect(() => setDraft({}), [input]);
+  const [first, setFirst] = useState<string | null>(null);
+  useEffect(() => {
+    setDraft({});
+    setFirst(null);
+  }, [input]);
   if (!input) return null;
   const rows = orderRows(input, original);
   const names = rows.map((r) => r.size);
@@ -464,8 +468,57 @@ function OrderRows() {
   const changed = (s: string, was: string) =>
     !!original && (was !== s || (original.order[was] ?? 0) !== (input.order[s] || 0));
   const dirty = differs(input, original);
+  const style = styleOf(names);
+  const low = style === "numbers" ? String(Math.min(...names.map((n) => Number(n.replace(",", ".")) || 0))) : "";
+  const lowText = first ?? low;
+  const lowBad = first !== null && !/^[1-9]\d{0,2}$/.test(first.trim());
+  const applyFirst = () => {
+    if (first === null || lowBad) return;
+    if (first.trim() !== low) editOrder(restyle(input, original, "numbers", Number(first)));
+    setFirst(null);
+  };
   return (
     <div className="space-y-2" data-testid="order-rows">
+      <div className="flex flex-wrap items-center justify-between gap-2" data-testid="size-style">
+        <span className="text-[12.5px] font-medium text-muted">Kiểu cỡ</span>
+        <Seg
+          size="sm"
+          label="Kiểu cỡ"
+          value={style as string}
+          options={[
+            { v: "letters", label: "Chữ: S, M, L", disabled: busy },
+            { v: "numbers", label: "Số: 39, 40", disabled: busy },
+          ]}
+          onChange={(v) => v !== style && editOrder(restyle(input, original, v as "letters" | "numbers"))}
+        />
+      </div>
+      {style === "numbers" && (
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="size-first" className="text-[12.5px] text-muted">
+            Cỡ nhỏ nhất, các cỡ sau tăng 1
+          </label>
+          <Field
+            id="size-first"
+            className="w-20"
+            inputMode="numeric"
+            value={lowText}
+            disabled={busy}
+            aria-invalid={lowBad}
+            autoComplete="off"
+            onChange={(e) => setFirst(e.target.value)}
+            onBlur={applyFirst}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") applyFirst();
+              if (e.key === "Escape") setFirst(null);
+            }}
+          />
+        </div>
+      )}
+      {lowBad && (
+        <div className="text-[12px] text-bad" role="alert">
+          Nhập số nguyên từ 1 đến 999.
+        </div>
+      )}
       <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-2 text-[12px] font-medium text-muted">
         <span>Tên cỡ</span>
         <span>Số lượng đặt</span>
