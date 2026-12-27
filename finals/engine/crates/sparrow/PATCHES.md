@@ -14,6 +14,7 @@ used unmodified from the registry. Every modified spot is marked with `// KAS:` 
 | `src/optimizer/mod.rs` | P1, P8 | `optimize()` kept as wrapper over new `build_start_prob`, `explore_stage`, `compress_stage` (same RNG consumption order); NEW `run_block`, `BlockLayout`/`BlockItem` (plain Send+Sync data from `export()`), `BlockResult`, `RunStats`, wrappers `BlockTerminator` (target-width early stop, P3b) and `BlockListener` (best + trace) |
 | `src/config.rs` | P2 | NEW `BlockSpec {seed, n_workers, explore, compress, warm, target_width, pins, pool}`, placeholder `PinSpec` (P4 not implemented) |
 | `src/optimizer/separator.rs` | P3a, P5, P7 | `separate()` inner loop also checks `term.kill()`; `Separator::new_with_pool` (shared `Arc<ThreadPool>`), `n_workers == 1` runs sequentially without rayon; `prof` counters in `separate()` / `move_items_multi()` |
+| `src/wrap.rs` (new), tracker, evaluators, `search.rs`, `separator.rs`, `explore.rs`, `compress.rs`, `optimizer/mod.rs` | F62 | periodic mode (`BlockSpec::periodic`, marker field `periodic`): minimises the period of a block that repeats in x; off = unchanged. Test: `tests/periodic.rs` |
 
 Not done: P4 (pinned items / LNS — `SPARROW_LNS` global is NOT present in this fork).
 Behaviour with `target_width = None`, `warm = None`: identical to upstream `optimize()` up to timing non-determinism

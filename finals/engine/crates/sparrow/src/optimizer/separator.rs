@@ -338,6 +338,24 @@ impl Separator {
         self.change_strip_width(new_width, Some(f32::INFINITY))
     }
 
+    /// F62: shorten the period of a feasible layout for as long as the block, left as it is, stays clear of its copies (a start layout with straight
+    /// or ragged ends has room there). The step doubles after a success and halves after a failure.
+    pub fn fit_period(&mut self) {
+        let Some(w) = self.ct.wrap.clone() else { return };
+        let mut step = 0.002;
+        while step > 1e-5 {
+            let base = self.prob.save();
+            let width = crate::wrap::scaled(Some(&w), base.strip_width(), 1.0 - step);
+            if width >= w.min_period + w.slack && self.resize_keep_items(width).is_ok() && self.ct.get_total_loss() == 0.0 {
+                step = (2.0 * step).min(0.05);
+                continue;
+            }
+            if self.resize_keep_items(base.strip_width()).is_err() { return; }
+            self.rollback(&base, None);
+            step *= 0.5;
+        }
+    }
+
     pub fn change_strip_width(&mut self, new_width: f32, split_position: Option<f32>) -> anyhow::Result<()> {
         //if no split position is provided, use the center of the strip
         let split_position = split_position.unwrap_or(self.prob.strip_width() / 2.0);
