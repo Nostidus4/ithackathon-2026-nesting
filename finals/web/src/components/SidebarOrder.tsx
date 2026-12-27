@@ -10,7 +10,7 @@ import { TINT, sizeInk } from "../colors";
 import type { InPiece, Input, SampleInfo } from "../types";
 import { Button, Disclosure, Field, Modal, Section, Seg, SizeSwatch, fmtInt, isWide } from "./ui";
 import { navigate } from "../nav";
-import { checkName, checkQty, differs, renameSize, setQty } from "../orderEdit";
+import { checkName, checkQty, differs, orderRows, renameSize, setQty } from "../orderEdit";
 
 export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   const b = bbox(p.vertices);
@@ -418,9 +418,9 @@ function OrderRows() {
   const [draft, setDraft] = useState<Record<string, { name?: string; qty?: string }>>({});
   useEffect(() => setDraft({}), [input]);
   if (!input) return null;
-  const names = Object.keys(input.order);
+  const rows = orderRows(input, original);
+  const names = rows.map((r) => r.size);
   const busy = planJob.busy || ratioJob.busy;
-  const orig = original ? Object.keys(original.order) : [];
   const total = names.reduce((a, s) => a + (input.order[s] || 0), 0);
   const perSet = (s: string) => input.pieces.filter((p) => p.size === s).reduce((a, p) => a + p.quantity, 0);
   const put = (s: string, k: "name" | "qty", v: string | undefined) =>
@@ -461,8 +461,8 @@ function OrderRows() {
     }
     put(s, k, undefined);
   };
-  const changed = (s: string, i: number) =>
-    !!original && (orig[i] !== s || (original.order[orig[i]] ?? 0) !== (input.order[s] || 0));
+  const changed = (s: string, was: string) =>
+    !!original && (was !== s || (original.order[was] ?? 0) !== (input.order[s] || 0));
   const dirty = differs(input, original);
   return (
     <div className="space-y-2" data-testid="order-rows">
@@ -471,10 +471,10 @@ function OrderRows() {
         <span>Số lượng đặt</span>
         <span className="text-right">Chi tiết/bộ</span>
       </div>
-      {names.map((s, i) => {
+      {rows.map(({ size: s, was }, i) => {
         const e = errOf(s);
         const d = draft[s] ?? {};
-        const ch = changed(s, i);
+        const ch = changed(s, was);
         const key = (k: "name" | "qty") => ({
           onChange: (ev: React.ChangeEvent<HTMLInputElement>) => put(s, k, ev.target.value),
           onBlur: () => (errOf(s)[k] ? undefined : commit(s, k)),

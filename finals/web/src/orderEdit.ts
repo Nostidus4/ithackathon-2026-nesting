@@ -44,15 +44,26 @@ export function setQty<T extends OrderLike>(input: T, size: string, q: number): 
   return { input: { ...input, order } };
 }
 
-/** Old name -> new name, by row position (a rename never reorders rows). */
+/** Old name -> new name. Paired through the pieces, whose sequence never changes: object keys cannot be used, JavaScript moves names like "39" to the front. */
 export function renamesBetween(a: OrderLike, b: OrderLike): Record<string, string> {
-  const x = Object.keys(a.order),
-    y = Object.keys(b.order);
   const m: Record<string, string> = {};
-  x.forEach((k, i) => {
-    if (y[i] !== undefined && y[i] !== k) m[k] = y[i];
+  a.pieces.forEach((p, i) => {
+    const to = b.pieces[i]?.size;
+    if (to !== undefined && to !== p.size) m[p.size] = to;
   });
   return m;
+}
+
+/** Rows of the table in the sequence of the loaded file, each with the name it had there. */
+export function orderRows(input: OrderLike, original: OrderLike | null): { size: string; was: string }[] {
+  const base = original ?? input;
+  const map = renamesBetween(base, input);
+  const rows = Object.keys(base.order)
+    .map((was) => ({ was, size: Object.hasOwn(map, was) ? map[was] : was }))
+    .filter((r) => Object.hasOwn(input.order, r.size));
+  const seen = new Set(rows.map((r) => r.size));
+  for (const s of Object.keys(input.order)) if (!seen.has(s)) rows.push({ size: s, was: "" }); // a size without pieces, renamed
+  return rows;
 }
 
 /** Size-specific settings keys "size|piece id": follow the renamed sizes. */
@@ -68,4 +79,6 @@ export function remapRotKeys<V>(rot: Record<string, V>, map: Record<string, stri
 
 /** Does the order differ from the loaded file (names or quantities)? */
 export const differs = (a: OrderLike, b: OrderLike | null) =>
-  !!b && JSON.stringify(Object.entries(a.order)) !== JSON.stringify(Object.entries(b.order));
+  !!b &&
+  (Object.keys(a.order).length !== Object.keys(b.order).length ||
+    Object.keys(a.order).some((k) => !Object.hasOwn(b.order, k) || a.order[k] !== b.order[k]));

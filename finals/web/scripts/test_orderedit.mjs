@@ -22,4 +22,10 @@ assert.deepEqual(E.renamesBetween(inp, r1), { S: "39" });
 assert.deepEqual(E.remapRotKeys({ "S|p|q": 180, "M|x": 0 }, { S: "39" }), { "39|p|q": 180, "M|x": 0 });
 assert.equal(E.differs(r1, inp), true);
 assert.equal(E.differs(inp, inp), false);
+// a middle size renamed to a number: JavaScript puts "39" first in the object, the rows and the rotation keys must still follow the right size
+const r2 = E.renameSize(inp, "M", "39");
+assert.deepEqual(E.renamesBetween(inp, r2), { M: "39" });
+assert.deepEqual(E.orderRows(r2, inp).map((x) => x.size), ["S", "39", "L"]);
+assert.deepEqual(E.remapRotKeys({ "S|a": 0, "M|a": 180 }, E.renamesBetween(inp, r2)), { "S|a": 0, "39|a": 180 });
+assert.equal(E.differs(E.renameSize(r2, "39", "M"), inp), false);
 console.log("orderedit: all checks passed");
