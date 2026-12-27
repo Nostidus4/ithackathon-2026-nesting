@@ -910,3 +910,7 @@
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
+
+.btn[aria-disabled="true"] {
+  opacity: 0.6;
+}

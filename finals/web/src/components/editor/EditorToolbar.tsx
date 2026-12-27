@@ -92,7 +92,7 @@ export function EditorToolbar(p: ToolbarProps) {
           type="button"
           className="btn btn-sm whitespace-nowrap"
           onClick={p.doRotate}
-          disabled={!p.canRotate}
+          aria-disabled={!p.canRotate}
           title={p.rotateTitle}
           data-testid="rotate"
         >

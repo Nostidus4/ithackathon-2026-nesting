@@ -500,6 +500,8 @@ export function MarkerViewer(p: ViewerProps) {
     drag.current = null;
     if (!d) return;
     if (d.kind === "piece") {
+      // a plain click on one piece of a larger selection means that piece alone; a drag keeps moving them all
+      if (!d.moved && (p.selected?.size ?? 0) > 1) p.onSelect?.(d.idx, false);
       p.onDragEnd?.(d.moved);
       return;
     }

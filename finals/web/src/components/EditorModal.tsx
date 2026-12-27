@@ -224,7 +224,17 @@ export function EditorModal({
     settings.pieceRot[p.size + "|" + p.piece_id] !== undefined &&
     settings.pieceRot[p.size + "|" + p.piece_id] !== "auto";
   const doRotate = () => {
-    if (!canRotate) return;
+    if (!canRotate) {
+      // the button stays clickable and says why nothing turns
+      setMsg(
+        settings.mode === "one_way"
+          ? "Chế độ “Tất cả 1 chiều” giữ mọi chi tiết cùng một hướng nên không xoay được. Muốn xoay, hãy đổi Chiều hướng giác sang “Tự do” hoặc “Mỗi bộ 1 chiều” rồi tính lại."
+          : selItems.length
+            ? "Chi tiết đang chọn đã khóa. Bấm L để mở khóa rồi xoay."
+            : "Hãy bấm chọn một chi tiết trước, rồi bấm Xoay 180°.",
+      );
+      return;
+    }
     setMsg(null);
     const targets = selItems.filter((i) => !i.locked);
     let groups: Item[][];
@@ -235,6 +245,12 @@ export function EditorModal({
         setMsg("Bộ có chi tiết đã khóa nên không xoay được cả bộ.");
         return;
       }
+      // every piece of the set turns about its own centre: they are spread over the marker, one common centre would throw them across it
+      const n = groups.flat().length;
+      groups = groups.flat().map((i) => [i]);
+      setMsg(
+        `Chế độ “Mỗi bộ 1 chiều”: ${n} chi tiết của bộ cùng xoay tại chỗ. Nếu có chỗ chồng nhau, bấm “Tự giác lại phần còn lại”.`,
+      );
     } else {
       groups = targets.map((t) => [t]);
       const fx = targets.filter((t) => rotFixed(t.p));
