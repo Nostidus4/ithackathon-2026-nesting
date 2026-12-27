@@ -3,7 +3,7 @@ import { Settings2, X } from "lucide-react";
 import { useApp } from "../store";
 import { bbox, sizesOf } from "../geometry";
 import type { Angle, Limits, Mode } from "../types";
-import { Button, Disclosure, Field, Modal, Section, Seg, fmtN } from "./ui";
+import { Button, Disclosure, Field, Modal, Section, Seg, fmtN, isWide } from "./ui";
 import { parseNum } from "../numParse";
 import { maxOf } from "../safe";
 
@@ -162,7 +162,7 @@ export function SettingsSection({ showTime }: { showTime: boolean }) {
               ? typed.map((l) => `${l.short} ${settings.limits[l.k].value.trim() || "…"}`).join(" · ")
               : "Phần mềm tự đề xuất"
           }
-          defaultOpen={typed.length > 0}
+          defaultOpen={typed.length > 0 || isWide()}
           testid="limits-disc"
         >
           <div className="space-y-2.5 pb-1 pt-2.5">

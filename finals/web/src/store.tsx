@@ -18,6 +18,7 @@ import { api } from "./api";
 import { toResultFile } from "./metrics";
 import { setSizeOrder } from "./colors";
 import { sizesOf } from "./geometry";
+import { remapRotKeys, renamesBetween } from "./orderEdit";
 
 export const DEFAULT_SETTINGS: Settings = {
   mode: "free",
@@ -35,6 +36,7 @@ const KEY = "cutplan.session.v1";
 interface Saved {
   input: Input | null;
   inputName: string;
+  original?: Input | null;
   settings: Settings;
   planJob: string | null;
   ratioJob: string | null;
@@ -54,6 +56,10 @@ interface Ctx {
   inputNotes: string[];
   loadInput: (i: Input, name: string, notes?: string[]) => void;
   clearInput: () => void;
+  /** the order as loaded from the file (to compare with the edited one) */
+  original: Input | null;
+  /** replace the order by an edited one (names, quantities); results of the old order are dropped */
+  editOrder: (next: Input) => void;
   settings: Settings;
   patchSettings: (p: Partial<Settings>) => void;
   limitErrors: Partial<Record<keyof Limits, string>>;
@@ -91,6 +97,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   if (saved.current === undefined) saved.current = loadSaved(); // survives a page reload (same tab)
   const [input, setInput] = useState<Input | null>(saved.current?.input ?? null);
   const [inputName, setInputName] = useState(saved.current?.inputName ?? "");
+  const [original, setOriginal] = useState<Input | null>(saved.current?.original ?? saved.current?.input ?? null);
   const [inputNotes, setInputNotes] = useState<string[]>([]);
   if (input) setSizeOrder(sizesOf(input)); // colours of sizes follow the sizes of the order
   const [settings, setSettings] = useState<Settings>(saved.current?.settings ?? DEFAULT_SETTINGS);
@@ -126,6 +133,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         JSON.stringify({
           input,
           inputName,
+          original,
           settings,
           planJob: ids.current.plan,
           ratioJob: ids.current.ratio,
@@ -134,7 +142,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       /* storage full or blocked: skip */
     }
-  }, [input, inputName, settings, planId, ratioId]);
+  }, [input, inputName, original, settings, planId, ratioId]);
 
   const loadInput = useCallback(
     (i: Input, name: string, notes: string[] = []) => {
@@ -145,6 +153,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setEdits({});
       setSelectedId(null);
       setInput(i);
+      setOriginal(i);
       setInputName(name);
       setSettings((s) => ({ ...s, pieceRot: {} }));
       setRunKey((k) => k + 1);
@@ -158,9 +167,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setEdits({});
     setSelectedId(null);
     setInput(null);
+    setOriginal(null);
     setInputName("");
     setInputNotes([]);
   }, [planJob, ratioJob]);
+  const editOrder = useCallback(
+    (next: Input) => {
+      if (!input) return;
+      const map = renamesBetween(input, next);
+      planJob.reset(); // a plan of the old order must never be shown for the new one
+      ratioJob.reset();
+      ids.current = { plan: null, ratio: null };
+      setEdits({});
+      setSelectedId(null);
+      setInput(next);
+      setSettings((s) => ({ ...s, pieceRot: remapRotKeys(s.pieceRot, map) }));
+      setRunKey((k) => k + 1);
+    },
+    [input, planJob, ratioJob],
+  );
   const patchSettings = useCallback((p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p })), []);
 
   const parsed = useMemo(() => {
@@ -258,6 +283,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     inputNotes,
     loadInput,
     clearInput,
+    original,
+    editOrder,
     settings,
     patchSettings,
     limitErrors: parsed.errs,

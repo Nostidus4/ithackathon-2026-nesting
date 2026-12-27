@@ -711,3 +711,6 @@ export function SizeSwatch({ size, className }: { size: string; className?: stri
 
 /** Plan names like "Bản chỉnh tay từ P1" read better as "Phương án 1". */
 export const plainName = (n: string) => n.replace(/\bP(\d+)\b/g, "Phương án $1");
+
+/** Desktop layout (the phone layout starts at 900 px): disclosures that hold the main inputs start open here. */
+export const isWide = () => typeof matchMedia !== "undefined" && matchMedia("(min-width: 901px)").matches;

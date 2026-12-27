@@ -8,8 +8,9 @@ import { checkInput, checkSets, parseInput } from "../inputCheck";
 import { bbox, sizesOf } from "../geometry";
 import { TINT, sizeInk } from "../colors";
 import type { InPiece, Input, SampleInfo } from "../types";
-import { Button, Disclosure, Field, Modal, Section, Seg, SizeSwatch, fmtInt } from "./ui";
+import { Button, Disclosure, Field, Modal, Section, Seg, SizeSwatch, fmtInt, isWide } from "./ui";
 import { navigate } from "../nav";
+import { checkName, checkQty, differs, renameSize, setQty } from "../orderEdit";
 
 export function PieceThumb({ p, size = 54 }: { p: InPiece; size?: number }) {
   const b = bbox(p.vertices);
@@ -302,6 +303,8 @@ export function InputSection({ landing = false, compact = false }: { landing?: b
           </button>
           <Disclosure
             title="Số lượng và bộ rập"
+            defaultOpen={isWide()}
+            testid="order-disc"
             summary={`${sizes.filter((s) => (input.order[s] || 0) > 0).length} cỡ · ${fmtInt(totalQty)} sp`}
           >
             <div className="space-y-3 pb-1 pt-2">
@@ -313,35 +316,7 @@ export function InputSection({ landing = false, compact = false }: { landing?: b
                 value={input.W}
                 className="w-36"
               />
-              <table className="tbl">
-                <thead>
-                  <tr>
-                    <th>Cỡ</th>
-                    <th className="text-right">Số lượng đặt</th>
-                    <th className="text-right">Chi tiết/bộ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sizes.map((s) => {
-                    const q = input.pieces.filter((p) => p.size === s).reduce((a, p) => a + p.quantity, 0);
-                    return (
-                      <tr key={s}>
-                        <td>
-                          <SizeSwatch size={s} />
-                          {s}
-                        </td>
-                        <td className="num text-right">{fmtInt(input.order[s] || 0)}</td>
-                        <td className="num text-right">{q}</td>
-                      </tr>
-                    );
-                  })}
-                  <tr className="font-semibold">
-                    <td>Tổng</td>
-                    <td className="num text-right">{fmtInt(totalQty)}</td>
-                    <td />
-                  </tr>
-                </tbody>
-              </table>
+              <OrderRows />
               <div>
                 <div
                   className={clsx(
@@ -434,5 +409,127 @@ export function InputSection({ landing = false, compact = false }: { landing?: b
         </div>
       )}
     </Section>
+  );
+}
+
+/** Editable order: quantity and name of each size. Changes are committed on blur or Enter; a wrong value is not used. */
+function OrderRows() {
+  const { input, original, editOrder, planJob, ratioJob } = useApp();
+  const [draft, setDraft] = useState<Record<string, { name?: string; qty?: string }>>({});
+  useEffect(() => setDraft({}), [input]);
+  if (!input) return null;
+  const names = Object.keys(input.order);
+  const busy = planJob.busy || ratioJob.busy;
+  const orig = original ? Object.keys(original.order) : [];
+  const total = names.reduce((a, s) => a + (input.order[s] || 0), 0);
+  const perSet = (s: string) => input.pieces.filter((p) => p.size === s).reduce((a, p) => a + p.quantity, 0);
+  const put = (s: string, k: "name" | "qty", v: string | undefined) =>
+    setDraft((d) => {
+      const n = { ...d, [s]: { ...d[s], [k]: v } };
+      if (n[s].name === undefined && n[s].qty === undefined) delete n[s];
+      return n;
+    });
+  const errOf = (s: string): { name?: string; qty?: string } => {
+    const d = draft[s] ?? {};
+    const e: { name?: string; qty?: string } = {};
+    if (d.name !== undefined) {
+      const r = checkName(d.name, names.filter((x) => x !== s));
+      if ("error" in r) e.name = r.error;
+    }
+    if (d.qty !== undefined) {
+      const r = checkQty(d.qty);
+      if ("error" in r) e.qty = r.error;
+      else {
+        const t = setQty(input, s, r.value);
+        if ("error" in t) e.qty = t.error;
+      }
+    }
+    return e;
+  };
+  const commit = (s: string, k: "name" | "qty") => {
+    const d = draft[s]?.[k];
+    if (d === undefined || errOf(s)[k]) return;
+    if (k === "qty") {
+      const r = checkQty(d);
+      if ("value" in r && r.value !== input.order[s]) {
+        const t = setQty(input, s, r.value);
+        if ("input" in t) editOrder(t.input);
+      }
+    } else {
+      const r = checkName(d, names.filter((x) => x !== s));
+      if ("value" in r && r.value !== s) editOrder(renameSize(input, s, r.value));
+    }
+    put(s, k, undefined);
+  };
+  const changed = (s: string, i: number) =>
+    !!original && (orig[i] !== s || (original.order[orig[i]] ?? 0) !== (input.order[s] || 0));
+  const dirty = differs(input, original);
+  return (
+    <div className="space-y-2" data-testid="order-rows">
+      <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-2 text-[12px] font-medium text-muted">
+        <span>Tên cỡ</span>
+        <span>Số lượng đặt</span>
+        <span className="text-right">Chi tiết/bộ</span>
+      </div>
+      {names.map((s, i) => {
+        const e = errOf(s);
+        const d = draft[s] ?? {};
+        const ch = changed(s, i);
+        const key = (k: "name" | "qty") => ({
+          onChange: (ev: React.ChangeEvent<HTMLInputElement>) => put(s, k, ev.target.value),
+          onBlur: () => (errOf(s)[k] ? undefined : commit(s, k)),
+          onKeyDown: (ev: React.KeyboardEvent) => {
+            if (ev.key === "Enter") commit(s, k);
+            if (ev.key === "Escape") put(s, k, undefined);
+          },
+        });
+        return (
+          <div key={i} data-testid="order-row" data-size={s}>
+            <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-x-2">
+              <div className="flex min-w-0 items-center gap-1">
+                <SizeSwatch size={s} />
+                <Field
+                  className="min-w-0 flex-1"
+                  aria-label={`Tên cỡ ${s}`}
+                  value={d.name ?? s}
+                  disabled={busy}
+                  aria-invalid={!!e.name}
+                  autoComplete="off"
+                  {...key("name")}
+                />
+              </div>
+              <Field
+                className="min-w-0"
+                aria-label={`Số lượng đặt của cỡ ${s}`}
+                inputMode="numeric"
+                value={d.qty ?? String(input.order[s] ?? 0)}
+                disabled={busy}
+                aria-invalid={!!e.qty}
+                autoComplete="off"
+                {...key("qty")}
+              />
+              <span className="num text-right text-[13px]">{perSet(s)}</span>
+            </div>
+            {(e.name || e.qty) && (
+              <div className="text-[12px] text-bad" role="alert">
+                {e.name || e.qty}
+              </div>
+            )}
+            {ch && !e.name && !e.qty && <div className="text-[11.5px] text-accent">đã sửa</div>}
+          </div>
+        );
+      })}
+      <div className="flex items-center justify-between font-semibold text-[13px]">
+        <span>Tổng</span>
+        <span className="num">{fmtInt(total)} sp</span>
+      </div>
+      {dirty && (
+        <Button size="sm" className="w-full" disabled={busy} onClick={() => original && editOrder(original)}>
+          Trả về số trong file
+        </Button>
+      )}
+      {busy && <div className="text-[12px] text-muted">Đang tính, chưa sửa được số lượng.</div>}
+      <p className="text-[12px] text-muted">Kích thước chi tiết và khổ vải giữ đúng theo file, theo quy định của đề.</p>
+    </div>
   );
 }

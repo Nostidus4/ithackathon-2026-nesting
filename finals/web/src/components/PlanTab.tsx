@@ -8,7 +8,7 @@ import { useApp } from "../store";
 import type { JobState, Plan } from "../types";
 import { AnimatedNumber, Badge, Button, Disclosure, Progress, Skeleton, fmt } from "./ui";
 import { TraceChart } from "./TraceChart";
-import { PlanDetail } from "./PlanDetail";
+import { EightIndicators, PlanDetail } from "./PlanDetail";
 import { Answer, ScenarioTable } from "./Answer";
 import { MarkerViewer } from "./MarkerViewer";
 import { Hero } from "./Hero";
@@ -620,6 +620,7 @@ export function PlanTab() {
         </div>
       )}
       {sel && !running && <Answer plan={sel} />}
+      {sel && !running && <EightIndicators plan={sel} />}
       {sel && !running && <PlanInsights plan={sel} />}
       {sel && !running && <CostCard plan={sel} />}
       {plans.length > 0 && (

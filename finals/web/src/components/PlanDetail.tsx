@@ -18,7 +18,19 @@ if (typeof window !== "undefined")
     void import("./EditorModal");
   }, 2500); // warm the chunk once the page is idle
 
-export function MetricsGrid({ plan }: { plan: Plan }) {
+/** The eight required indicators, always visible in the plan result. */
+export function EightIndicators({ plan }: { plan: Plan }) {
+  return (
+    <section aria-labelledby="eight-h" className="space-y-2" data-testid="eight">
+      <h3 id="eight-h" className="text-[15px] font-semibold">
+        Tám chỉ tiêu của phương án
+      </h3>
+      <MetricsGrid plan={plan} testid="eight-metrics" />
+    </section>
+  );
+}
+
+export function MetricsGrid({ plan, testid = "metrics" }: { plan: Plan; testid?: string }) {
   const { input } = useApp();
   const m = plan.metrics;
   const sizes = input ? sizesOf(input).filter((s) => m.consumption_by_size[s] !== undefined) : [];
@@ -36,7 +48,7 @@ export function MetricsGrid({ plan }: { plan: Plan }) {
   );
   const big = "text-[22px] font-semibold leading-tight num";
   return (
-    <div className="grid grid-cols-2 gap-2 xl:grid-cols-4" data-testid="metrics">
+    <div className="grid grid-cols-2 gap-2 xl:grid-cols-4" data-testid={testid}>
       <T n={1} title="Số lượng sơ đồ" unit="sơ đồ">
         <div className={big}>{fmtInt(m.n_markers)}</div>
       </T>
@@ -54,6 +66,13 @@ export function MetricsGrid({ plan }: { plan: Plan }) {
       </T>
       <T n={4} title="Hiệu suất giác sơ đồ" unit="%">
         <div className={big}>{fmt(m.efficiency)}</div>
+        <div className="num mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] leading-snug">
+          {plan.markers.map((k) => (
+            <span key={k.marker_id}>
+              <span className="text-muted">SĐ{k.marker_id}</span> <b>{fmt(k.efficiency)}</b>
+            </span>
+          ))}
+        </div>
       </T>
       <T n={5} title="Tổng lượng vải sử dụng" unit="m">
         <div className={big}>{fmt(m.total_fabric_m)}</div>
@@ -370,7 +389,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
       </div>
       <div hidden={view !== "Chỉ tiêu"} className="space-y-3">
         <p className="text-[13px] text-muted">{plan.description}</p>
-        <MetricsGrid plan={plan} />
+        <MetricsGrid plan={plan} testid="metrics-tab" />
       </div>
       <div hidden={view !== "Giới hạn"}>
         <LimitsPanel plan={plan} />

@@ -1,0 +1,25 @@
+// node scripts/test_orderedit.mjs : src/orderEdit.ts
+import fs from "node:fs";
+import assert from "node:assert";
+import ts from "typescript";
+import { build } from "esbuild";
+const r = await build({ entryPoints: [new URL("../src/orderEdit.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "node" });
+const E = await import("data:text/javascript;base64," + Buffer.from(r.outputFiles[0].text).toString("base64"));
+assert.deepEqual(E.checkQty("60"), { value: 60 });
+assert.deepEqual(E.checkQty("0"), { value: 0 });
+for (const bad of ["", "1,5", "-3", "abc", "1e3", "1000001"]) assert.ok("error" in E.checkQty(bad), bad);
+assert.deepEqual(E.checkName(" 39 ", ["M"]), { value: "39" });
+for (const bad of ["", "  ", "a|b", "M", "m", "Size 5x".repeat(5)]) assert.ok("error" in E.checkName(bad, ["M", "L"]), bad);
+assert.ok("error" in E.checkName("size 5", ["5"]));
+const inp = { W: 1500, order: { S: 60, M: 45, L: 0 }, pieces: [{ size: "S", id: "a" }, { size: "M", id: "a" }, { size: "L", id: "a" }] };
+const r1 = E.renameSize(inp, "S", "39");
+assert.deepEqual(Object.keys(r1.order), ["39", "M", "L"]);
+assert.deepEqual(r1.pieces.map((p) => p.size), ["39", "M", "L"]);
+assert.equal(inp.order.S, 60);
+assert.ok("error" in E.setQty({ order: { S: 5, M: 0 }, pieces: [] }, "S", 0));
+assert.equal(E.setQty(inp, "L", 7).input.order.L, 7);
+assert.deepEqual(E.renamesBetween(inp, r1), { S: "39" });
+assert.deepEqual(E.remapRotKeys({ "S|p|q": 180, "M|x": 0 }, { S: "39" }), { "39|p|q": 180, "M|x": 0 });
+assert.equal(E.differs(r1, inp), true);
+assert.equal(E.differs(inp, inp), false);
+console.log("orderedit: all checks passed");
