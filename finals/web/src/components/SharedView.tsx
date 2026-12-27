@@ -25,7 +25,7 @@ export default function SharedView({ token }: { token: string }) {
   return (
     <main className="mx-auto max-w-[1100px] space-y-4 p-4" data-testid="shared-view">
       <header className="flex flex-wrap items-center gap-3 border-b border-line pb-3">
-        <img src="/images/nep.svg" width="72" alt="Nếp" />
+        <img src="/images/nep.svg?v=2" width="72" alt="Nếp" />
         <h1 className="text-[17px] font-semibold">Phương án được chia sẻ</h1>
         <Badge kind="neutral">
           <Lock size={11} />

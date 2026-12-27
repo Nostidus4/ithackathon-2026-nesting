@@ -134,7 +134,7 @@ function Shell() {
             title="Về trang chính"
             data-testid="home"
           >
-            <img src="/images/nep.svg" width="103" height="38" alt="Nếp" />
+            <img src="/images/nep.svg?v=2" width="103" height="38" alt="Nếp" />
           </button>
           <nav className="flex self-stretch">
             <Tabs

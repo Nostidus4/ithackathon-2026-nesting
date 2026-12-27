@@ -169,7 +169,7 @@ export default function Present({ plan }: { plan: Plan }) {
         {open && (
           <>
             <div className="stage-heading">
-              <img src="/images/nep.svg" width="80" alt="Nếp" />
+              <img src="/images/nep.svg?v=2" width="80" alt="Nếp" />
               <h2>Đơn {inputName}</h2>
               <span className="mr-auto font-semibold">
                 {validating.has(plan.id) ? (
