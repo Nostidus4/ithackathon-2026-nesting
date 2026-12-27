@@ -195,6 +195,14 @@ export function EditorModal({
     });
   };
 
+  /** Turning "Chọn cả bộ" on also widens what is already selected: a click on a selected piece does not select it again. */
+  const toggleWhole = (on: boolean) => {
+    setWhole(on);
+    if (!on || !sel.size) return;
+    const sets = new Set(items.filter((x) => sel.has(x.uid)).map((x) => x.p.set_id));
+    setSel(new Set(items.filter((x) => sets.has(x.p.set_id)).map((x) => x.uid)));
+  };
+
   // --- operations ---
   const selItems = items.filter((i) => sel.has(i.uid));
   const canRotate = settings.mode !== "one_way" && selItems.some((i) => !i.locked);
@@ -535,7 +543,7 @@ export function EditorModal({
         doLock={doLock}
         doDelete={doDelete}
         whole={whole}
-        setWhole={setWhole}
+        setWhole={toggleWhole}
         snap={snap}
         setSnap={setSnap}
         colorBy={colorBy}

@@ -830,7 +830,7 @@ button {
     stroke-dashoffset: 0;
   }
 }
-/* the piece is drawn like on paper: frame, outline, wash, dimensions, numbers (2.6 s in all) */
+/* the piece is drawn like on paper: frame, outline, wash, dimensions, numbers (1.1 s in all) */
 .draw-in {
   transform-box: fill-box;
 }
@@ -847,17 +847,17 @@ button {
 }
 .draw-shape {
   stroke-dasharray: 1;
-  animation: nep-draw 1500ms cubic-bezier(0.45, 0.05, 0.3, 1) 200ms both;
+  animation: nep-draw 600ms cubic-bezier(0.45, 0.05, 0.3, 1) both;
 }
 .draw-fill {
-  animation: nep-fade-in 700ms ease-out 1300ms both;
+  animation: nep-fade-in 300ms ease-out 450ms both;
 }
 .draw-dim {
   stroke-dasharray: 1;
-  animation: nep-draw 700ms var(--ease-out) 1700ms both;
+  animation: nep-draw 300ms var(--ease-out) 600ms both;
 }
 .draw-text {
-  animation: nep-fade-in 400ms var(--ease-out) 2200ms both;
+  animation: nep-fade-in 250ms var(--ease-out) 850ms both;
 }
 .pieces button {
   transition:
@@ -1547,5 +1547,23 @@ select.field {
     position: relative;
     flex: none;
     margin-top: 0;
+  }
+}
+
+/* A dialog puts the focus on its close button when it opens: the ring stays, the tooltip waits for the pointer. */
+[role="dialog"] .tip:focus-visible:not(:hover)::after {
+  opacity: 0;
+}
+/* Soft edge above the calculate button: shows that the settings go on below. */
+@media (min-width: 900px) {
+  .app-shell aside .runbar::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 13px);
+    height: 22px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--bg));
   }
 }
