@@ -29,11 +29,11 @@ def run(text,sz=26,b=False,i=False):
     return f'<w:r><w:rPr>{"<w:b/>" if b else ""}{"<w:i/>" if i else ""}<w:sz w:val="{sz}"/><w:szCs w:val="{sz}"/></w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>'
 
 
-# ---- team data (kept local; never uploaded)
+# ---- team data (personal fields left blank on purpose; fill them locally)
 TEAM='LumTechU'
-LEAD=dict(name='Nguyễn Đỗ Minh Anh',khoa='Tài Chính - Ngân Hàng',truong='Trường Đại Học Kinh Tế - Luật - ĐHQG TP.HCM',mssv='K234141632',dob='22/11/2005',sex='Nữ',addr='E78, ấp Mỹ Hòa 2, xã Xuân Thới Đông, huyện Hóc Môn, Thành phố Hồ Chí Minh',phone='0789815876',email='manh221105@gmail.com')
-MEM=[dict(name='Đỗ Ngọc Tân',mssv='2353072',khoa='Khoa Học Máy Tính',truong='Trường Đại Học Bách Khoa - ĐHQG TP.HCM',email='xaongoctan@gmail.com',phone='0903597874'),
-     dict(name='Nguyễn Minh Quang',mssv='2352972',khoa='Khoa Học Máy Tính',truong='Trường Đại Học Bách Khoa - ĐHQG TP.HCM',email='mq120121@gmail.com',phone='0962961010')]
+LEAD=dict(name='Nguyễn Đỗ Minh Anh',khoa='Tài Chính - Ngân Hàng',truong='Trường Đại Học Kinh Tế - Luật - ĐHQG TP.HCM',mssv='K234141632',dob='',sex='',addr='',phone='',email='')
+MEM=[dict(name='Đỗ Ngọc Tân',mssv='2353072',khoa='Khoa Học Máy Tính',truong='Trường Đại Học Bách Khoa - ĐHQG TP.HCM',email='',phone=''),
+     dict(name='Nguyễn Minh Quang',mssv='2352972',khoa='Khoa Học Máy Tính',truong='Trường Đại Học Bách Khoa - ĐHQG TP.HCM',email='',phone='')]
 removed=[]
 # ---- cover title box (Choice + Fallback copies)
 e=els[28]

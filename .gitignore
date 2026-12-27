@@ -40,3 +40,7 @@ finals/runs/
 .env.*
 !.env.example
 finals/var/
+
+# personal data of the team: never commit
+docs/proposal/ThuyetMinh_ITHackathon2026_BTC.*
+docs/proposal/btc_build/_pg2/
