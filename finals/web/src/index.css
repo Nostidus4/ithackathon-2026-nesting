@@ -1514,3 +1514,9 @@ select.field {
 .btn {
   border-radius: var(--r-2);
 }
+
+/* The two scrolling columns hold their absolutely placed children (hidden inputs, screen reader texts): without this they stretch the page and leave empty space below. */
+.app-shell aside,
+.app-shell main {
+  position: relative;
+}
