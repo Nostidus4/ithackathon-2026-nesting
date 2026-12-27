@@ -348,7 +348,7 @@ class Skeleton:
         return out
 
     def targets(self, src):
-        """{mix: (layers, sources best first)} of the plan with the least expected cloth. Mixes that exist count with their measured length."""
+        """{mix: (layers, sources of the same mix, sources of other mixes; best first)} of the plan with the least expected cloth. Mixes that exist count with their measured length."""
         from .planner import compositions
 
         p, C = self.p, self.C
@@ -371,11 +371,12 @@ class Skeleton:
             for i, m in enumerate(map(lambda r: tuple(int(v) for v in r), ms)):
                 order = np.argsort(-u[:, i])
                 Lp = float(p.A @ m) / (float(u[order[0], i]) * p.o.W)
-                by[m] = [same[j] for j in order[:4]]
+                own = [same[j] for j in order if same[j][1] == m][:4]
+                by[m] = own, [same[j] for j in order if same[j][1] != m][:4]
                 if m not in have and Lp <= Lm:
                     L[m] = Lp
         y = self.choice(L)
-        return {m: (v, by.get(m, [])) for m, v in y.items()}
+        return {m: (v, *by.get(m, ([], []))) for m, v in y.items()}
 
     def choice(self, L):
         """{mix: layers} with the least cloth, where a further marker must save sk_pen of it."""
@@ -440,15 +441,19 @@ class Skeleton:
                 return
             src = self.sources(most)
             y = self.targets(src)
-            self.note("targets", {m: v for m, (v, _) in y.items()})
-            seats = self.deal({m: v for m, (v, _) in y.items()}, p.procs // width)
+            self.note("targets", {m: t[0] for m, t in y.items()})
+            seats = self.deal({m: t[0] for m, t in y.items()}, p.procs // width)
             lost = [e for e in p.singles if e in p.cand_set and not (e in p.cols and p.cols[e].placed)]
             nth = [seats[:i].count(m) for i, m in enumerate(seats)]
 
-            starts = {}
+            starts, source = {}, []
             for i, m in enumerate(seats):  # one after the other: this is Python work, threads would only wait for each other
-                if rows := y[m][1]:
-                    fs = rows[nth[i] % len(rows)][0]
+                own, other = y[m][1:]
+                k = nth[i]  # each layout of this very mix once, the other seats exchange sizes: that gives a new layout every time
+                rows = own if k < len(own) or not other else other
+                source.append(rows[(k - len(own) if rows is other else k) % len(rows)][0] if rows else None)
+                if rows:
+                    fs = source[-1]
                     if fs not in starts:
                         starts[fs] = self.start(fs)
             self.note(len(starts), "starts")
@@ -461,14 +466,15 @@ class Skeleton:
                 with p.lock:
                     c = p.usable().get(m)
                     warm = {"strip_width": c.L + 0.05, "items": p.shifted(c)} if c else None
-                rows = y[m][1]
-                if c and (k == 0 or not rows):  # exists already: one seat compresses it, the others try other skeletons
+                if source[i] is None and not c:
+                    return
+                if c and (k == 0 or source[i] is None):  # exists already: one seat compresses it, the others try other skeletons
                     res = self.job("cont", m, self.marker(m, warm, width, 0.3), end, width)
                     if res:
                         with self.lock:
                             self.made.setdefault(m, []).append(Frame(p, m, *res))
                     return
-                n, fl, L, placed = starts[rows[k % len(rows)][0]]
+                n, fl, L, placed = starts[source[i]]
                 if n == m:
                     x = {"strip_width": L + 0.06, "items": placed}
                     make = self.marker(m, x, width, 0.4)
