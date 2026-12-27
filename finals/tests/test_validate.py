@@ -18,19 +18,45 @@ def rect(x0, y0, x1, y1):
     return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
 
 
-EX1_IN = {"W": 1500, "order": {"S": 60, "M": 30}, "pieces": [
-    {"id": "R1", "size": "S", "quantity": 1, "vertices": [[0, 0], [60, 0], [60, 80], [0, 80]]},
-    {"id": "R1", "size": "M", "quantity": 1, "vertices": [[0, 0], [64, 0], [64, 84], [0, 84]]}]}
-EX1_OUT = {"markers": [{"marker_id": 1, "spreads": [30]}], "placements": [
-    {"marker_id": 1, "set_id": 1, "size": "S", "piece_id": "R1", "vertices": [[0, 0], [60, 0], [60, 80], [0, 80]]},
-    {"marker_id": 1, "set_id": 2, "size": "S", "piece_id": "R1", "vertices": [[120, 80], [60, 80], [60, 0], [120, 0]]},
-    {"marker_id": 1, "set_id": 3, "size": "M", "piece_id": "R1", "vertices": [[120, 0], [184, 0], [184, 84], [120, 84]]}]}
+EX1_IN = {
+    "W": 1500,
+    "order": {"S": 60, "M": 30},
+    "pieces": [
+        {"id": "R1", "size": "S", "quantity": 1, "vertices": [[0, 0], [60, 0], [60, 80], [0, 80]]},
+        {"id": "R1", "size": "M", "quantity": 1, "vertices": [[0, 0], [64, 0], [64, 84], [0, 84]]},
+    ],
+}
+EX1_OUT = {
+    "markers": [{"marker_id": 1, "spreads": [30]}],
+    "placements": [
+        {"marker_id": 1, "set_id": 1, "size": "S", "piece_id": "R1", "vertices": [[0, 0], [60, 0], [60, 80], [0, 80]]},
+        {
+            "marker_id": 1,
+            "set_id": 2,
+            "size": "S",
+            "piece_id": "R1",
+            "vertices": [[120, 80], [60, 80], [60, 0], [120, 0]],
+        },
+        {
+            "marker_id": 1,
+            "set_id": 3,
+            "size": "M",
+            "piece_id": "R1",
+            "vertices": [[120, 0], [184, 0], [184, 84], [120, 84]],
+        },
+    ],
+}
 
-EX2_IN = {"W": 1500, "order": {"S": 200, "M": 275, "L": 250, "XL": 200}, "pieces": [
-    {"id": "R1", "size": "S", "quantity": 1, "vertices": [[0, 0], [60, 0], [60, 80], [0, 80]]},
-    {"id": "R1", "size": "M", "quantity": 1, "vertices": [[0, 0], [64, 0], [64, 84], [0, 84]]},
-    {"id": "R1", "size": "L", "quantity": 1, "vertices": [[0, 0], [68, 0], [68, 88], [0, 88]]},
-    {"id": "R1", "size": "XL", "quantity": 1, "vertices": [[0, 0], [72, 0], [72, 92], [0, 92]]}]}
+EX2_IN = {
+    "W": 1500,
+    "order": {"S": 200, "M": 275, "L": 250, "XL": 200},
+    "pieces": [
+        {"id": "R1", "size": "S", "quantity": 1, "vertices": [[0, 0], [60, 0], [60, 80], [0, 80]]},
+        {"id": "R1", "size": "M", "quantity": 1, "vertices": [[0, 0], [64, 0], [64, 84], [0, 84]]},
+        {"id": "R1", "size": "L", "quantity": 1, "vertices": [[0, 0], [68, 0], [68, 88], [0, 88]]},
+        {"id": "R1", "size": "XL", "quantity": 1, "vertices": [[0, 0], [72, 0], [72, 92], [0, 92]]},
+    ],
+}
 _H = {"S": (60, 80), "M": (64, 84), "L": (68, 88), "XL": (72, 92)}
 
 
@@ -43,10 +69,20 @@ def _stack(mid, sizes):
     return pls
 
 
-EX2_OUT = {"markers": [{"marker_id": 1, "spreads": [80]}, {"marker_id": 2, "spreads": [40]},
-                       {"marker_id": 3, "spreads": [50]}, {"marker_id": 4, "spreads": [25]}],
-           "placements": (_stack(1, ["S", "S", "M", "M", "L", "L", "XL", "XL"]) + _stack(2, ["S", "M", "L", "XL"])
-                          + _stack(3, ["M", "L"]) + _stack(4, ["M"]))}
+EX2_OUT = {
+    "markers": [
+        {"marker_id": 1, "spreads": [80]},
+        {"marker_id": 2, "spreads": [40]},
+        {"marker_id": 3, "spreads": [50]},
+        {"marker_id": 4, "spreads": [25]},
+    ],
+    "placements": (
+        _stack(1, ["S", "S", "M", "M", "L", "L", "XL", "XL"])
+        + _stack(2, ["S", "M", "L", "XL"])
+        + _stack(3, ["M", "L"])
+        + _stack(4, ["M"])
+    ),
+}
 
 
 def codes(v):
@@ -129,7 +165,10 @@ def test_known_size_and_piece():
     assert "unknown_piece" in codes(run(EX2_IN, r))
 
 
-@pytest.mark.parametrize("garbage", [None, [], "x", 5, {}, {"markers": 1, "placements": 2}, {"markers": [None], "placements": [1, "a", None]}])
+@pytest.mark.parametrize(
+    "garbage",
+    [None, [], "x", 5, {}, {"markers": 1, "placements": 2}, {"markers": [None], "placements": [1, "a", None]}],
+)
 def test_never_throws(garbage):
     v = validate(EX1_IN, garbage, "free", None)
     assert v["ok"] is False and isinstance(v["errors"], list)
@@ -195,24 +234,33 @@ def test_mirrored_piece_detected():
 
 
 def test_rotated_180_accepted_in_free_but_not_one_way():
-    r = {"markers": [{"marker_id": 1, "spreads": [2]}], "placements": [_place("A", 1, 1, "S", _rot180(LPIECE, 150, 200))]}
+    r = {
+        "markers": [{"marker_id": 1, "spreads": [2]}],
+        "placements": [_place("A", 1, 1, "S", _rot180(LPIECE, 150, 200))],
+    }
     assert run(L_IN, r, "free")["ok"] and run(L_IN, r, "per_set")["ok"]
     assert "orientation" in codes(run(L_IN, r, "one_way"))
 
 
 def test_vertex_tolerance_boundary():
     for off, ok in ((0.0099, True), (0.0101, False), (0.02, False)):
-        r = {"markers": [{"marker_id": 1, "spreads": [2]}],
-             "placements": [_place("A", 1, 1, "S", _shift(LPIECE, 10, 10))]}
-        r["placements"][0]["vertices"][2][0] += off      # one vertex displaced
+        r = {
+            "markers": [{"marker_id": 1, "spreads": [2]}],
+            "placements": [_place("A", 1, 1, "S", _shift(LPIECE, 10, 10))],
+        }
+        r["placements"][0]["vertices"][2][0] += off  # one vertex displaced
         assert run(L_IN, r)["ok"] is ok, off
     # uniform shift is just a different T, always fine
-    r = {"markers": [{"marker_id": 1, "spreads": [2]}], "placements": [_place("A", 1, 1, "S", _shift(LPIECE, 10.123456, 10.654321))]}
+    r = {
+        "markers": [{"marker_id": 1, "spreads": [2]}],
+        "placements": [_place("A", 1, 1, "S", _shift(LPIECE, 10.123456, 10.654321))],
+    }
     assert run(L_IN, r)["ok"]
 
 
 def test_vertex_noise_within_tolerance():
     import random
+
     rnd = random.Random(1)
     V = [[x + 50 + rnd.uniform(-0.009, 0.009), y + 50 + rnd.uniform(-0.009, 0.009)] for x, y in LPIECE]
     r = {"markers": [{"marker_id": 1, "spreads": [2]}], "placements": [_place("A", 1, 1, "S", V)]}
@@ -221,16 +269,27 @@ def test_vertex_noise_within_tolerance():
 
 # ------------------------------------------------------ symmetric pieces
 TINY = [[0, 0], [0.004, 0], [0.004, 0.004]]
-SYM_IN = {"W": 1500, "order": {"S": 2}, "pieces": [
-    {"id": "T", "size": "S", "quantity": 1, "vertices": TINY},
-    {"id": "A", "size": "S", "quantity": 1, "vertices": LPIECE}]}
+SYM_IN = {
+    "W": 1500,
+    "order": {"S": 2},
+    "pieces": [
+        {"id": "T", "size": "S", "quantity": 1, "vertices": TINY},
+        {"id": "A", "size": "S", "quantity": 1, "vertices": LPIECE},
+    ],
+}
 
 
 def _sym(tiny_rot_a, tiny_rot_b=None):
     def t(rot, tx, ty):
         return _rot180(TINY, tx, ty) if rot else _shift(TINY, tx, ty)
-    return {"markers": [{"marker_id": 1, "spreads": [2]}], "placements": [
-        _place("T", 1, 1, "S", t(tiny_rot_a, 500, 500)), _place("A", 1, 1, "S", _rot180(LPIECE, 100, 100))]}
+
+    return {
+        "markers": [{"marker_id": 1, "spreads": [2]}],
+        "placements": [
+            _place("T", 1, 1, "S", t(tiny_rot_a, 500, 500)),
+            _place("A", 1, 1, "S", _rot180(LPIECE, 100, 100)),
+        ],
+    }
 
 
 def test_symmetric_piece_either_rotation_accepted():
@@ -248,15 +307,22 @@ def test_symmetric_piece_either_rotation_accepted():
 
 # ------------------------------------------------------------ mode rules
 def _two_piece_set(rot_a, rot_b):
-    inp = {"W": 1500, "order": {"S": 2}, "pieces": [
-        {"id": "A", "size": "S", "quantity": 1, "vertices": rect(0, 0, 50, 30)},
-        {"id": "B", "size": "S", "quantity": 1, "vertices": [[0, 0], [40, 0], [40, 20], [0, 20]]}]}
+    inp = {
+        "W": 1500,
+        "order": {"S": 2},
+        "pieces": [
+            {"id": "A", "size": "S", "quantity": 1, "vertices": rect(0, 0, 50, 30)},
+            {"id": "B", "size": "S", "quantity": 1, "vertices": [[0, 0], [40, 0], [40, 20], [0, 20]]},
+        ],
+    }
     A = rect(0, 0, 50, 30)
     B = [[0, 0], [40, 0], [40, 20], [0, 20]]
     pa = _rot180(A, 50, 30) if rot_a else A
     pb = _rot180(B, 40, 120) if rot_b else _shift(B, 0, 100)
-    res = {"markers": [{"marker_id": 1, "spreads": [2]}],
-           "placements": [_place("A", 1, 1, "S", pa), _place("B", 1, 1, "S", pb)]}
+    res = {
+        "markers": [{"marker_id": 1, "spreads": [2]}],
+        "placements": [_place("A", 1, 1, "S", pa), _place("B", 1, 1, "S", pb)],
+    }
     return inp, res
 
 
@@ -275,7 +341,9 @@ def test_per_set_requires_same_orientation_within_set():
 
 def test_free_mode_piece_rot_user_fixed():
     inp, res = _two_piece_set(0, 1)
-    assert run(inp, res, "free", piece_rot=[{"size": "S", "id": "A", "angle": 0}, {"size": "S", "id": "B", "angle": 180}])["ok"]
+    assert run(
+        inp, res, "free", piece_rot=[{"size": "S", "id": "A", "angle": 0}, {"size": "S", "id": "B", "angle": 180}]
+    )["ok"]
     v = run(inp, res, "free", piece_rot=[{"size": "S", "id": "B", "angle": 0}])
     assert not v["ok"] and "piece_rot" in codes(v)
     # ignored outside free mode
@@ -286,13 +354,28 @@ def test_free_mode_piece_rot_user_fixed():
 
 # -------------------------------------------------------- cloth boundaries
 def _one_rect_res(rc):
-    inp = {"W": 1500, "order": {"S": 1}, "pieces": [{"id": "R", "size": "S", "quantity": 1, "vertices": rect(0, 0, 60, 80)}]}
+    inp = {
+        "W": 1500,
+        "order": {"S": 1},
+        "pieces": [{"id": "R", "size": "S", "quantity": 1, "vertices": rect(0, 0, 60, 80)}],
+    }
     res = {"markers": [{"marker_id": 1, "spreads": [1]}], "placements": [_place("R", 1, 1, "S", rc)]}
     return inp, res
 
 
-@pytest.mark.parametrize("ty,ok", [(0, True), (-0.0099, True), (-0.0101, False), (-5, False),
-                                   (1420, True), (1420.0099, True), (1420.0101, False), (1500, False)])
+@pytest.mark.parametrize(
+    "ty,ok",
+    [
+        (0, True),
+        (-0.0099, True),
+        (-0.0101, False),
+        (-5, False),
+        (1420, True),
+        (1420.0099, True),
+        (1420.0101, False),
+        (1500, False),
+    ],
+)
 def test_y_boundaries(ty, ok):
     inp, res = _one_rect_res(rect(0, ty, 60, ty + 80))
     v = run(inp, res)
@@ -318,13 +401,21 @@ def test_marker_length_measured_from_x0():
 
 # ---------------------------------------------------------------- overlap
 def _two_rects(second):
-    inp = {"W": 1500, "order": {"S": 2}, "pieces": [{"id": "R", "size": "S", "quantity": 1, "vertices": rect(0, 0, 1000, 100)}]}
-    res = {"markers": [{"marker_id": 1, "spreads": [1]}], "placements": [
-        _place("R", 1, 1, "S", rect(0, 0, 1000, 100)), _place("R", 1, 2, "S", second)]}
+    inp = {
+        "W": 1500,
+        "order": {"S": 2},
+        "pieces": [{"id": "R", "size": "S", "quantity": 1, "vertices": rect(0, 0, 1000, 100)}],
+    }
+    res = {
+        "markers": [{"marker_id": 1, "spreads": [1]}],
+        "placements": [_place("R", 1, 1, "S", rect(0, 0, 1000, 100)), _place("R", 1, 2, "S", second)],
+    }
     return inp, res
 
 
-@pytest.mark.parametrize("pen,ok", [(0.0, True), (0.005, True), (0.0099, True), (0.0101, False), (0.02, False), (3.0, False)])
+@pytest.mark.parametrize(
+    "pen,ok", [(0.0, True), (0.005, True), (0.0099, True), (0.0101, False), (0.02, False), (3.0, False)]
+)
 def test_long_flat_edge_overlap(pen, ok):
     # long shared edge overlapping by `pen` mm: large area (up to 1000*pen) but only pen deep
     inp, res = _two_rects(rect(0, 100 - pen, 1000, 200 - pen))
@@ -344,14 +435,23 @@ def test_flat_overlap_sloped_depth():
 
 
 def test_sharp_tip_penetration_detected():
-    tri = [[0, 0], [40, 0], [20, 120]]   # apex pointing +y
-    inp = {"W": 1500, "order": {"S": 2}, "pieces": [
-        {"id": "R", "size": "S", "quantity": 1, "vertices": rect(0, 0, 1000, 100)},
-        {"id": "T", "size": "S", "quantity": 1, "vertices": tri}]}
+    tri = [[0, 0], [40, 0], [20, 120]]  # apex pointing +y
+    inp = {
+        "W": 1500,
+        "order": {"S": 2},
+        "pieces": [
+            {"id": "R", "size": "S", "quantity": 1, "vertices": rect(0, 0, 1000, 100)},
+            {"id": "T", "size": "S", "quantity": 1, "vertices": tri},
+        ],
+    }
     for pen, ok in ((0.005, True), (0.5, False)):
-        res = {"markers": [{"marker_id": 1, "spreads": [1]}], "placements": [
-            _place("R", 1, 1, "S", rect(0, 0, 1000, 100)),
-            _place("T", 1, 1, "S", _rot180(tri, 500, 220 - pen))]}  # apex points down, enters R by pen
+        res = {
+            "markers": [{"marker_id": 1, "spreads": [1]}],
+            "placements": [
+                _place("R", 1, 1, "S", rect(0, 0, 1000, 100)),
+                _place("T", 1, 1, "S", _rot180(tri, 500, 220 - pen)),
+            ],
+        }  # apex points down, enters R by pen
         # one set has to hold both piece types for completeness; one set with R and T
         v = run(inp, res)
         assert (not any(e["code"] == "overlap" for e in v["errors"])) is ok, (pen, v)
@@ -360,13 +460,20 @@ def test_sharp_tip_penetration_detected():
 
 def test_concave_interlocking_touching_is_legal():
     # L piece with a square exactly filling its notch: only touching
-    L = LPIECE                           # notch is the region x>40,y>40 inside [0,100]^2
+    L = LPIECE  # notch is the region x>40,y>40 inside [0,100]^2
     sq = rect(0, 0, 60, 60)
-    inp = {"W": 1500, "order": {"S": 1}, "pieces": [
-        {"id": "A", "size": "S", "quantity": 1, "vertices": L},
-        {"id": "Q", "size": "S", "quantity": 1, "vertices": sq}]}
-    res = {"markers": [{"marker_id": 1, "spreads": [1]}], "placements": [
-        _place("A", 1, 1, "S", L), _place("Q", 1, 1, "S", _shift(sq, 40, 40))]}
+    inp = {
+        "W": 1500,
+        "order": {"S": 1},
+        "pieces": [
+            {"id": "A", "size": "S", "quantity": 1, "vertices": L},
+            {"id": "Q", "size": "S", "quantity": 1, "vertices": sq},
+        ],
+    }
+    res = {
+        "markers": [{"marker_id": 1, "spreads": [1]}],
+        "placements": [_place("A", 1, 1, "S", L), _place("Q", 1, 1, "S", _shift(sq, 40, 40))],
+    }
     v = run(inp, res)
     assert v["ok"] and v["max_overlap_mm"] == 0.0, v
     # pushing the square 0.5 mm into the notch wall violates
@@ -383,11 +490,18 @@ def test_touching_slot_two_sided():
     U = [[0, 0], [100, 0], [100, 60], [70, 60], [70, 20], [30, 20], [30, 60], [0, 60]]
     for w, ok in ((40, True), (40.01, True), (40.04, False)):
         rod = rect(0, 0, w, 40)
-        inp = {"W": 1500, "order": {"S": 1}, "pieces": [
-            {"id": "U", "size": "S", "quantity": 1, "vertices": U},
-            {"id": "r", "size": "S", "quantity": 1, "vertices": rod}]}
-        res = {"markers": [{"marker_id": 1, "spreads": [1]}], "placements": [
-            _place("U", 1, 1, "S", U), _place("r", 1, 1, "S", _shift(rod, 50 - w / 2, 20))]}
+        inp = {
+            "W": 1500,
+            "order": {"S": 1},
+            "pieces": [
+                {"id": "U", "size": "S", "quantity": 1, "vertices": U},
+                {"id": "r", "size": "S", "quantity": 1, "vertices": rod},
+            ],
+        }
+        res = {
+            "markers": [{"marker_id": 1, "spreads": [1]}],
+            "placements": [_place("U", 1, 1, "S", U), _place("r", 1, 1, "S", _shift(rod, 50 - w / 2, 20))],
+        }
         assert run(inp, res)["ok"] is ok, w
 
 
@@ -401,12 +515,14 @@ def test_identical_and_contained_pieces():
 
 
 def test_self_touching_input_polygon_does_not_crash():
-    bow = [[0, 0], [100, 100], [100, 0], [0, 100]]           # self-intersecting
+    bow = [[0, 0], [100, 100], [100, 0], [0, 100]]  # self-intersecting
     touch = [[0, 0], [100, 0], [100, 100], [50, 0], [0, 100]]  # touches its own edge
     for poly in (bow, touch):
         inp = {"W": 1500, "order": {"S": 2}, "pieces": [{"id": "A", "size": "S", "quantity": 1, "vertices": poly}]}
-        res = {"markers": [{"marker_id": 1, "spreads": [1]}], "placements": [
-            _place("A", 1, 1, "S", poly), _place("A", 1, 2, "S", _shift(poly, 100.0, 0))]}
+        res = {
+            "markers": [{"marker_id": 1, "spreads": [1]}],
+            "placements": [_place("A", 1, 1, "S", poly), _place("A", 1, 2, "S", _shift(poly, 100.0, 0))],
+        }
         v = run(inp, res)
         assert isinstance(v["ok"], bool)
         assert v["max_overlap_mm"] < 1e-6 or not v["ok"]
@@ -416,31 +532,39 @@ def test_self_touching_input_polygon_does_not_crash():
 
 def test_overlap_only_within_same_marker():
     r = D(EX2_OUT)
-    assert run(EX2_IN, r)["ok"]   # markers 1..4 all reuse y from 0
+    assert run(EX2_IN, r)["ok"]  # markers 1..4 all reuse y from 0
 
 
 # -------------------------------------------------- sets / quantities
-QTY_IN = {"W": 1500, "order": {"S": 3}, "pieces": [
-    {"id": "A", "size": "S", "quantity": 2, "vertices": rect(0, 0, 50, 30)},
-    {"id": "B", "size": "S", "quantity": 1, "vertices": rect(0, 0, 20, 20)}]}
+QTY_IN = {
+    "W": 1500,
+    "order": {"S": 3},
+    "pieces": [
+        {"id": "A", "size": "S", "quantity": 2, "vertices": rect(0, 0, 50, 30)},
+        {"id": "B", "size": "S", "quantity": 1, "vertices": rect(0, 0, 20, 20)},
+    ],
+}
 
 
 def _qty_res(spreads=(3,)):
-    pls = [_place("A", 1, 1, "S", rect(0, 0, 50, 30)), _place("A", 1, 1, "S", rect(0, 30, 50, 60)),
-           _place("B", 1, 1, "S", rect(0, 60, 20, 80))]
+    pls = [
+        _place("A", 1, 1, "S", rect(0, 0, 50, 30)),
+        _place("A", 1, 1, "S", rect(0, 30, 50, 60)),
+        _place("B", 1, 1, "S", rect(0, 60, 20, 80)),
+    ]
     return {"markers": [{"marker_id": 1, "spreads": list(spreads)}], "placements": pls}
 
 
 def test_quantity_sets_ok_and_mutations():
     assert run(QTY_IN, _qty_res())["ok"]
     r = _qty_res()
-    r["placements"].pop(1)                         # missing second A
+    r["placements"].pop(1)  # missing second A
     assert "incomplete_set" in codes(run(QTY_IN, r))
     r = _qty_res()
-    r["placements"].pop()                          # missing B
+    r["placements"].pop()  # missing B
     assert "incomplete_set" in codes(run(QTY_IN, r))
     r = _qty_res()
-    r["placements"].append(_place("B", 1, 1, "S", rect(0, 80, 20, 100)))   # extra B in set
+    r["placements"].append(_place("B", 1, 1, "S", rect(0, 80, 20, 100)))  # extra B in set
     assert "incomplete_set" in codes(run(QTY_IN, r))
 
 
@@ -459,12 +583,14 @@ def test_size_absent_from_order_must_be_zero():
     assert "order_mismatch" in codes(run(inp, EX1_OUT))
     # order lists size with positive qty but nothing produced
     inp = D(EX1_IN)
-    assert "order_mismatch" in codes(run(inp, {"markers": [{"marker_id": 1, "spreads": [30]}], "placements": EX1_OUT["placements"][:2]}))
+    assert "order_mismatch" in codes(
+        run(inp, {"markers": [{"marker_id": 1, "spreads": [30]}], "placements": EX1_OUT["placements"][:2]})
+    )
 
 
 def test_mixed_size_set():
     r = D(EX1_OUT)
-    r["placements"][2]["set_id"] = 2           # M piece into the same set as S
+    r["placements"][2]["set_id"] = 2  # M piece into the same set as S
     v = run(EX1_IN, r)
     assert "mixed_size_set" in codes(v) and not v["ok"]
 
@@ -499,15 +625,24 @@ def _synthetic_marker(fname, size="S", target=300):
         for p in pcs:
             for _ in range(p["quantity"]):
                 V = p["vertices"]
-                x0 = min(v[0] for v in V); x1 = max(v[0] for v in V)
-                y0 = min(v[1] for v in V); y1 = max(v[1] for v in V)
+                x0 = min(v[0] for v in V)
+                x1 = max(v[0] for v in V)
+                y0 = min(v[1] for v in V)
+                y1 = max(v[1] for v in V)
                 if y + (y1 - y0) > W:
                     y, x, rowh = 0.0, x + rowh, 0.0
                 tx, ty = x - x0, y - y0
-                y += (y1 - y0)
+                y += y1 - y0
                 rowh = max(rowh, x1 - x0)
-                placements.append({"marker_id": 1, "set_id": set_id, "size": size, "piece_id": p["id"],
-                                   "vertices": [[a + tx, b + ty] for a, b in V]})
+                placements.append(
+                    {
+                        "marker_id": 1,
+                        "set_id": set_id,
+                        "size": size,
+                        "piece_id": p["id"],
+                        "vertices": [[a + tx, b + ty] for a, b in V],
+                    }
+                )
                 n += 1
     sets = set_id
     inp2 = D(inp)
@@ -517,7 +652,7 @@ def _synthetic_marker(fname, size="S", target=300):
 
 
 def test_performance_real_pieces():
-    inp, res = _synthetic_marker("IN51.json", target=300)   # up to 119 vertices
+    inp, res = _synthetic_marker("IN51.json", target=300)  # up to 119 vertices
     t = time.time()
     v = run(inp, res)
     dt = time.time() - t

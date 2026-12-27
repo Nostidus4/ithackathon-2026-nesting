@@ -30,6 +30,7 @@ vertex must be within 0.01 mm (per coordinate) of T + Rot(theta) P_i.
 Both rotations may be feasible (tiny/degenerate pieces); any feasible
 orientation is accepted, and for per_set the sets only need a common one.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -49,8 +50,8 @@ try:
 except Exception:  # pragma: no cover
     shapely = None
 
-TOL = 0.01          # mm, exam section 6
-EPS = 1e-9          # float slack
+TOL = 0.01  # mm, exam section 6
+EPS = 1e-9  # float slack
 LENGTH_SLACK = 1e-6  # limits are checked strictly (see report)
 MAX_ERRORS = 300
 MODES = ("one_way", "per_set", "free")
@@ -91,11 +92,15 @@ def _names(inp):
     """size_key -> the name the input uses (the keys of `order` first, then the pieces). Files write one size in several ways ("M", "m", 41, "41"),
     so every size of the input and of the result is read through this, and sizes are compared by name afterwards."""
     names = {}
-    try: src = list(inp["order"]) + [p["size"] for p in inp["pieces"]]
-    except Exception: return names
+    try:
+        src = list(inp["order"]) + [p["size"] for p in inp["pieces"]]
+    except Exception:
+        return names
     for x in src:
-        try: names.setdefault(size_key(x), size_name(x))
-        except SizeError: pass
+        try:
+            names.setdefault(size_key(x), size_name(x))
+        except SizeError:
+            pass
     return names
 
 
@@ -103,8 +108,10 @@ def _sz(x, names):
     """The input's name for the size x (text or number); None when x cannot be a size name at all. A size the input does not have keeps its own name."""
     if isinstance(x, bool) or not isinstance(x, (str, int, float)):
         return None
-    try: n = size_name(x)
-    except SizeError: return None
+    try:
+        n = size_name(x)
+    except SizeError:
+        return None
     return names.get(size_key(n), n)
 
 
@@ -326,7 +333,9 @@ def validate(input, result, mode, limits=None, piece_rot=None):  # noqa: A002
     out["ok"] = len(errs.items) == 0
     for k in ("max_overlap_mm", "max_outside_mm"):
         v = out[k]
-        out[k] = float(v) if isinstance(v, (int, float)) and math.isfinite(v) else (float("inf") if v == math.inf else 0.0)
+        out[k] = (
+            float(v) if isinstance(v, (int, float)) and math.isfinite(v) else (float("inf") if v == math.inf else 0.0)
+        )
     return out
 
 
@@ -360,14 +369,23 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
             errs.add("bad_piece_rot", "piece_rot phải là danh sách")
         else:
             for e in piece_rot:
-                if (not isinstance(e, dict) or _sz(e.get("size"), names) is None or not _hashable_id(e.get("id"))
-                        or e.get("angle") not in (0, 180) or isinstance(e.get("angle"), bool)):
+                if (
+                    not isinstance(e, dict)
+                    or _sz(e.get("size"), names) is None
+                    or not _hashable_id(e.get("id"))
+                    or e.get("angle") not in (0, 180)
+                    or isinstance(e.get("angle"), bool)
+                ):
                     errs.add("bad_piece_rot", f"Mục piece_rot không hợp lệ: {e!r}")
                 else:
                     prot[(_sz(e["size"], names), e["id"])] = int(e["angle"])
 
     # ---- schema of result
-    if not isinstance(res, dict) or not isinstance(res.get("markers"), list) or not isinstance(res.get("placements"), list):
+    if (
+        not isinstance(res, dict)
+        or not isinstance(res.get("markers"), list)
+        or not isinstance(res.get("placements"), list)
+    ):
         errs.add("bad_schema", "Kết quả phải có markers (danh sách) và placements (danh sách)")
         return
     markers = {}
@@ -388,19 +406,44 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
     pls = res["placements"]
     recs = []  # valid-schema placements
     for idx, p in enumerate(pls):
-        if (not isinstance(p, dict) or not _isint(p.get("marker_id")) or not _hashable_id(p.get("set_id"))
-                or _sz(p.get("size"), names) is None or not _hashable_id(p.get("piece_id"))):
-            errs.add("bad_schema", f"placements[{idx}] thiếu/sai marker_id, set_id, size hoặc piece_id", piece_index=idx)
+        if (
+            not isinstance(p, dict)
+            or not _isint(p.get("marker_id"))
+            or not _hashable_id(p.get("set_id"))
+            or _sz(p.get("size"), names) is None
+            or not _hashable_id(p.get("piece_id"))
+        ):
+            errs.add(
+                "bad_schema", f"placements[{idx}] thiếu/sai marker_id, set_id, size hoặc piece_id", piece_index=idx
+            )
             continue
         arr, prob = _parse_vertices(p.get("vertices"))
         if arr is None:
-            errs.add("bad_schema", f"placements[{idx}]: {prob}", marker_id=p["marker_id"], set_id=p["set_id"], piece_index=idx)
+            errs.add(
+                "bad_schema",
+                f"placements[{idx}]: {prob}",
+                marker_id=p["marker_id"],
+                set_id=p["set_id"],
+                piece_index=idx,
+            )
             continue
         if p["marker_id"] not in markers:
-            errs.add("unknown_marker", f"Chi tiết tham chiếu sơ đồ {p['marker_id']} không tồn tại",
-                     marker_id=p["marker_id"], set_id=p["set_id"], piece_index=idx)
+            errs.add(
+                "unknown_marker",
+                f"Chi tiết tham chiếu sơ đồ {p['marker_id']} không tồn tại",
+                marker_id=p["marker_id"],
+                set_id=p["set_id"],
+                piece_index=idx,
+            )
             continue
-        r = {"idx": idx, "mid": p["marker_id"], "sid": p["set_id"], "size": _sz(p["size"], names), "pid": p["piece_id"], "V": arr}
+        r = {
+            "idx": idx,
+            "mid": p["marker_id"],
+            "sid": p["set_id"],
+            "size": _sz(p["size"], names),
+            "pid": p["piece_id"],
+            "V": arr,
+        }
         recs.append(r)
         markers[r["mid"]]["pl"].append(r)
 
@@ -417,17 +460,34 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
         r["rots"] = None
         d = defs.get(r["size"])
         if d is None:
-            errs.add("unknown_size", f"Cỡ {r['size']!r} không có trong dữ liệu rập", marker_id=r["mid"], set_id=r["sid"], piece_index=r["idx"])
+            errs.add(
+                "unknown_size",
+                f"Cỡ {r['size']!r} không có trong dữ liệu rập",
+                marker_id=r["mid"],
+                set_id=r["sid"],
+                piece_index=r["idx"],
+            )
             continue
         ent = d.get(r["pid"])
         if ent is None:
-            errs.add("unknown_piece", f"Chi tiết {r['pid']!r} không có ở cỡ {r['size']}", marker_id=r["mid"], set_id=r["sid"], piece_index=r["idx"])
+            errs.add(
+                "unknown_piece",
+                f"Chi tiết {r['pid']!r} không có ở cỡ {r['size']}",
+                marker_id=r["mid"],
+                set_id=r["sid"],
+                piece_index=r["idx"],
+            )
             continue
         r["known"] = True
         cands = [P for P in ent[1] if len(P) == len(r["V"])]
         if not cands:
-            errs.add("bad_vertex_count", f"Số đỉnh {len(r['V'])} khác dữ liệu rập ({sorted({len(P) for P in ent[1]})})",
-                     marker_id=r["mid"], set_id=r["sid"], piece_index=r["idx"])
+            errs.add(
+                "bad_vertex_count",
+                f"Số đỉnh {len(r['V'])} khác dữ liệu rập ({sorted({len(P) for P in ent[1]})})",
+                marker_id=r["mid"],
+                set_id=r["sid"],
+                piece_index=r["idx"],
+            )
             continue
         rots = set()
         best = math.inf
@@ -442,23 +502,43 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
             refl = min(refl, _dev_reflect(P, r["V"]))
         if not rots:
             if refl <= TOL + EPS:
-                errs.add("reflected", "Chi tiết bị lật (đối xứng gương), không được phép",
-                         marker_id=r["mid"], set_id=r["sid"], piece_index=r["idx"])
+                errs.add(
+                    "reflected",
+                    "Chi tiết bị lật (đối xứng gương), không được phép",
+                    marker_id=r["mid"],
+                    set_id=r["sid"],
+                    piece_index=r["idx"],
+                )
             else:
-                errs.add("bad_shape", f"Hình dạng/thứ tự đỉnh không khớp rập ở góc 0° hoặc 180° (sai lệch nhỏ nhất {best:.4g} mm > {TOL})",
-                         marker_id=r["mid"], set_id=r["sid"], piece_index=r["idx"])
+                errs.add(
+                    "bad_shape",
+                    f"Hình dạng/thứ tự đỉnh không khớp rập ở góc 0° hoặc 180° (sai lệch nhỏ nhất {best:.4g} mm > {TOL})",
+                    marker_id=r["mid"],
+                    set_id=r["sid"],
+                    piece_index=r["idx"],
+                )
             continue
         r["rots"] = rots
         # mode rules
         if mode == "one_way":
             if 0 not in rots:
-                errs.add("orientation", "Chế độ 'tất cả 1 chiều': chi tiết phải ở góc 0°",
-                         marker_id=r["mid"], set_id=r["sid"], piece_index=r["idx"])
+                errs.add(
+                    "orientation",
+                    "Chế độ 'tất cả 1 chiều': chi tiết phải ở góc 0°",
+                    marker_id=r["mid"],
+                    set_id=r["sid"],
+                    piece_index=r["idx"],
+                )
         elif mode == "free":
             want = prot.get((r["size"], r["pid"]))
             if want is not None and want not in rots:
-                errs.add("piece_rot", f"Chi tiết bị người dùng cố định góc {want}° nhưng đặt ở góc khác",
-                         marker_id=r["mid"], set_id=r["sid"], piece_index=r["idx"])
+                errs.add(
+                    "piece_rot",
+                    f"Chi tiết bị người dùng cố định góc {want}° nhưng đặt ở góc khác",
+                    marker_id=r["mid"],
+                    set_id=r["sid"],
+                    piece_index=r["idx"],
+                )
 
     # ---- per_set orientation consistency
     if mode == "per_set":
@@ -469,8 +549,12 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
         for (mid, sid), g in groups.items():
             common = set.intersection(*[x["rots"] for x in g])
             if not common:
-                errs.add("orientation", "Chế độ 'mỗi bộ 1 chiều': các chi tiết trong cùng một bộ không cùng góc",
-                         marker_id=mid, set_id=sid)
+                errs.add(
+                    "orientation",
+                    "Chế độ 'mỗi bộ 1 chiều': các chi tiết trong cùng một bộ không cùng góc",
+                    marker_id=mid,
+                    set_id=sid,
+                )
 
     # ---- inside cloth, length
     marker_len = {}
@@ -483,16 +567,27 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
             out_d = max(0.0, -x0, -y0, y1 - W)
             out["max_outside_mm"] = max(out["max_outside_mm"], out_d)
             if out_d > TOL + EPS:
-                errs.add("outside", f"Chi tiết nằm ngoài vải {out_d:.4g} mm (cho phép {TOL})",
-                         marker_id=mid, set_id=r["sid"], piece_index=r["idx"])
+                errs.add(
+                    "outside",
+                    f"Chi tiết nằm ngoài vải {out_d:.4g} mm (cho phép {TOL})",
+                    marker_id=mid,
+                    set_id=r["sid"],
+                    piece_index=r["idx"],
+                )
             mx = max(mx, x1)
         marker_len[mid] = mx
         if lim["max_length"] is not None and mx > lim["max_length"] + LENGTH_SLACK:
-            errs.add("limit_length", f"Sơ đồ {mid} dài {mx:.4f} mm vượt chiều dài bàn cắt {lim['max_length']}", marker_id=mid)
+            errs.add(
+                "limit_length", f"Sơ đồ {mid} dài {mx:.4f} mm vượt chiều dài bàn cắt {lim['max_length']}", marker_id=mid
+            )
         if lim["max_layers"] is not None and m["spreads"]:
             for x in m["spreads"]:
                 if x > lim["max_layers"]:
-                    errs.add("limit_layers", f"Sơ đồ {mid}: bàn trải {x} lớp vượt số lớp tối đa {lim['max_layers']}", marker_id=mid)
+                    errs.add(
+                        "limit_layers",
+                        f"Sơ đồ {mid}: bàn trải {x} lớp vượt số lớp tối đa {lim['max_layers']}",
+                        marker_id=mid,
+                    )
                     break
 
     # ---- sets: one size, completeness, counts
@@ -517,8 +612,12 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
             for pid, (q, _) in d.items():
                 if cnt.get(pid, 0) != q:
                     complete = False
-                    errs.add("incomplete_set", f"Bộ {sid} cỡ {size}: chi tiết {pid} có {cnt.get(pid, 0)}/{q}",
-                             marker_id=mid, set_id=sid)
+                    errs.add(
+                        "incomplete_set",
+                        f"Bộ {sid} cỡ {size}: chi tiết {pid} có {cnt.get(pid, 0)}/{q}",
+                        marker_id=mid,
+                        set_id=sid,
+                    )
             extra = [p for p in cnt if p not in d]
             if extra:
                 complete = False  # unknown_piece already reported
@@ -541,21 +640,32 @@ def _validate(inp, res, mode, limits, piece_rot, errs, out):
         geoms = [_to_polygon(r["V"]) for r in pl]
         for i, j, dep, okf in _marker_overlaps(geoms):
             if not okf:
-                errs.add("overlap_check_failed", "Không kiểm tra được chồng lấn của một cặp chi tiết (coi là vi phạm)",
-                         marker_id=mid, piece_index=pl[i]["idx"])
+                errs.add(
+                    "overlap_check_failed",
+                    "Không kiểm tra được chồng lấn của một cặp chi tiết (coi là vi phạm)",
+                    marker_id=mid,
+                    piece_index=pl[i]["idx"],
+                )
                 worst = math.inf
                 continue
             worst = max(worst, dep)
             if dep > TOL + EPS:
-                errs.add("overlap", f"Chi tiết #{pl[i]['idx']} (bộ {pl[i]['sid']}) và #{pl[j]['idx']} (bộ {pl[j]['sid']}) "
-                         f"chồng lên nhau {dep:.4g} mm (cho phép {TOL})",
-                         marker_id=mid, set_id=pl[i]["sid"], piece_index=pl[i]["idx"])
+                errs.add(
+                    "overlap",
+                    f"Chi tiết #{pl[i]['idx']} (bộ {pl[i]['sid']}) và #{pl[j]['idx']} (bộ {pl[j]['sid']}) "
+                    f"chồng lên nhau {dep:.4g} mm (cho phép {TOL})",
+                    marker_id=mid,
+                    set_id=pl[i]["sid"],
+                    piece_index=pl[i]["idx"],
+                )
     out["max_overlap_mm"] = worst
 
 
 # ------------------------------------------------------------------- CLI
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="python -m server.validate", description="Validate a cutting-plan result (exam section 6)")
+    ap = argparse.ArgumentParser(
+        prog="python -m server.validate", description="Validate a cutting-plan result (exam section 6)"
+    )
     ap.add_argument("input")
     ap.add_argument("result")
     ap.add_argument("--mode", default="free", choices=MODES)
@@ -569,8 +679,18 @@ def main(argv=None):
         with open(a.result, encoding="utf-8-sig") as f:
             res = json.load(f)
     except Exception as e:
-        print(json.dumps({"ok": False, "errors": [{"code": "bad_file", "message": f"Không đọc được file: {e}"}],
-                          "max_overlap_mm": 0.0, "max_outside_mm": 0.0}, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "errors": [{"code": "bad_file", "message": f"Không đọc được file: {e}"}],
+                    "max_overlap_mm": 0.0,
+                    "max_outside_mm": 0.0,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return 1
     v = validate(inp, res, a.mode, {"max_layers": a.max_layers, "max_sets": a.max_sets, "max_length": a.max_length})
     print(json.dumps(v, ensure_ascii=False, indent=2))

@@ -1,3 +1,16 @@
-.use-card { padding: 12px 16px; border-radius: 10px; background: var(--accent-soft); }
-.use-card b { display: block; font-size: 14px; font-weight: 600; }
-.use-card small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+.use-card {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.use-card b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.use-card small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}

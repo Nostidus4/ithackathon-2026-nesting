@@ -1,6 +1,0 @@
-// Screens of one short run, for looking at the design. APP=http://localhost:8793 SHOTS=/tmp/x node scripts/ux.mjs
-import { page, shot, sleep, boot, pickSample, waitDownload, clearDl, done } from "./e2e_lib.mjs";
-await page.setViewport({ width: 1440, height: 900 }); await page.goto(process.env.APP); await sleep(1500); await shot("1-landing"); await boot(0.5); await pickSample("44720"); await sleep(1200); await shot("2-order");
-await page.click('[data-testid="run"]'); await sleep(700); await shot("3-run-0.7s"); await sleep(3500); await shot("4-run-4s"); await sleep(12000); await shot("5-run-16s");
-await page.waitForSelector('[data-testid="plan-row"]', { timeout: 60000 }).catch(() => {}); await sleep(3500); await shot("6-result"); await page.screenshot({ path: process.env.SHOTS + "/7-result-full.png", fullPage: true }); await page.click('[data-testid="export-open"]'); await sleep(900); await shot("8-export");
-await page.evaluate(() => [...document.querySelectorAll(".xp-formats button")].slice(1).forEach((b) => b.click())); await sleep(200); clearDl(); await page.click('[data-testid="export-go"]'); console.log("downloaded", await waitDownload(/zip$/, 20000)); await sleep(300); await shot("9-exported"); await done();

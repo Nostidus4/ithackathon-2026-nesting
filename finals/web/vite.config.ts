@@ -8,6 +8,12 @@ export default defineConfig({
   base: "/",
   plugins: [react()],
   server: { port: 5180, proxy: { "/api": "http://localhost:8700" } },
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 300, target: "es2020", cssCodeSplit: true,
-    rollupOptions: { output: { manualChunks: { react: ["react", "react-dom"] } } } },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 300,
+    target: "es2020",
+    cssCodeSplit: true,
+    rollupOptions: { output: { manualChunks: { react: ["react", "react-dom"] } } },
+  },
 });

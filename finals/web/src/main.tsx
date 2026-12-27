@@ -13,8 +13,26 @@ const sharedToken = () => /^#\/xem\/([\w-]+)/.exec(location.hash)?.[1];
 function Root() {
   const [shared, setShared] = React.useState(sharedToken);
   // a share link opened in a tab where the app already runs only changes the hash
-  React.useEffect(() => { const h = () => setShared(sharedToken()); window.addEventListener("hashchange", h); return () => window.removeEventListener("hashchange", h); }, []);
-  return <ErrorBoundary full>{shared ? <Suspense key={shared} fallback={null}><SharedView token={shared} /></Suspense> : <App />}</ErrorBoundary>;
+  React.useEffect(() => {
+    const h = () => setShared(sharedToken());
+    window.addEventListener("hashchange", h);
+    return () => window.removeEventListener("hashchange", h);
+  }, []);
+  return (
+    <ErrorBoundary full>
+      {shared ? (
+        <Suspense key={shared} fallback={null}>
+          <SharedView token={shared} />
+        </Suspense>
+      ) : (
+        <App />
+      )}
+    </ErrorBoundary>
+  );
 }
 
-createRoot(document.getElementById("root")!).render(<React.StrictMode><Root /></React.StrictMode>);
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <Root />
+  </React.StrictMode>,
+);

@@ -10,11 +10,31 @@ type VT = { finished: Promise<void>; skipTransition(): void };
 let current: VT | null = null;
 /** `shared` names which elements morph between the old and the new view ("thumb" or "marker"); see the html[data-vt] rules in index.css. */
 export function navigate(update: () => void, dir: NavDir = "forward", shared?: "thumb" | "marker") {
-  const root = document.documentElement; const doc = document as Document & { startViewTransition?: (cb: () => void) => VT };
+  const root = document.documentElement;
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => VT };
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  root.dataset.nav = reduce ? "fade" : dir; if (shared && !reduce) root.dataset.vt = shared; else delete root.dataset.vt;
+  root.dataset.nav = reduce ? "fade" : dir;
+  if (shared && !reduce) root.dataset.vt = shared;
+  else delete root.dataset.vt;
   current?.skipTransition();
-  if (!doc.startViewTransition) { update(); root.dataset.navPane = String(Date.now()); window.setTimeout(() => { delete root.dataset.navPane; }, 400); return; }
-  const t = doc.startViewTransition(() => { flushSync(update); }); current = t;
-  void t.finished.finally(() => { if (current === t) { current = null; delete root.dataset.nav; delete root.dataset.vt; document.querySelectorAll("[data-picked]").forEach((e) => e.removeAttribute("data-picked")); } });
+  if (!doc.startViewTransition) {
+    update();
+    root.dataset.navPane = String(Date.now());
+    window.setTimeout(() => {
+      delete root.dataset.navPane;
+    }, 400);
+    return;
+  }
+  const t = doc.startViewTransition(() => {
+    flushSync(update);
+  });
+  current = t;
+  void t.finished.finally(() => {
+    if (current === t) {
+      current = null;
+      delete root.dataset.nav;
+      delete root.dataset.vt;
+      document.querySelectorAll("[data-picked]").forEach((e) => e.removeAttribute("data-picked"));
+    }
+  });
 }

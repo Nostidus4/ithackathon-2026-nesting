@@ -9,7 +9,8 @@ export function planLabel(p: Plan, plans: Plan[]): string {
   if (p.name !== "Phương án thay thế" || plans.length < 2) return n;
   const best = plans.find((q) => q.recommended) ?? plans[0];
   if (best.id === p.id) return n;
-  const a = p.metrics, b = best.metrics;
+  const a = p.metrics,
+    b = best.metrics;
   if (a.n_markers < b.n_markers) return "Ít sơ đồ hơn";
   if (a.n_spreads < b.n_spreads) return "Ít bàn trải hơn";
   if (longest(p) < longest(best) - 1) return "Sơ đồ dài nhất ngắn hơn";
