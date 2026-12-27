@@ -538,7 +538,7 @@ export function MarkerViewer(p: ViewerProps) {
         (full ? " !h-screen" : "")
       }
     >
-      <div className={p.sideTools ? "drawing-surface" : "absolute inset-0"}>
+      <div className={p.sideTools ? "drawing-surface" : "absolute inset-0"} style={{ backgroundColor: "#f7f9fc" }}>
         <canvas
           ref={cv}
           className={"block touch-none " + (p.editable ? "cursor-default" : "cursor-grab")}
@@ -549,6 +549,7 @@ export function MarkerViewer(p: ViewerProps) {
           onPointerLeave={() => setHoverIdx(null)}
           onContextMenu={(e) => e.preventDefault()}
           onDoubleClick={refit}
+          style={{ backgroundColor: "#f7f9fc" }}
         />
       </div>
       <ViewerBar
