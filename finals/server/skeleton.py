@@ -38,6 +38,8 @@ DEFAULTS = {
     "sk_pen": 0.001,  # a further marker in the plan must save this share of the cloth: few markers get more time each
     "sk_focus": 3,  # rounds of the focus
     "sk_width": 4,  # engine threads per job of the focus
+    "sk_explore": 0.2,  # share of a focus job that searches before it compresses
+    "sk_near": 0.0,  # first round of the focus: groups on one marker start from its different layouts, if they are at most this much less dense
     "sk_weak": 0.5,  # how much more time a marker gets per percent of density below the best one
 }
 PRIOR = (0.85, 0.055)  # density of a marker of k sets before anything is measured: a * (1 - b / k); only the slope matters for the choice
@@ -116,6 +118,7 @@ class Skeleton:
         self.rng = random.Random(p.r.randrange(10**6))
         self.salt = self.rng.randrange(100003)
         self.frames: list[Frame] = []
+        self.made: dict = {}  # mix -> layouts found by the race and the spread
         self.lock = threading.Lock()
         self.debug = bool(os.environ.get("SKELETON_DEBUG"))
 
@@ -297,6 +300,8 @@ class Skeleton:
             if len(kept) >= self.C["sk_keep"]:
                 break
         self.frames = [f for f, _ in kept]
+        for f in self.frames:
+            self.made.setdefault(f.n, []).append(f)
         p.stats["sk_frames"] = len(kept)
         self.note("found", sorted((round(f.u, 4) for f in found), reverse=True)[:8])
         self.note("frames", [(f.n, round(f.u, 4)) for f in self.frames])
@@ -438,6 +443,9 @@ class Skeleton:
                 else:
                     make = lambda T, seed: swap.SwapRun(p, (n, fl, L, placed), m, T, seed, width)
                 res = self.job("swap", m, make, end, width)
+                if res:
+                    with self.lock:
+                        self.made.setdefault(m, []).append(Frame(p, m, *res))
                 self.note("swap", n, "->", m, round(p.util(n, L), 4), "->", round(p.util(m, res[0]), 4) if res else None)
 
             for t in self.crew(len(seats), work):
@@ -465,13 +473,18 @@ class Skeleton:
             y = self.choice(L)
             self.note("plan", {n: (v, round(p.util(n, L[n]), 4)) for n, v in y.items()})
             seats = self.deal(y, max(1, p.procs // width))
+            nth = [seats[:i].count(n) for i, n in enumerate(seats)]
 
             def work(i):
                 n = seats[i]
                 with p.lock:
                     c = p.cols[n]
                     warm = {"strip_width": c.L + 0.05, "items": p.shifted(c)}
-                self.job("focus", n, self.marker(n, warm, width, 0.2), end, width)
+                others = [f for f in self.made.get(n, []) if L[n] < f.L - 0.5 and f.L * (1 - C["sk_near"]) < L[n]]
+                if r == 0 and 0 < nth[i] <= len(others):
+                    f = sorted(others, key=lambda f: f.L)[nth[i] - 1]
+                    warm = {"strip_width": f.L + 0.05, "items": f.placed}
+                self.job("focus", n, self.marker(n, warm, width, C["sk_explore"]), end, width)
 
             for t in self.crew(len(seats), work):
                 t.join()
