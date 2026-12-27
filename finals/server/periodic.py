@@ -5,7 +5,8 @@ is no seam left to repair (unlike issue #52). m copies at x + k * P make a marke
 compressed freely like any other marker afterwards. Everything enters through Planner.accept(), so a failure here costs time and nothing else.
 
 Order of work, decided in next() whenever a planner thread is free:
-  1. nest a block for a mix the current plan uses (first from the marker the planner already has, then from scratch, then compress the block further);
+  1. nest a block for a mix the current plan uses (once from the marker the planner already has and once from
+     scratch, which of them first alternates because neither is better on every order; then compress the block further);
   2. ask the LP which number of copies the plan would use; none: the block is worth nothing now;
   3. compress that marker freely and compare it with what the same sets cost without it.
 It ends when the time share is used up, when the engine fails, or after PATIENCE results in a row without a gain.
@@ -101,9 +102,9 @@ class Periodic:
         if not w: return None
         n = max(w, key=lambda n: w[n] / (1 + self.tries.get(n, 0)) ** 2); T = pl.job_time(n)
         if not self.affords(pl, T + pl.job_time(times(n, 2))) or T + pl.job_time(times(n, 2)) > pl.left(): return None
-        t = self.tries[n] = self.tries.get(n, 0) + 1; b = self.blocks.get(n); c = us.get(n)
+        t = self.tries[n] = self.tries.get(n, 0) + 1; fresh = (t + list(self.tries).index(n)) % 2 == 0; b = self.blocks.get(n); c = us.get(n)
         if t > 2 and b: flips, warm = b.flips, {"strip_width": b.P + .02, "items": list(b.placed)}
-        elif t != 2 and c: flips, warm = c.flips, self.tiled(pl, c)
+        elif c and not fresh: flips, warm = c.flips, self.tiled(pl, c)
         else: flips, warm = pl.rand_flips(n), None
         return ("block", n, flips, warm, T), Task("block", n, T)
 
