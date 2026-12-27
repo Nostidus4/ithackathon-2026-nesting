@@ -1,11 +1,15 @@
 import { Timer } from "lucide-react";
 import type { JobState } from "../types";
-import { milestones, minutes } from "../milestones";
+import { maxOf } from "../safe";
+import { milestones, minutes, withFinal } from "../milestones";
 import { fmt } from "./ui";
 
 /** At which second the shown result was found, and how the run got there. */
-export function FoundAt({ trace }: { trace: JobState["trace"] }) {
-  const m = milestones(trace);
+export function FoundAt({ st }: { st: JobState }) {
+  const plans = st.plans ?? [];
+  const m = milestones(
+    plans.length ? withFinal(st.trace, maxOf(plans.map((p) => p.metrics.efficiency)), st.elapsed_s) : st.trace,
+  );
   if (!m) return null;
   const long = minutes(m.best.t);
   const steps = [

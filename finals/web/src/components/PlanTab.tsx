@@ -637,7 +637,7 @@ export function PlanTab() {
         </div>
       )}
       {sel && !running && <Answer plan={sel} />}
-      {sel && !running && st && <FoundAt trace={st.trace} />}
+      {sel && !running && st && <FoundAt st={st} />}
       {sel && !running && <PlanInsights plan={sel} />}
       {sel && !running && <EightIndicators plan={sel} />}
       {plans.length > 0 && (
