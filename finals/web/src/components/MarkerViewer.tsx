@@ -305,7 +305,7 @@ export function MarkerViewer(p: ViewerProps) {
     const prev = prevLayout.current;
     const fk = p.fitKey ?? "init";
     if (!reduced() && p.placements.length) {
-      if (!prev || prev.fit !== fk) pa.current = { t0: performance.now(), dur: 520, kind: "appear", keys };
+      if (!prev || prev.fit !== fk) pa.current = { t0: performance.now(), dur: 700, kind: "appear", keys };
       else if (p.animateChanges && !p.dragOffset) {
         const pm = new Map<string, [number, number]>();
         prev.keys.forEach((k, i) => pm.set(k, prev.first[i]));

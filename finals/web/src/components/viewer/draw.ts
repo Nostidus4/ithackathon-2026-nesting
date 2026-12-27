@@ -58,15 +58,31 @@ export const patternFor = (env: DrawEnv, ctx: CanvasRenderingContext2D, sz: stri
   return env.pats[kind];
 };
 
+const extCache = new WeakMap<object, [number, number]>();
+const xExtent = (boxes: { x0: number }[]): [number, number] => {
+  let r = extCache.get(boxes);
+  if (!r) {
+    let lo = Infinity,
+      hi = -Infinity;
+    for (const b of boxes) if (b) (lo = Math.min(lo, b.x0)), (hi = Math.max(hi, b.x0));
+    r = [isFinite(lo) ? lo : 0, isFinite(hi) ? hi : 1];
+    extCache.set(boxes, r);
+  }
+  return r;
+};
+
 /** per-piece animation offset (world mm) and opacity at time `now` */
 export const animFor = (env: DrawEnv, i: number, now: number): { ox: number; oy: number; a: number } => {
   const a = env.pa;
   if (!a) return { ox: 0, oy: 0, a: 1 };
   const k = Math.min(1, (now - a.t0) / a.dur);
   if (a.kind === "appear") {
-    const x = env.boxes[i] ? env.boxes[i].x0 / Math.max(1, env.q.length) : 0;
-    const kk = Math.max(0, Math.min(1, k * 1.6 - x * 0.6));
-    return { ox: 0, oy: 0, a: ease(kk) };
+    // pieces are laid left to right: each fades in over 45% of the time, starting by its place along the width
+    const ext = xExtent(env.boxes);
+    const x = env.boxes[i] ? (env.boxes[i].x0 - ext[0]) / Math.max(1e-6, ext[1] - ext[0]) : 0;
+    const kk = Math.max(0, Math.min(1, (k - x * 0.55) / 0.45));
+    const e = ease(kk);
+    return { ox: -(1 - e) * 12, oy: 0, a: e };
   }
   const f = a.from?.get(a.keys[i]);
   if (!f) return { ox: 0, oy: 0, a: ease(k) };
