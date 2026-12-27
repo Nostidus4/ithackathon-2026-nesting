@@ -18,7 +18,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 from .core import Item, MarkerRun, Order, area, build_items, max_overlap, rot, to_placements
 from .raster import cont_scale, gap_stats
-from . import endgame, pairs
+from . import endgame, pairs, skeleton
 
 PROCS = int(os.environ.get("SOLVER_PROCS", os.cpu_count() or 4))
 SAFE_OVERLAP = 0.006  # exam tolerance is 0.01 mm
@@ -70,6 +70,7 @@ CFG = {
     "gap_cont": 0.0,  # > 0: markers with more wide-gap waste than the others are compressed further first (raster.py, issue #94)
     "end_fill": 0,
 }  # 1: the last marker of the endgame takes all the time left, and lanes that finish early go on with another round (issue F37, F53)
+CFG.update(skeleton.DEFAULTS)  # one skeleton of large pieces for all mixes, for short budgets (skeleton.py, issue #134); off
 CFG.update(json.loads(os.environ.get("PLANNER_CFG", "{}")))
 
 
@@ -724,7 +725,7 @@ class Planner:
         x0 = min(x for q in to_placements(it, c.placed, shift=False) for x, _ in q["vertices"])
         return [(int(i), r, x - x0 + dx, y) for i, r, x, y in c.placed]
 
-    def concat(self, a: Column, b: Column):
+    def concat(self, a: Column, b: Column, edge_profile=edge_profile):
         """Warm start for a+b: tries both orders and, where the mode allows, half-turned blocks; keeps the tightest seam."""
         W = self.o.W
         best = None
@@ -997,13 +998,18 @@ class Planner:
         end = endgame.share(self, self.end_share) * total
         self.budget = total - end  # the whole schedule of the search moves forward
         self.precheck()
-        self.start_pairs()
-        self.t0 = time.time()
-        th = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.procs)]
-        for t in th:
-            t.start()
-        for t in th:
-            t.join()
+        done = self.by_skeleton(total)
+        if done:
+            end = 0  # the whole time is used
+        else:
+            self.start_pairs()
+            if done is None:
+                self.t0 = time.time()
+            th = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.procs)]
+            for t in th:
+                t.start()
+            for t in th:
+                t.join()
         if self.fatal:
             raise self.fatal
         self.budget = total
@@ -1025,6 +1031,18 @@ class Planner:
             else:
                 endgame.run(self, self.left())
         return self
+
+    def by_skeleton(self, total):
+        """The flow of skeleton.py. None: not used, True: complete, False: it failed and the usual search takes over for the time that is left."""
+        if not skeleton.possible(self, CFG, total):
+            return None
+        search, self.budget, self.t0 = self.budget, total, time.time()
+        done = skeleton.run(self, CFG)
+        self.ending = False
+        if not done:
+            self.stats["skeleton_failed"] = 1
+            self.budget = search
+        return done or bool(self.fatal)
 
     def start_pairs(self):
         """The pair table in a thread of its own (cached by order): jobs use pairs from the moment it is ready and never wait for it."""
