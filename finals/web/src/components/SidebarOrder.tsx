@@ -317,7 +317,7 @@ export function InputSection({ landing = false, compact = false }: { landing?: b
                 className="w-36"
               />
               <OrderRows />
-              <div>
+              <Disclosure title="Hình các chi tiết" summary={`${pieces.length} chi tiết`}>
                 <div
                   className={clsx(
                     "mb-1.5 flex gap-x-2 gap-y-1.5",
@@ -360,7 +360,7 @@ export function InputSection({ landing = false, compact = false }: { landing?: b
                     <div className="col-span-4 text-[12px] text-bad">Cỡ này không có chi tiết.</div>
                   )}
                 </div>
-              </div>
+              </Disclosure>
             </div>
           </Disclosure>
           {warn.length > 0 && (
