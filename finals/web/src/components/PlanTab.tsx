@@ -1,5 +1,6 @@
 import { PlanInsights } from "./PlanInsights";
 import { CostCard } from "./CostCard";
+import { FoundAt } from "./FoundAt";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Download, Loader2, Square, X } from "lucide-react";
 import { LOST_TEXT } from "../jobs";
@@ -636,6 +637,7 @@ export function PlanTab() {
         </div>
       )}
       {sel && !running && <Answer plan={sel} />}
+      {sel && !running && st && <FoundAt trace={st.trace} />}
       {sel && !running && <PlanInsights plan={sel} />}
       {sel && !running && <EightIndicators plan={sel} />}
       {plans.length > 0 && (

@@ -869,3 +869,44 @@
 .picker-note {
   max-width: none;
 }
+/* At which second the result was found */
+.found-at {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 28px;
+  padding: 11px 16px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 14px;
+}
+.found-at p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.found-at p svg {
+  color: var(--accent);
+  flex: none;
+}
+.found-at p b {
+  color: var(--accent);
+  font-size: 16px;
+}
+.found-at ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+}
+.found-at li {
+  display: grid;
+  font-size: 12px;
+  color: var(--muted);
+}
+.found-at li b {
+  font-size: 13px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
