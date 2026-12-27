@@ -14,7 +14,7 @@ from __future__ import annotations
 import itertools, math, os, random, threading, time
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
-from . import swap
+from . import pairs, swap
 from .core import MarkerRun, area, to_placements
 
 DEFAULTS = {
@@ -23,18 +23,18 @@ DEFAULTS = {
     "sk_max": 150.0,
     "sk_pieces": 60,  # a block has about this many pieces ...
     "sk_sets": 3,  # ... and at most this many sets
-    "sk_mixes": 3,  # different mixes in the race
-    "sk_race": 0.25,  # end of the race and of the spread (fractions of the budget)
-    "sk_spread": 0.5,
+    "sk_mixes": 4,  # different mixes in the race
+    "sk_race": 0.25,  # end of the race (fraction of the budget)
+    # steps of the spread: [end (fraction of the budget), most skeletons in a row, engine threads per job, rounds]. Exchanges pay in 5 s on one
+    # thread, joins need several threads (+0.9 points in 10 s with 4, +0.45 with 1); what is left after the last step is the focus
+    "sk_steps": [[0.48, 1, 1, 2], [0.8, 2, 4, 1]],
     "sk_cut": 0.4,  # sk_drop > 0: at this part of its time the race is judged and this share of the runs of every mix is stopped (gain measured: < 0.05)
     "sk_drop": 0.0,
-    "sk_keep": 4,  # skeletons kept
-    "sk_join": 2,  # most skeletons in a row in one marker
+    "sk_pairs": 0.5,  # orders with interlocking pairs (pairs.py): this share of the runs starts again with pairs when their table is ready
+    "sk_keep": 6,  # skeletons kept
     "sk_most": 160,  # most pieces in one marker
-    "sk_rounds": 1,  # rounds of the spread
-    "sk_workers": 1,  # engine threads per job of the spread
-    "sk_loss": [0.004, 0.002],  # density expected to be lost by an exchange: per job, per exchanged set
-    "sk_gain": 0.006,  # density expected to be won at every seam between two blocks
+    "sk_loss": [0.008, 0.002],  # density expected to be lost by an exchange: per job, per exchanged set
+    "sk_gain": 0.008,  # density expected to be won at every seam between two blocks
     "sk_pen": 0.001,  # a further marker in the plan must save this share of the cloth: few markers get more time each
     "sk_focus": 3,  # rounds of the focus
     "sk_width": 4,  # engine threads per job of the focus
@@ -148,7 +148,7 @@ class Skeleton:
             name = "sk_" + kind
             p.stats[name] = p.stats.get(name, 0) + 1
             before = p.cols[n].L if n in p.cols and p.cols[n].placed else None
-            dec = p.dec_open({"race": "fresh", "single": "fresh", "swap": "merge"}.get(kind, "end"), n, T, before)
+            dec = p.dec_open({"race": "fresh", "pair": "fresh", "single": "fresh", "swap": "merge"}.get(kind, "end"), n, T, before)
         kill = threading.Timer(max(0.1, end - time.time()), run.stop)
         kill.daemon = True
         kill.start()
@@ -172,7 +172,7 @@ class Skeleton:
             p.last_err = run.err
             p.diagnose(n)
         if ok:
-            p.improved({"race": "fresh", "single": "fresh", "swap": "merge"}.get(kind, "end"), n)
+            p.improved({"race": "fresh", "pair": "fresh", "single": "fresh", "swap": "merge"}.get(kind, "end"), n)
         return res
 
     def crew(self, threads, work):
@@ -235,6 +235,8 @@ class Skeleton:
         found: list = []
         turn = itertools.count()
         judged = threading.Event()
+        paired: set = set()  # runs that were stopped for the pairs
+        p.start_pairs()
 
         def fresh(n):
             def make(T, seed):
@@ -249,6 +251,7 @@ class Skeleton:
             if res:
                 with self.lock:
                     found.append(Frame(p, n, res[0], res[1]))
+                    self.made.setdefault(n, []).append(found[-1])
                 with p.lock:
                     p.stats["sk_block_u"] = round(max(f.u for f in found), 4)
 
@@ -261,7 +264,16 @@ class Skeleton:
                 self.job("single", e, self.marker(e), short if len(p.singles) <= p.procs else min(end, time.time() + 2))
             if not judged.is_set():
                 n = seats[next(turn) % len(seats)]
-                keep(n, self.job("race", n, fresh(n), end))
+                mine = []
+                keep(n, self.job("race", n, lambda T, seed: mine.append(r := fresh(n)(T, seed)) or r, end))
+                if mine and mine[0] in paired:
+                    from .planner import CFG
+
+                    pair = lambda T, seed: pairs.PairRun(
+                        p, n, (), T, seed, p.ptab, CFG["pair_frac"], CFG["pair_gmin"], CFG["pair_split"]
+                    )
+                    keep(n, self.job("pair", n, pair, end))
+                    return
             judged.wait(max(0.0, end - time.time()))
             while end - time.time() > 1.5 and not p.stop_flag:  # stopped as a laggard: go on from one of the leaders
                 with self.lock:
@@ -274,14 +286,31 @@ class Skeleton:
 
         ts = self.crew(p.procs, work)
         cut = time.time() + C["sk_cut"] * (end - time.time())
-        while time.time() < cut and not p.stop_flag:
+
+        def last(share):
+            """The runs that lag: this share of the runs of every mix, so that every mix keeps its best ones."""
+            with self.lock:
+                rank = sorted(live, key=lambda t: p.util(t[1], t[0].best[0]) if t[0].best else 0.0)
+            out = []
+            for n in mixes:
+                mine = [run for run, m in rank if m == n and not run.stopped]
+                out += mine[: int(share * len(mine))]
+            return out
+
+        tried = not C["sk_pairs"]
+        while any(t.is_alive() for t in ts) and not p.stop_flag:
             time.sleep(0.05)
-        with self.lock:
-            rank = sorted(live, key=lambda t: p.util(t[1], t[0].best[0]) if t[0].best else 0.0)
-        for n in mixes:  # every mix keeps its own best runs
-            mine = [run for run, m in rank if m == n]
-            for run in mine[: int(C["sk_drop"] * len(mine))]:
-                run.stop()
+            now = time.time()
+            if not tried and p.ptab is not None and len(live) >= p.procs:  # the pair table is ready (empty for most orders)
+                tried = True
+                if p.ptab and end - now > 3:
+                    for run in last(C["sk_pairs"]):
+                        paired.add(run)
+                        run.stop()
+            if not judged.is_set() and now > cut:
+                for run in last(C["sk_drop"]):
+                    run.stop()
+                judged.set()
         judged.set()
         for t in ts:
             t.join()
@@ -293,25 +322,23 @@ class Skeleton:
 
         p = self.p
         kept: list = []
-        for f in sorted(found, key=lambda f: -f.u):
+        for f in sorted((f for f in found if p.pc @ f.n <= 1.3 * self.C["sk_pieces"]), key=lambda f: -f.u):
             lay = Layout(f.n, f.L, at=tuple(f.at(p)))
             if all(g.n != f.n or lay.differs(k, SAME_PLACE * p.o.W) for g, k in kept):
                 kept.append((f, lay))
             if len(kept) >= self.C["sk_keep"]:
                 break
         self.frames = [f for f, _ in kept]
-        for f in self.frames:
-            self.made.setdefault(f.n, []).append(f)
         p.stats["sk_frames"] = len(kept)
         self.note("found", sorted((round(f.u, 4) for f in found), reverse=True)[:8])
         self.note("frames", [(f.n, round(f.u, 4)) for f in self.frames])
 
     # ---- 2. spread
-    def sources(self):
-        """Every row of 1 .. sk_join skeletons: (frames, mix, density expected after a short compression)."""
+    def sources(self, most):
+        """Every row of 1 .. `most` skeletons: (frames, mix, density expected after a short compression)."""
         p, C = self.p, self.C
         out = []
-        for j in range(1, max(1, C["sk_join"]) + 1):
+        for j in range(1, most + 1):
             for fs in itertools.combinations_with_replacement(self.frames, j):
                 n = tuple(sum(v) for v in zip(*(f.n for f in fs)))
                 if sum(n) > p.km or (j > 1 and p.pc @ n > C["sk_most"]):
@@ -401,15 +428,17 @@ class Skeleton:
         return a.n, (), a.L, a.placed
 
     def spread(self):
-        p, C = self.p, self.C
+        for until, most, workers, rounds in self.C["sk_steps"]:
+            self.step(self.at(until), max(1, int(most)), max(1, min(int(workers), self.p.procs)), max(1, int(rounds)))
+
+    def step(self, until, most, width, rounds):
+        p = self.p
         t0 = time.time()
-        rounds = max(1, C["sk_rounds"])
-        width = max(1, min(C["sk_workers"], p.procs))
         for r in range(rounds):
-            end = t0 + (self.at(C["sk_spread"]) - t0) * (r + 1) / rounds
+            end = t0 + (until - t0) * (r + 1) / rounds
             if p.stop_flag or end - time.time() < 1.5 or not self.frames:
                 return
-            src = self.sources()
+            src = self.sources(most)
             y = self.targets(src)
             self.note("targets", {m: v for m, (v, _) in y.items()})
             seats = self.deal({m: v for m, (v, _) in y.items()}, p.procs // width)
@@ -434,7 +463,10 @@ class Skeleton:
                     warm = {"strip_width": c.L + 0.05, "items": p.shifted(c)} if c else None
                 rows = y[m][1]
                 if c and (k == 0 or not rows):  # exists already: one seat compresses it, the others try other skeletons
-                    self.job("cont", m, self.marker(m, warm, width, 0.3), end, width)
+                    res = self.job("cont", m, self.marker(m, warm, width, 0.3), end, width)
+                    if res:
+                        with self.lock:
+                            self.made.setdefault(m, []).append(Frame(p, m, *res))
                     return
                 n, fl, L, placed = starts[rows[k % len(rows)][0]]
                 if n == m:
@@ -450,6 +482,7 @@ class Skeleton:
 
             for t in self.crew(len(seats), work):
                 t.join()
+            self.choose_frames([f for fs in self.made.values() for f in fs])
 
     # ---- 3. focus
     def reachable(self):

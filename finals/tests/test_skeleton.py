@@ -85,7 +85,7 @@ def test_exact_quantities_within_the_limits_and_the_budget(monkeypatch, mode, li
         assert mode != "one_way" or all(int(round(r)) % 360 == 0 for _, r, *_ in c.placed)
 
 
-@pytest.mark.parametrize("cfg", [{"sk_drop": 0.5}, {"sk_rounds": 3, "sk_focus": 1}, {"sk_join": 3, "sk_workers": 4}, {"sk_sets": 1}])
+@pytest.mark.parametrize("cfg", [{"sk_drop": 0.5}, {"sk_steps": [[0.6, 1, 1, 3]], "sk_focus": 1}, {"sk_steps": [[0.7, 3, 4, 2]]}, {"sk_sets": 1}])
 def test_settings(monkeypatch, cfg):
     for k, v in cfg.items():
         monkeypatch.setitem(PL.CFG, k, v)
