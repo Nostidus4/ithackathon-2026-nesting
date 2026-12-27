@@ -55,7 +55,10 @@ function LogList({ st, h = "h-[150px]" }: { st: JobState | null; h?: string }) {
 }
 
 function useStages(st: JobState | null) {
-  const seen = useRef<{ id: string; list: { name: string; t: number }[] }>({ id: "", list: [] });
+  const seen = useRef<{ id: string; list: { name: string; t: number }[] }>({
+    id: "",
+    list: [],
+  });
   if (st) {
     if (seen.current.id !== st.job_id) seen.current = { id: st.job_id, list: [] };
     const l = seen.current.list;
@@ -243,7 +246,10 @@ function RunPanel({
                 </>
               ),
           },
-          { label: "Hiệu suất theo thời gian", value: <Spark trace={st?.trace ?? []} /> },
+          {
+            label: "Hiệu suất theo thời gian",
+            value: <Spark trace={st?.trace ?? []} />,
+          },
         ]}
       >
         <div className="hero-body-head">
@@ -418,7 +424,11 @@ function Compare({
                 <td className="num text-right font-semibold">
                   {fmt(p.metrics.efficiency)}
                   <div className="efficiency-bar">
-                    <div style={{ width: Math.max(0, Math.min(100, p.metrics.efficiency)) + "%" }} />
+                    <div
+                      style={{
+                        width: Math.max(0, Math.min(100, p.metrics.efficiency)) + "%",
+                      }}
+                    />
                   </div>
                 </td>
                 <td className="num text-right">{fmt(p.metrics.total_fabric_m)}</td>
@@ -481,7 +491,11 @@ export function PlanTab() {
   const done = st && !running;
   const failed = st && (st.status === "error" || st.status === "infeasible");
   const typed = (["max_length", "max_sets", "max_layers"] as const).filter((k) => !settings.limits[k].auto);
-  const LABEL = { max_length: "chiều dài bàn cắt", max_sets: "số bộ tối đa", max_layers: "số lớp tối đa" };
+  const LABEL = {
+    max_length: "chiều dài bàn cắt",
+    max_sets: "số bộ tối đa",
+    max_layers: "số lớp tối đa",
+  };
   void limitErrors;
   // the pattern pieces stay one click away after (and during) a run
   const [desk, setDesk] = useState(false);
@@ -568,8 +582,9 @@ export function PlanTab() {
       {running && st?.status === "queued" && (
         <div className="card p-3 text-[14px]" role="status" data-testid="queued">
           <Loader2 size={15} className="mr-2 inline animate-spin text-accent" />
-          Đang xếp hàng{st.ahead != null ? `, còn ${st.ahead} lượt tính trước` : ""}. Máy chủ tính lần lượt từng yêu
-          cầu; bấm Dừng để hủy.
+          Đang xếp hàng
+          {st.ahead != null ? `, còn ${st.ahead} lượt tính trước` : ""}. Máy chủ tính lần lượt từng yêu cầu; bấm Dừng để
+          hủy.
           <button className="btn btn-danger btn-sm ml-3" onClick={() => planJob.stop()}>
             Hủy
           </button>
@@ -591,7 +606,8 @@ export function PlanTab() {
             className="inline-flex items-center gap-0.5 text-accent underline"
             onClick={() => setShowLog(!showLog)}
           >
-            {showLog ? <ChevronDown size={14} /> : <ChevronRight size={14} />}Nhật ký
+            {showLog ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            Nhật ký
           </button>
           {sel && (
             <>
@@ -620,9 +636,8 @@ export function PlanTab() {
         </div>
       )}
       {sel && !running && <Answer plan={sel} />}
-      {sel && !running && <EightIndicators plan={sel} />}
       {sel && !running && <PlanInsights plan={sel} />}
-      {sel && !running && <CostCard plan={sel} />}
+      {sel && !running && <EightIndicators plan={sel} />}
       {plans.length > 0 && (
         <div>
           <div className="flex flex-wrap items-center gap-3">
@@ -633,18 +648,37 @@ export function PlanTab() {
               </Badge>
             )}
           </div>
-          <details className="compare-details quiet-more">
-            <summary>{running ? "Phương án tạm thời (đang cập nhật)" : "Bảng số liệu chi tiết"}</summary>
-            <Compare plans={plans} selectedId={selectedId} onSelect={setSelectedId} edited={edited} />
-          </details>
+          {running && (
+            <details className="compare-details quiet-more">
+              <summary>Phương án tạm thời (đang cập nhật)</summary>
+              <Compare plans={plans} selectedId={selectedId} onSelect={setSelectedId} edited={edited} />
+            </details>
+          )}
         </div>
       )}
-      {sel && !running && st?.decisions?.items?.length ? (
-        <Suspense fallback={null}>
-          <AiLearning st={st} />
-        </Suspense>
-      ) : null}
-      {sel && !running && <AdvisorSlot />}
+      {sel && !running && (
+        <section className="space-y-2" aria-labelledby="more-h" data-testid="more">
+          <h3 id="more-h" className="text-[15px] font-semibold">
+            Phân tích thêm
+          </h3>
+          <div className="more-group">
+            <CostCard plan={sel} />
+            {st?.decisions?.items?.length ? (
+              <Suspense fallback={null}>
+                <AiLearning st={st} />
+              </Suspense>
+            ) : null}
+            <div className="more-row">
+              <Disclosure title="Bảng số liệu chi tiết" summary="so sánh mọi phương án trong một bảng">
+                <div className="pt-2">
+                  <Compare plans={plans} selectedId={selectedId} onSelect={setSelectedId} edited={edited} />
+                </div>
+              </Disclosure>
+            </div>
+            <AdvisorSlot />
+          </div>
+        </section>
+      )}
       {!running && <ScenarioTable />}
       {sel && !running && (
         <div key={sel.id} className="nep-fade">

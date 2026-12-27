@@ -35,20 +35,23 @@ export function MetricsGrid({ plan, testid = "metrics" }: { plan: Plan; testid?:
   const m = plan.metrics;
   const sizes = input ? sizesOf(input).filter((s) => m.consumption_by_size[s] !== undefined) : [];
   const T = ({ n, title, unit, children }: { n: number; title: string; unit: string; children: React.ReactNode }) => (
-    <div className="rounded border border-line bg-white p-2.5 avoid-break">
+    <div className="bg-white px-3.5 py-3 avoid-break">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[12px] font-medium text-muted">
           <span className="mr-1 text-accent">{n}.</span>
           {title}
         </span>
-        <span className="shrink-0 rounded-sm bg-surface2 px-1 text-[11px] text-muted">{unit}</span>
+        <span className="shrink-0 text-[11.5px] text-muted">{unit}</span>
       </div>
       <div className="mt-1">{children}</div>
     </div>
   );
   const big = "text-[22px] font-semibold leading-tight num";
   return (
-    <div className="grid grid-cols-2 gap-2 xl:grid-cols-4" data-testid={testid}>
+    <div
+      className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line xl:grid-cols-4"
+      data-testid={testid}
+    >
       <T n={1} title="Số lượng sơ đồ" unit="sơ đồ">
         <div className={big}>{fmtInt(m.n_markers)}</div>
       </T>

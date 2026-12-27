@@ -41,7 +41,10 @@ export function EditorModal({
   const { input, settings, buildRequest, setEdit, revalidate, originals } = useApp();
   const marker = plan.markers[markerIdx];
   const algo = originals.find((p) => p.id === plan.id)?.markers.find((m) => m.marker_id === marker.marker_id) ?? marker; // the algorithm's own result, before any manual edit
-  const initial = useRef<Snap>({ items: marker.placements.map((p, i) => ({ uid: i, p, locked: false })), removed: [] });
+  const initial = useRef<Snap>({
+    items: marker.placements.map((p, i) => ({ uid: i, p, locked: false })),
+    removed: [],
+  });
   const [cur, setCur] = useState<Snap>(initial.current);
   const hist = useRef<{ snap: Snap; label: string }[]>([{ snap: initial.current, label: "Kết quả ban đầu" }]);
   const [hi, setHi] = useState(0);
@@ -62,7 +65,11 @@ export function EditorModal({
   const [labels, setLabels] = useState(true);
   const [whole, setWhole] = useState(settings.mode === "per_set");
   const [snap, setSnap] = useState(true);
-  const [drag, setDrag] = useState<{ off: [number, number]; pairs: [number, number][]; out: Set<number> } | null>(null);
+  const [drag, setDrag] = useState<{
+    off: [number, number];
+    pairs: [number, number][];
+    out: Set<number>;
+  } | null>(null);
   const dragBase = useRef<{ pairs: [number, number][] } | null>(null);
   const toast = useToast();
   const [vName, setVName] = useState("");
@@ -139,13 +146,19 @@ export function EditorModal({
     } = snapDelta(dx, dy, scale);
     setGuides(g);
     if (!dragBase.current) {
-      dragBase.current = { pairs: conf.pairs.filter(([a, b]) => !dragSel.has(a) && !dragSel.has(b)) };
+      dragBase.current = {
+        pairs: conf.pairs.filter(([a, b]) => !dragSel.has(a) && !dragSel.has(b)),
+      };
     }
     const tp = pls.map((p, i) => (dragSel.has(i) ? { ...p, vertices: translate(p.vertices, sx, sy) } : p));
     const tb = boxes.map((b, i) =>
       dragSel.has(i) ? { x0: b.x0 + sx, x1: b.x1 + sx, y0: b.y0 + sy, y1: b.y1 + sy } : b,
     );
-    setDrag({ off: [sx, sy], pairs: overlapPairs(tp, tb, dragSel), out: outsideSet(tb, W) });
+    setDrag({
+      off: [sx, sy],
+      pairs: overlapPairs(tp, tb, dragSel),
+      out: outsideSet(tb, W),
+    });
   };
   const onDragEnd = (moved: boolean) => {
     const d = drag;
@@ -253,14 +266,20 @@ export function EditorModal({
         });
     }
     commit(
-      { items: items.map((i) => (repl.has(i.uid) ? { ...i, p: repl.get(i.uid)! } : i)), removed: cur.removed },
+      {
+        items: items.map((i) => (repl.has(i.uid) ? { ...i, p: repl.get(i.uid)! } : i)),
+        removed: cur.removed,
+      },
       "Xoay 180°",
     );
   };
   const doLock = (lock: boolean) => {
     if (!selItems.length) return;
     commit(
-      { items: items.map((i) => (sel.has(i.uid) ? { ...i, locked: lock } : i)), removed: cur.removed },
+      {
+        items: items.map((i) => (sel.has(i.uid) ? { ...i, locked: lock } : i)),
+        removed: cur.removed,
+      },
       lock ? `Khóa ${selItems.length} chi tiết` : `Mở khóa ${selItems.length} chi tiết`,
     );
   };
@@ -273,7 +292,10 @@ export function EditorModal({
     setMsg(null);
     const ids = new Set(del.map((d) => d.uid));
     commit(
-      { items: items.filter((i) => !ids.has(i.uid)), removed: [...cur.removed, ...del] },
+      {
+        items: items.filter((i) => !ids.has(i.uid)),
+        removed: [...cur.removed, ...del],
+      },
       `Xóa ${del.length} chi tiết`,
     );
     setSel(new Set());
@@ -283,7 +305,10 @@ export function EditorModal({
     if (!back.length) return;
     withGlide();
     commit(
-      { items: [...items, ...back], removed: cur.removed.filter((r) => !uids.includes(r.uid)) },
+      {
+        items: [...items, ...back],
+        removed: cur.removed.filter((r) => !uids.includes(r.uid)),
+      },
       `Thêm lại ${back.length} chi tiết`,
     );
     setSel(new Set(back.map((b) => b.uid)));
@@ -297,7 +322,14 @@ export function EditorModal({
       return;
     withGlide();
     commit(
-      { items: algo.placements.map((p) => ({ uid: uidNext.current++, p, locked: false })), removed: [] },
+      {
+        items: algo.placements.map((p) => ({
+          uid: uidNext.current++,
+          p,
+          locked: false,
+        })),
+        removed: [],
+      },
       "Về kết quả thuật toán",
     );
     setSel(new Set());
@@ -309,7 +341,12 @@ export function EditorModal({
       commit(
         {
           items: items.map((i) =>
-            sel.has(i.uid) && !i.locked ? { ...i, p: { ...i.p, vertices: translate(i.p.vertices, dx, dy) } } : i,
+            sel.has(i.uid) && !i.locked
+              ? {
+                  ...i,
+                  p: { ...i.p, vertices: translate(i.p.vertices, dx, dy) },
+                }
+              : i,
           ),
           removed: cur.removed,
         },
@@ -373,7 +410,13 @@ export function EditorModal({
       dbApi
         .saveVersion(jobId, plan.id, {
           markers: [
-            { marker_id: marker.marker_id, placements: pls.map((p) => ({ ...p, marker_id: marker.marker_id })) },
+            {
+              marker_id: marker.marker_id,
+              placements: pls.map((p) => ({
+                ...p,
+                marker_id: marker.marker_id,
+              })),
+            },
           ],
           name: vName.trim() || undefined,
           note: vNote.trim() || undefined,
@@ -464,11 +507,12 @@ export function EditorModal({
     const present = new Set(items.map((x) => x.p.set_id));
     return removedGroups
       .filter(([sid]) => !present.has(sid))
-      .map(([sid, g]) => ({ sid, size: g[0].p.size, uids: g.map((x) => x.uid) }));
+      .map(([sid, g]) => ({
+        sid,
+        size: g[0].p.size,
+        uids: g.map((x) => x.uid),
+      }));
   }, [removedGroups, items]);
-  const blockReason = vanished.length
-    ? `Bộ ${vanished.map((v) => `${v.sid} (cỡ ${v.size})`).join(", ")} đã bị xóa hết chi tiết, đơn hàng sẽ thiếu bộ. Hãy thêm lại.`
-    : null;
   // savings are claimed only for a layout that is valid and complete: nothing outside or overlapping, every set whole, no set gone
   const problems = [
     items.length === 0 && "đã xóa hết chi tiết",
@@ -478,6 +522,11 @@ export function EditorModal({
     outsideCount > 0 && "có chi tiết nằm ngoài vải",
   ].filter(Boolean) as string[];
   const valid = problems.length === 0;
+  const blockReason = vanished.length
+    ? `Bộ ${vanished.map((v) => `${v.sid} (cỡ ${v.size})`).join(", ")} đã bị xóa hết chi tiết, đơn hàng sẽ thiếu bộ. Hãy thêm lại.`
+    : null;
+  // an invalid layout is never saved: it would replace a valid plan. Nesting the rest again stays possible, it is the way out.
+  const saveBlock = blockReason ?? (valid ? null : `Chưa lưu được: ${problems.join(", ")}.`);
   const one = selItems.length === 1 ? selItems[0] : null;
   const rs = renest.state;
 
@@ -492,7 +541,13 @@ export function EditorModal({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-white px-3 py-2 sm:px-4">
         <h2 className="whitespace-nowrap text-[15px] font-semibold">Chỉnh tay: sơ đồ {marker.marker_id}</h2>
         <span className="hidden text-[12.5px] text-muted sm:inline">Phương án: {plan.name}</span>
-        {dirty && <Badge kind="warn">Có thay đổi chưa lưu</Badge>}
+        {dirty && (
+          <Badge kind={saveBlock ? "bad" : "warn"}>
+            <span data-testid="edit-state">
+              {saveBlock && !vanished.length ? saveBlock : "Có thay đổi chưa lưu"}
+            </span>
+          </Badge>
+        )}
         {dirty && valid && Math.abs(dFab) > 0.0005 && (
           <Badge kind={dFab < 0 ? "good" : "bad"}>
             <span data-testid="saved-chip">
@@ -513,8 +568,8 @@ export function EditorModal({
           <button
             className="btn btn-primary whitespace-nowrap"
             onClick={save}
-            disabled={!dirty || !!blockReason}
-            title={blockReason ?? undefined}
+            disabled={!dirty || !!saveBlock}
+            title={saveBlock ?? undefined}
             data-testid="save-edit"
           >
             <Check size={14} />
@@ -632,7 +687,9 @@ export function EditorModal({
                 <div className="h-1.5 w-full overflow-hidden rounded bg-line">
                   <div
                     className="h-full bg-accent transition-all"
-                    style={{ width: `${Math.round((rs?.progress || 0) * 100)}%` }}
+                    style={{
+                      width: `${Math.round((rs?.progress || 0) * 100)}%`,
+                    }}
                   />
                 </div>
                 <button className="btn btn-sm mt-3" onClick={() => renest.stop()}>

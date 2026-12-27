@@ -846,3 +846,26 @@
   font-size: clamp(18px, 1.35vw, 24px);
   color: var(--text);
 }
+
+/* One card for the optional analyses instead of a stack of separate ones */
+.more-group {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.more-group > * {
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.more-group > * + * {
+  border-top: 1px solid var(--line) !important;
+}
+.more-row {
+  padding: 8px 16px;
+}
+.picker-note {
+  max-width: none;
+}

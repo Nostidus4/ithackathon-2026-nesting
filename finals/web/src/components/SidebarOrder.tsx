@@ -437,7 +437,10 @@ function OrderRows() {
     const d = draft[s] ?? {};
     const e: { name?: string; qty?: string } = {};
     if (d.name !== undefined) {
-      const r = checkName(d.name, names.filter((x) => x !== s));
+      const r = checkName(
+        d.name,
+        names.filter((x) => x !== s),
+      );
       if ("error" in r) e.name = r.error;
     }
     if (d.qty !== undefined) {
@@ -460,13 +463,17 @@ function OrderRows() {
         if ("input" in t) editOrder(t.input);
       }
     } else {
-      const r = checkName(d, names.filter((x) => x !== s));
+      const r = checkName(
+        d,
+        names.filter((x) => x !== s),
+      );
       if ("value" in r && r.value !== s) editOrder(renameSize(input, s, r.value));
     }
     put(s, k, undefined);
   };
   const changed = (s: string, was: string) =>
-    !!original && (was !== s || (original.order[was] ?? 0) !== (input.order[s] || 0));
+    // the quantity; a new name shows by itself
+    !!original && (original.order[was] ?? 0) !== (input.order[s] || 0);
   const dirty = differs(input, original);
   const style = styleOf(names);
   const low = style === "numbers" ? String(Math.min(...names.map((n) => Number(n.replace(",", ".")) || 0))) : "";
@@ -580,6 +587,9 @@ function OrderRows() {
         <Button size="sm" className="w-full" disabled={busy} onClick={() => original && editOrder(original)}>
           Trả về số trong file
         </Button>
+      )}
+      {dirty && !planJob.state && (
+        <p className="text-[12px] text-muted">Đơn đã sửa, hãy lập kế hoạch lại. Kết quả trước đó xem ở Lịch sử.</p>
       )}
       {busy && <div className="text-[12px] text-muted">Đang tính, chưa sửa được số lượng.</div>}
       <p className="text-[12px] text-muted">Kích thước chi tiết và khổ vải giữ đúng theo file, theo quy định của đề.</p>

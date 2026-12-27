@@ -170,16 +170,9 @@ export function PlanInsights({ plan }: { plan: Plan }) {
   let shown = plans.slice(0, 3);
   if (!shown.some((p) => p.id === plan.id)) shown = [...shown.slice(0, 2), plan];
   const rest = plans.filter((p) => !shown.some((q) => q.id === p.id));
-  const effSpread = maxOf(plans.map((p) => p.metrics.efficiency)) - minOf(plans.map((p) => p.metrics.efficiency));
   const fabSpread = maxOf(plans.map((p) => p.metrics.total_fabric_m)) - minimum;
   const longestOf = (p: Plan) => Math.max(maxOf(p.markers.map((m) => m.length_mm)), 0) / 1000;
   const same = plans.length > 1 && fabSpread / Math.max(minimum, 1) < 0.01;
-  const join = (f: (p: Plan) => string) => shown.map(f).join(" / ");
-  const diffs = [
-    `số sơ đồ (${join((p) => String(p.metrics.n_markers))})`,
-    `số bàn trải (${join((p) => String(p.metrics.n_spreads))})`,
-    `sơ đồ dài nhất (${join((p) => fmt(longestOf(p)))} m)`,
-  ];
   const extra = (p: Plan) => {
     const d = p.metrics.total_fabric_m - minimum;
     return d < 0.005 ? "Ít vải nhất" : "+" + fmt(d) + " m vải";
@@ -192,8 +185,8 @@ export function PlanInsights({ plan }: { plan: Plan }) {
       </div>
       {same && (
         <p className="picker-note" data-testid="plans-close">
-          Các phương án gần như bằng nhau: hiệu suất chỉ chênh {fmt(effSpread)} điểm phần trăm, vải chênh{" "}
-          {fmt(fabSpread)} m (dưới 1%). Điểm khác nhau thật là {diffs.join("; ")}.
+          Các phương án tốn vải gần như nhau (chênh {fmt(fabSpread)} m, dưới 1%), khác nhau ở số sơ đồ, số bàn trải và chiều
+          dài.
         </p>
       )}
       <div className="picker-row">
