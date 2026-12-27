@@ -5,7 +5,6 @@ import { ApiError, transient } from "./errors";
 import type { JobRequest, JobState } from "./types";
 
 const TERMINAL = new Set(["done", "error", "infeasible"]);
-export const isTerminal = (s: JobState | null) => !!s && TERMINAL.has(s.status);
 
 /** Poll a job until it reaches a terminal state (about 1 s interval). */
 export const GIVE_UP_AFTER_MS = 60_000; // how long polling keeps trying while the server cannot be reached

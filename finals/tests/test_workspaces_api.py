@@ -1,10 +1,10 @@
 """Workspaces and the new endpoints through HTTP: cookie flow, isolation of every endpoint, versions, compare, sharing, deleting my data, limits."""
 
-import copy, os, sqlite3, threading, time
+import copy, sqlite3, threading, time
 import pytest
 from fastapi.testclient import TestClient
-from conftest import job_body, make_settings, submit, tiny_input, wait_for
-from db_helpers import add_finished, plan
+from conftest import job_body, make_settings, submit, wait_for
+from db_helpers import add_finished
 from server.app import create_app
 
 

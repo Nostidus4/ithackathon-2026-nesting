@@ -1,15 +1,13 @@
 """server/endgame_replan.py: scheduling, deadline, stop and the no-worse guarantee without a solver; one short run with the real engine when ENGINE_BIN is set."""
 
-import json, os, sys, threading, time
+import json, os, threading, time
 from pathlib import Path
 import pytest
-from conftest import FAKE_ENGINE, job_body, tiny_input
+from conftest import FAKE_ENGINE, tiny_input
 import server.endgame_replan as eg
 from server import core
 from server.core import Order, max_overlap, to_placements
-from server.kinds import plan as plan_kind
 from server.planner import CFG, Column, Planner
-from server.runner import run_job
 from server.validate import validate
 
 REAL = os.environ.get("ENGINE_BIN")

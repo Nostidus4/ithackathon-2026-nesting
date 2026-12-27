@@ -1,6 +1,6 @@
 """record.py turn (issue F33): exam result -> engine frame round trip, and the turned result is valid in per_set mode (fake engine)."""
 
-import json, sys
+import sys
 from pathlib import Path
 import pytest
 

@@ -1,6 +1,6 @@
 """Shared fixtures for the API tests. Everything runs against the fake engine unless a test asks for the real one."""
 
-import dataclasses, os, sys, time
+import dataclasses, sys, time
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient

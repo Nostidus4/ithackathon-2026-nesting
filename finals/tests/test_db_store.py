@@ -3,7 +3,7 @@
 import json, os, random, signal, sqlite3, subprocess, sys, time
 from pathlib import Path
 import pytest
-from db_helpers import add_finished, plan, placements, request, state_for
+from db_helpers import add_finished, plan, request, state_for
 from server.db import (
     Database,
     Provenance,

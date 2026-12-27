@@ -1,4 +1,4 @@
-import itertools, json, pathlib, random
+import json, pathlib, random
 import pytest
 from server.sizes import MAX_SIZES, SizeError, size_key, size_name, sort_sizes, unify
 

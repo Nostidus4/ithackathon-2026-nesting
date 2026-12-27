@@ -1,5 +1,5 @@
 """Hosts the app on Modal: one container (SQLite history + in-memory jobs), 16 cores = 32 threads. History lives on the container disk (SQLite does not suit a network volume) and is lost when the container restarts.
-MODAL_PROFILE=mq120121 modal deploy web_m.py     stop: modal app stop nep-web"""
+MODAL_PROFILE=<profile> modal deploy web_m.py     stop: modal app stop nep-web"""
 
 import modal, subprocess
 

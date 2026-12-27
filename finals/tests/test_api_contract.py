@@ -2,7 +2,7 @@
 
 import copy, json
 import pytest
-from conftest import job_body, make_settings, submit, tiny_input, wait_for
+from conftest import job_body, submit, tiny_input, wait_for
 
 
 def test_health(client):

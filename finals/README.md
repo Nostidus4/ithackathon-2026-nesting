@@ -47,7 +47,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 1. Mở web, chọn một đơn mẫu (ví dụ **44720**), hoặc tải lên file JSON của bạn.
 2. Chọn chiều hướng giác: *Tất cả 1 chiều*, *Mỗi bộ 1 chiều* hoặc *Tự do*.
 3. Để trống các giới hạn thì phần mềm tự đề xuất số lớp, số bộ và chiều dài bàn cắt.
-4. Chọn thời gian (**10 phút** cho kết quả tốt nhất) rồi bấm **Tính kế hoạch cắt**. Có thể bấm Dừng bất cứ lúc nào để giữ kết quả tốt nhất.
+4. Chọn thời gian (**10 phút** cho kết quả tốt nhất) rồi bấm **Lập kế hoạch cắt**. Có thể bấm Dừng bất cứ lúc nào để giữ kết quả tốt nhất.
 5. Xem sơ đồ, so sánh phương án, nhập giá vải ở "Quy ra tiền", xuất sơ đồ hoặc in báo cáo.
 
 Máy chủ tính **một đơn mỗi lúc**, đơn sau xếp hàng. Càng nhiều nhân CPU thì kết quả càng tốt; không cần GPU.
@@ -92,7 +92,15 @@ Chi tiết: `docs/GIAI_THICH_THUAT_TOAN.pdf` và `CO_SO_TOAN.md`.
 | `CUTPLAN_TRUSTED_PROXIES` | trống | Địa chỉ reverse proxy, **cần đặt khi chạy sau proxy** |
 | `GEMINI_API_KEY` | trống | Bật trợ lý dùng Gemini |
 
-Trợ lý vẫn chạy ở chế độ cơ bản khi không có key. Muốn dùng Gemini: `cp .env.example .env` rồi điền key. Không đưa file `.env` lên git.
+### Key cho trợ lý AI
+
+Web chạy đầy đủ **không cần key nào**; trợ lý khi đó dùng chế độ cơ bản. Muốn trợ lý dùng Gemini:
+
+1. Tạo key tại https://aistudio.google.com/apikey
+2. `cp .env.example .env`, mở `.env` và điền vào `GEMINI_API_KEY=`
+3. Chạy lại `./run.sh` (với Docker: thêm `--env-file .env` vào lệnh `docker run`)
+
+File `.env` đã nằm trong `.gitignore` nên git không đẩy nó lên. Đừng dán key vào code, issue hay ảnh chụp màn hình. `.env` chỉ đọc bốn biến có trong `.env.example`; các biến `CUTPLAN_*` đặt trên dòng lệnh, ví dụ `CUTPLAN_PORT=8701 ./run.sh`.
 
 ## 6. Kiểm thử
 
@@ -111,6 +119,7 @@ Kiểm tra một file kết quả bằng dòng lệnh: `.venv/bin/python -m serv
 | `Missing the nesting engine and cargo` | Cài Rust, mở terminal mới, chạy lại `./run.sh` |
 | Mở web thấy trống hoặc 404 | Chưa build giao diện: `cd web && npm ci && npm run build` |
 | Cổng 8700 đang bận | `CUTPLAN_PORT=8701 ./run.sh` |
+| `./run.sh: Permission denied` | `chmod +x run.sh` hoặc `bash run.sh` |
 | Windows không chạy được `run.sh` | Dùng Docker hoặc WSL |
 
 ## 8. Thư viện bên thứ ba và AI

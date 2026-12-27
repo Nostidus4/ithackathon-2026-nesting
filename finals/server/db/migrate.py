@@ -2,7 +2,7 @@
 A backup of the file is taken before anything changes. A file written by a newer program is refused, not touched."""
 
 from __future__ import annotations
-import logging, re, shutil, sqlite3, time
+import logging, re, sqlite3, time
 from pathlib import Path
 from . import codec
 

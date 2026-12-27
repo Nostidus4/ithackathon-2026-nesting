@@ -6,7 +6,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.staticfiles import StaticFiles
 from .settings import ROOT, SETTINGS, Settings  # first: settings.py exports SOLVER_PROCS before the planner is imported
 from . import proxy
 from .assistant import router as assistant_router

@@ -232,43 +232,6 @@ export function Tabs<T extends string>({
   );
 }
 
-/* ---------- Radio card ---------- */
-export function RadioCard({
-  checked,
-  onChange,
-  title,
-  desc,
-  name,
-  disabled,
-  testid,
-}: {
-  checked: boolean;
-  onChange: () => void;
-  title: ReactNode;
-  desc?: ReactNode;
-  name: string;
-  disabled?: boolean;
-  testid?: string;
-}) {
-  return (
-    <label className="rcard">
-      <input
-        type="radio"
-        name={name}
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-        className="sr-only"
-        data-testid={testid}
-      />
-      <span className="rcard-dot" aria-hidden />
-      <span className="min-w-0">
-        <span className="block text-[13.5px] font-semibold">{title}</span>
-        {desc && <span className="block text-[12.5px] text-muted">{desc}</span>}
-      </span>
-    </label>
-  );
-}
 /* ---------- Switch ---------- */
 export function Switch({
   checked,

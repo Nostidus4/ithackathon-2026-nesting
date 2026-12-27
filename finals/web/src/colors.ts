@@ -68,7 +68,6 @@ const SET_PALETTE = [
   "#9a6a8a",
   "#4f9a9a",
 ];
-export const setColor = (set_id: number) => SET_PALETTE[(set_id - 1 + SET_PALETTE.length * 100) % SET_PALETTE.length];
 
 // Pieces are drawn as a pale wash with a strong outline of the same hue. These are the outline colours: the size colours, darkened
 // until a thin line reads well on white. TINT is the opacity of the wash.

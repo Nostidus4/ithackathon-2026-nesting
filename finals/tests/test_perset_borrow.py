@@ -1,7 +1,7 @@
 """per_set "borrow the free solution" (issue #93): the pure parts (choice of the split, mapping of the free layout), and the job
 wiring with the fake engine."""
 
-import json, random, sys, threading
+import json, random, threading
 from pathlib import Path
 import pytest
 from server import core, planner as PL

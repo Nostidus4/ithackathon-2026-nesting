@@ -9,7 +9,7 @@ from conftest import job_body, make_settings, submit, wait_for
 from db_helpers import add_finished
 from server import assistant, core, planner as PL
 from server.app import create_app
-from server.db import Database, jobs_repo, migrate, orders_repo, plans_repo, workspaces_repo
+from server.db import Database, migrate, workspaces_repo
 from server.plans import mix_text
 from server.sizes import size_key, sort_sizes
 from server.validate import validate

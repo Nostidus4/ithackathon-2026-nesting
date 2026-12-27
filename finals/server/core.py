@@ -1,7 +1,7 @@
 """Core model for the cutting-plan problem: input parsing, engine instance building, independent validation."""
 
 from __future__ import annotations
-import json, math, os, subprocess, tempfile, threading
+import json, math, os, subprocess, threading
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path

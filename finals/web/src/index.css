@@ -401,65 +401,6 @@ button {
   transition: transform var(--dur) var(--ease-out);
 }
 
-.rcard {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  cursor: pointer;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-2);
-  background: var(--surface);
-  transition:
-    border-color var(--dur-fast),
-    background-color var(--dur-fast),
-    box-shadow var(--dur-fast);
-}
-.rcard:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-2);
-}
-.rcard:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 1px var(--accent) inset;
-}
-.rcard:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.rcard:has(input:disabled) {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.rcard-dot {
-  flex: none;
-  margin-top: 3px;
-  height: 16px;
-  width: 16px;
-  border-radius: 50%;
-  border: 1.5px solid var(--line-strong);
-  background: var(--surface);
-  display: grid;
-  place-items: center;
-  transition: border-color var(--dur-fast);
-}
-.rcard-dot::after {
-  content: "";
-  height: 8px;
-  width: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  transform: scale(0);
-  transition: transform var(--dur) var(--ease-spring);
-}
-.rcard:has(input:checked) .rcard-dot {
-  border-color: var(--accent);
-}
-.rcard:has(input:checked) .rcard-dot::after {
-  transform: scale(1);
-}
-
 .disc-body {
   display: grid;
   grid-template-rows: 0fr;
@@ -1087,13 +1028,6 @@ select.field {
 }
 .field:not(textarea) {
   min-height: 34px;
-}
-.rcard {
-  min-height: 58px;
-  align-items: center;
-}
-.rcard-dot {
-  margin-top: 0;
 }
 .compact-head {
   max-width: 640px;

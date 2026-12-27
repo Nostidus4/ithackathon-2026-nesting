@@ -1,6 +1,6 @@
 """Start-up choice between the baseline engine and the x86-64-v3 build (issue F53)."""
 
-import os, stat, sys
+import sys
 from pathlib import Path
 from server import core
 

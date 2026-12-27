@@ -1,6 +1,5 @@
 """X-Forwarded-For is believed only from a trusted proxy; otherwise a client could dodge every rate limit by inventing addresses."""
 
-import pytest
 from conftest import job_body, make_settings
 from fastapi.testclient import TestClient
 from server import proxy

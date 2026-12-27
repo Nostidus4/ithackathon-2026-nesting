@@ -1,6 +1,6 @@
 """Orders with few choices, short budgets, repeated piece ids and pieces the engine refuses (no engine is started)."""
 
-import math, os, sys
+import os, sys
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

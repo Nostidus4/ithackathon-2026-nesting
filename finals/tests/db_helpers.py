@@ -1,8 +1,6 @@
 """Builders for database tests: a plan dict in the shape the web app shows, without running a solver."""
 
 import random
-from server.core import SIZES
-from server.job import Job
 from server.schemas import JobRequest
 from conftest import job_body, tiny_input
 

@@ -1,11 +1,11 @@
 """Re-nest around locked pieces with the real engine: python experiments/with_lock.py python tests/check_renest.py   (from finals/)
 Checks for several lock patterns: job done, plan valid, locked pieces unmoved, engine really improved or kept the layout."""
 
-import copy, json, random, sys
+import copy, json, sys
 
 sys.path.insert(0, ".")
 from server.runner import run_job
-from server.core import ROOT, area, rot
+from server.core import ROOT, area
 
 f = json.load(open("tests/fixtures/renest_228_free.json"))
 inp = json.load(open(ROOT / "data" / (f["sample"] + ".json")))

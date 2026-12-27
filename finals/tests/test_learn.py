@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import server.planner as pl  # noqa: E402
 from server.core import Order  # noqa: E402
-from server.planner import Column, Gain, Planner  # noqa: E402
+from server.planner import Gain, Planner  # noqa: E402
 
 MAIN = "3b74b28"  # last commit before learn_gain = 2
 
